@@ -4,8 +4,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   CreateMediaUploadSchema,
+  ModerateMediaSchema,
+  UpdateMediaRetentionSchema,
   createApiError,
   type CreateMediaUploadInput,
+  type ModerateMediaInput,
+  type UpdateMediaRetentionInput,
 } from '@comclass/contracts';
 import { mediaAssets, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
@@ -87,6 +91,9 @@ export function registerMediaRoutes(
     ) {
       throw new AppError('FORBIDDEN', '無權處理此媒體', 403);
     }
+    if (asset.status === 'deleted' || asset.status === 'quarantined') {
+      throw new AppError('CONFLICT', '此媒體目前不可處理', 409);
+    }
 
     await withTenantContext(
       deps.db,
@@ -122,12 +129,114 @@ export function registerMediaRoutes(
       status: asset.status,
       mimeType: asset.mimeType,
       sizeBytes: asset.sizeBytes,
-      url: asset.status === 'ready' && asset.s3Key ? await media.createDownload(asset.s3Key) : null,
+      url:
+        asset.status === 'ready' && asset.moderationStatus === 'approved' && asset.s3Key
+          ? await media.createDownload(asset.s3Key)
+          : null,
       exifStripped: asset.exifStripped,
       coarseGps: asset.coarseGpsJson,
+      moderationStatus: asset.moderationStatus,
+      moderationReason: asset.moderationReason,
+      retentionPolicy: asset.retentionPolicy,
       expiresAt: asset.expiresAt?.toISOString() ?? null,
     });
   });
+
+  app.post(
+    '/api/v1/media/:id/moderation',
+    { schema: { body: ModerateMediaSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = MediaParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply
+          .status(400)
+          .send(createApiError('VALIDATION_ERROR', '媒體 ID 格式錯誤', request.id));
+      }
+      if (auth.role !== 'teacher' && auth.role !== 'org_admin' && auth.role !== 'super_admin') {
+        throw new AppError('FORBIDDEN', '僅教師可審核媒體', 403);
+      }
+      const asset = await findAsset(deps.db, auth.orgId, params.data.id);
+      if (!asset) throw new AppError('NOT_FOUND', '找不到媒體資產', 404);
+      if (asset.sessionId !== auth.sessionId) {
+        throw new AppError('FORBIDDEN', '無權審核此媒體', 403);
+      }
+      if (asset.status === 'deleted' || asset.status === 'quarantined') {
+        throw new AppError('CONFLICT', '掃描隔離或已刪除的媒體不可審核', 409);
+      }
+      const body = request.body as ModerateMediaInput;
+      if (body.decision === 'rejected' && !body.reason) {
+        return reply
+          .status(400)
+          .send(createApiError('VALIDATION_ERROR', '拒絕媒體時必須填寫原因', request.id));
+      }
+
+      await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          await tx
+            .update(mediaAssets)
+            .set({
+              moderationStatus: body.decision,
+              moderationReason: body.reason ?? null,
+              moderatedBy: auth.sub,
+              moderatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(mediaAssets.id, params.data.id));
+        },
+      );
+      return reply.send({
+        id: params.data.id,
+        moderationStatus: body.decision,
+      });
+    },
+  );
+
+  app.post(
+    '/api/v1/media/:id/retention',
+    { schema: { body: UpdateMediaRetentionSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = MediaParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply
+          .status(400)
+          .send(createApiError('VALIDATION_ERROR', '媒體 ID 格式錯誤', request.id));
+      }
+      if (auth.role !== 'teacher' && auth.role !== 'org_admin' && auth.role !== 'super_admin') {
+        throw new AppError('FORBIDDEN', '僅教師可調整保留政策', 403);
+      }
+      const asset = await findAsset(deps.db, auth.orgId, params.data.id);
+      if (!asset) throw new AppError('NOT_FOUND', '找不到媒體資產', 404);
+      if (asset.sessionId !== auth.sessionId) {
+        throw new AppError('FORBIDDEN', '無權調整此媒體', 403);
+      }
+      if (asset.status === 'deleted') {
+        throw new AppError('CONFLICT', '已刪除的媒體不可調整保留政策', 409);
+      }
+      const body = request.body as UpdateMediaRetentionInput;
+      const days = body.policy === 'standard' ? 30 : body.policy === 'extended' ? 365 : null;
+      const expiresAt = days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
+
+      await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          await tx
+            .update(mediaAssets)
+            .set({ retentionPolicy: body.policy, expiresAt, updatedAt: new Date() })
+            .where(eq(mediaAssets.id, params.data.id));
+        },
+      );
+      return reply.send({
+        id: params.data.id,
+        retentionPolicy: body.policy,
+        expiresAt: expiresAt?.toISOString() ?? null,
+      });
+    },
+  );
 
   app.delete('/api/v1/media/:id', async (request, reply) => {
     const media = requireMedia(deps.media);
@@ -150,6 +259,9 @@ export function registerMediaRoutes(
       auth.role !== 'super_admin'
     ) {
       throw new AppError('FORBIDDEN', '無權刪除此媒體', 403);
+    }
+    if (asset.retentionPolicy === 'legal_hold') {
+      throw new AppError('CONFLICT', '法律保留中的媒體不可刪除', 409);
     }
 
     await withTenantContext(

@@ -134,6 +134,18 @@ export const MediaUploadTicketSchema = z.object({
   expiresInSeconds: z.number().int().positive(),
 });
 
+export const MediaModerationStatusSchema = z.enum(['pending', 'approved', 'rejected']);
+export const MediaRetentionPolicySchema = z.enum(['standard', 'extended', 'legal_hold']);
+
+export const ModerateMediaSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const UpdateMediaRetentionSchema = z.object({
+  policy: MediaRetentionPolicySchema,
+});
+
 export const MediaAssetSchema = z.object({
   id: z.string().min(1),
   status: z.enum([
@@ -150,6 +162,9 @@ export const MediaAssetSchema = z.object({
   url: z.string().url().nullable(),
   exifStripped: z.boolean(),
   coarseGps: z.record(z.number()).nullable(),
+  moderationStatus: MediaModerationStatusSchema,
+  moderationReason: z.string().nullable(),
+  retentionPolicy: MediaRetentionPolicySchema,
   expiresAt: z.string().datetime().nullable().optional(),
 });
 
@@ -217,3 +232,7 @@ export type WhiteboardDocumentsResponse = z.infer<typeof WhiteboardDocumentsResp
 export type CreateMediaUploadInput = z.infer<typeof CreateMediaUploadSchema>;
 export type MediaUploadTicket = z.infer<typeof MediaUploadTicketSchema>;
 export type MediaAsset = z.infer<typeof MediaAssetSchema>;
+export type MediaModerationStatus = z.infer<typeof MediaModerationStatusSchema>;
+export type MediaRetentionPolicy = z.infer<typeof MediaRetentionPolicySchema>;
+export type ModerateMediaInput = z.infer<typeof ModerateMediaSchema>;
+export type UpdateMediaRetentionInput = z.infer<typeof UpdateMediaRetentionSchema>;

@@ -54,6 +54,7 @@ export async function startMediaWorker() {
         { orgId: data.orgId, assetId: data.assetId },
         scanner,
         env.MEDIA_RETENTION_DAYS,
+        env.MEDIA_REQUIRE_REVIEW,
       );
     },
     { connection: { url: env.REDIS_URL } },
