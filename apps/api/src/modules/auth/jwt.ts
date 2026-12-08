@@ -11,6 +11,9 @@ const AuthClaimsSchema = z.object({
     .enum(['lead', 'co_teacher', 'projector', 'student', 'field', 'observer'])
     .optional(),
   sessionId: z.string().min(1).optional(),
+  displayName: z.string().min(1).optional(),
+  anonAlias: z.string().min(1).optional(),
+  inPhysicalRoom: z.boolean().optional(),
 });
 
 export type AuthClaims = {
@@ -20,6 +23,9 @@ export type AuthClaims = {
   participantId?: string;
   nodeRole?: NodeRole;
   sessionId?: string;
+  displayName?: string;
+  anonAlias?: string;
+  inPhysicalRoom?: boolean;
 };
 
 export async function signToken(

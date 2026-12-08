@@ -15,6 +15,7 @@
     "@comclass/contracts": "workspace:*",
     "@comclass/db": "workspace:*",
     "@fastify/websocket": "^11.2.0",
+    "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "ioredis": "^5.8.2",
     "jose": "^6.3.0",

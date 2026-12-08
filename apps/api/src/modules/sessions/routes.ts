@@ -94,7 +94,7 @@ export function registerSessionRoutes(
                 isGuest: false,
               });
 
-              return { sessionId, participantId, joinCode, pairingCode };
+              return { sessionId, participantId, joinCode, pairingCode, displayName };
             },
           );
 
@@ -106,6 +106,9 @@ export function registerSessionRoutes(
               sessionId: result.sessionId,
               participantId: result.participantId,
               nodeRole: 'lead',
+              displayName: result.displayName,
+              anonAlias: 'T-01',
+              inPhysicalRoom: true,
             },
             deps.jwtSecret,
           );
@@ -171,6 +174,9 @@ export function registerSessionRoutes(
           sessionId: session.session_id,
           participantId,
           nodeRole: 'projector',
+          displayName: '教室大屏',
+          anonAlias: 'P-01',
+          inPhysicalRoom: true,
         },
         deps.jwtSecret,
       );
@@ -238,6 +244,9 @@ export function registerSessionRoutes(
           sessionId: session.session_id,
           participantId,
           nodeRole: 'student',
+          displayName: result.displayName,
+          anonAlias: result.alias,
+          inPhysicalRoom: body.inPhysicalRoom,
         },
         deps.jwtSecret,
       );

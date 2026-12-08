@@ -35,7 +35,7 @@ const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
 ]);
 
 export class RoomActor {
-  private readonly state: InternalRoomState;
+  private state: InternalRoomState;
 
   constructor(state: InternalRoomState) {
     this.state = state;
@@ -43,6 +43,10 @@ export class RoomActor {
 
   getState(): InternalRoomState {
     return this.state;
+  }
+
+  replaceState(state: InternalRoomState): void {
+    this.state = state;
   }
 
   applyCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
