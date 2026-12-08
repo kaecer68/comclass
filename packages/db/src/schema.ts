@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { LessonAST } from '@comclass/contracts';
 
 export const organizations = pgTable('organizations', {
@@ -103,7 +104,12 @@ export const sessionParticipants = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('session_participants_session_idx').on(table.sessionId)],
+  (table) => [
+    index('session_participants_session_idx').on(table.sessionId),
+    uniqueIndex('session_participants_student_alias_uq')
+      .on(table.sessionId, table.anonAlias)
+      .where(sql`node_role = 'student'`),
+  ],
 );
 
 export const sessionEvents = pgTable(

@@ -6,6 +6,7 @@ import ws from 'k6/ws';
 const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:3001';
 const WS_URL = __ENV.WS_URL || 'ws://127.0.0.1:3002';
 const CONNECTIONS = Number(__ENV.CONNECTIONS || 120);
+const EXPECTED_BROADCASTS = 6;
 
 export const options = {
   scenarios: {
@@ -94,7 +95,7 @@ export default function (data) {
   const token = data.tokens[__VU - 1];
   const isLead = __VU === 1;
   let connected = false;
-  let matchCount = 0;
+  const receivedBroadcasts = new Set();
 
   ws.connect(
     `${WS_URL}/ws/sessions/${data.sessionId}?token=${encodeURIComponent(token)}`,
@@ -113,7 +114,7 @@ export default function (data) {
           return;
         }
         broadcastLatency.add(Date.now() - message.state.lastCommandAtMs);
-        matchCount += 1;
+        receivedBroadcasts.add(message.state.lastCommandAtMs);
       });
       socket.on('error', (error) => {
         console.error(String(error));
@@ -121,27 +122,39 @@ export default function (data) {
 
       if (isLead) {
         let index = 0;
-        socket.setInterval(() => {
+        socket.setTimeout(() => {
           socket.send(
             JSON.stringify({
-              type: 'control.goto_block',
-              requestId: `load-${index}`,
-              payload: {
-                blockId: index % 2 === 0 ? data.blockB : data.blockA,
-                sentAtMs: Date.now(),
-              },
+              type: 'control.set_lock',
+              requestId: 'load-warmup',
+              payload: { locked: false },
             }),
           );
-          index += 1;
-        }, 2000);
+          socket.setInterval(() => {
+            if (index >= EXPECTED_BROADCASTS) return;
+            socket.send(
+              JSON.stringify({
+                type: 'control.goto_block',
+                requestId: `load-${index}`,
+                payload: {
+                  blockId: index % 2 === 0 ? data.blockB : data.blockA,
+                  sentAtMs: Date.now(),
+                },
+              }),
+            );
+            index += 1;
+          }, 2000);
+        }, 5000);
       }
 
-      socket.setTimeout(() => socket.close(), 16000);
+      socket.setTimeout(() => socket.close(), 18000);
     },
   );
 
   check(connected, { 'websocket opened': (value) => value === true });
   if (!isLead) {
-    check(matchCount, { 'received goto broadcasts': (value) => value >= 5 });
+    check(receivedBroadcasts.size, {
+      'received all six goto broadcasts': (value) => value === EXPECTED_BROADCASTS,
+    });
   }
 }

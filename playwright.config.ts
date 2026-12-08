@@ -33,24 +33,25 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'pnpm --filter @comclass/api start',
+      command: 'pnpm --filter @comclass/api build && pnpm --filter @comclass/api start',
       url: 'http://127.0.0.1:3001/healthz',
       reuseExistingServer: false,
       timeout: 60_000,
       env: backendEnv,
     },
     {
-      command: 'pnpm --filter @comclass/realtime start',
+      command: 'pnpm --filter @comclass/realtime build && pnpm --filter @comclass/realtime start',
       url: 'http://127.0.0.1:3002/healthz',
       reuseExistingServer: false,
       timeout: 60_000,
       env: backendEnv,
     },
     {
-      command: 'pnpm --filter @comclass/web exec vite --host 127.0.0.1 --port 5173',
+      command:
+        'pnpm --filter @comclass/web build && pnpm --filter @comclass/web exec vite preview --host 127.0.0.1 --port 5173',
       url: 'http://127.0.0.1:5173',
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 120_000,
     },
   ],
 });

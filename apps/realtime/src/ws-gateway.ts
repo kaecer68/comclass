@@ -15,9 +15,17 @@ import { projectStateForRole } from './projection.js';
 import { RoomActor } from './room-actor.js';
 import type { RoomEvent } from './room-actor.js';
 import type { EventBus } from './pubsub.js';
+import {
+  InMemoryRoomLease,
+  RoomLeaseUnavailableError,
+  type RoomLease,
+} from './room-lease.js';
 
 export { InMemoryEventBus, RedisEventBus } from './pubsub.js';
 export type { EventBus, RoomStateBroadcast } from './pubsub.js';
+
+const LEASE_TTL_MS = 15_000;
+const LEASE_RENEW_MS = 5_000;
 
 const WsClaimsSchema = z.object({
   sub: z.string().min(1),
@@ -51,6 +59,7 @@ export interface RealtimeDeps {
   }) => Promise<void>;
   readyCheck?: () => Promise<void>;
   logger?: boolean;
+  roomLease?: RoomLease;
 }
 
 interface Connection {
@@ -61,10 +70,13 @@ interface Connection {
 export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   const nodeId = randomUUID();
+  const roomLease = deps.roomLease ?? new InMemoryRoomLease();
   const actors = new Map<string, RoomActor>();
   const actorLoads = new Map<string, Promise<RoomActor>>();
   const connections = new Map<string, Set<Connection>>();
   const unsubscribers = new Map<string, () => Promise<void>>();
+  const leaseRenewals = new Map<string, ReturnType<typeof setInterval>>();
+  const leaseFailures = new Map<string, number>();
 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => {
@@ -79,16 +91,27 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
     if (pending) return pending;
 
     const load = (async () => {
-      const state = await deps.loadInitialSession(sessionId, orgId);
-      const actor = new RoomActor(state);
-      actors.set(sessionId, actor);
-      const unsubscribe = await deps.eventBus.subscribe(sessionId, (message) => {
-        if (message.originNodeId === nodeId) return;
-        actor.replaceState(message.state);
-        broadcast(sessionId);
-      });
-      unsubscribers.set(sessionId, unsubscribe);
-      return actor;
+      const acquired = await roomLease.acquire(sessionId, nodeId, LEASE_TTL_MS);
+      if (!acquired) throw new RoomLeaseUnavailableError(sessionId);
+      try {
+        const state = await deps.loadInitialSession(sessionId, orgId);
+        const actor = new RoomActor(state);
+        actors.set(sessionId, actor);
+        const unsubscribe = await deps.eventBus.subscribe(sessionId, (message) => {
+          if (message.originNodeId === nodeId) return;
+          actor.replaceState(message.state);
+          broadcast(sessionId);
+        });
+        unsubscribers.set(sessionId, unsubscribe);
+        const renewal = setInterval(() => {
+          void renewLease(sessionId);
+        }, LEASE_RENEW_MS);
+        leaseRenewals.set(sessionId, renewal);
+        return actor;
+      } catch (error) {
+        await roomLease.release(sessionId, nodeId);
+        throw error;
+      }
     })();
     actorLoads.set(sessionId, load);
     try {
@@ -123,6 +146,37 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
     }
   }
 
+  async function renewLease(sessionId: string): Promise<void> {
+    let renewed = false;
+    try {
+      renewed = await roomLease.renew(sessionId, nodeId, LEASE_TTL_MS);
+      if (renewed) {
+        leaseFailures.delete(sessionId);
+        return;
+      }
+    } catch {
+      const failures = (leaseFailures.get(sessionId) ?? 0) + 1;
+      leaseFailures.set(sessionId, failures);
+      if (failures < 3) return;
+    }
+
+    const renewal = leaseRenewals.get(sessionId);
+    if (renewal) clearInterval(renewal);
+    leaseRenewals.delete(sessionId);
+    leaseFailures.delete(sessionId);
+    for (const connection of connections.get(sessionId) ?? []) {
+      connection.socket.close(4409, 'Room ownership lost');
+    }
+    connections.delete(sessionId);
+    actors.delete(sessionId);
+    const unsubscribe = unsubscribers.get(sessionId);
+    if (unsubscribe) {
+      await unsubscribe();
+      unsubscribers.delete(sessionId);
+    }
+    await roomLease.release(sessionId, nodeId);
+  }
+
   app.register(async (scope) => {
     await scope.register(websocket);
     scope.get(
@@ -152,8 +206,11 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       let actor: RoomActor;
       try {
         actor = await ensureActor(sessionId, claims.orgId);
-      } catch {
-        socket.close(1011, 'Room load failed');
+      } catch (error) {
+        socket.close(
+          error instanceof RoomLeaseUnavailableError ? 4409 : 1011,
+          error instanceof RoomLeaseUnavailableError ? 'Room owned elsewhere' : 'Room load failed',
+        );
         return;
       }
 
@@ -278,9 +335,16 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   });
 
   app.addHook('onClose', async () => {
+    for (const renewal of leaseRenewals.values()) clearInterval(renewal);
+    leaseRenewals.clear();
+    leaseFailures.clear();
     for (const unsubscribe of unsubscribers.values()) {
       await unsubscribe();
     }
+    for (const sessionId of actors.keys()) {
+      await roomLease.release(sessionId, nodeId);
+    }
+    await roomLease.close?.();
     await deps.eventBus.close();
   });
 

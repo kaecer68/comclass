@@ -81,4 +81,60 @@ describe('Session lifecycle & 6-digit pairing', () => {
     expect(joinRes.json().anonAlias).toBe('S-01');
     expect(joinRes.json().sessionId).toBe(sessionId);
   });
+
+  it('assigns a unique anonAlias under concurrent student joins', async () => {
+    const stamp = Date.now();
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        orgName: '併發進班國中',
+        orgSlug: `race-${stamp}`,
+        email: `race-${stamp}@edu.tw`,
+        password: 'Password123!',
+        displayName: '併發老師',
+      },
+    });
+    expect(reg.statusCode).toBe(201);
+    const token = reg.json().token as string;
+
+    const lessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        title: '併發進班',
+        subject: '測試',
+        gradeBand: '國中',
+        ast: { schemaVersion: 1, blocks: [] },
+      },
+    });
+    expect(lessonRes.statusCode).toBe(201);
+    const lessonId = lessonRes.json().id as string;
+
+    const sessionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId },
+    });
+    expect(sessionRes.statusCode).toBe(201);
+    const joinCode = sessionRes.json().joinCode as string;
+
+    const joins = await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/sessions/join',
+          payload: { joinCode, displayName: `學生 ${index}` },
+        }),
+      ),
+    );
+
+    const aliases = joins.map((join) => {
+      expect(join.statusCode).toBe(200);
+      return join.json().anonAlias as string;
+    });
+    expect(new Set(aliases).size).toBe(12);
+  });
 });

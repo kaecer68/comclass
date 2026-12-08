@@ -17,12 +17,33 @@ export default defineConfig({
         lang: 'zh-Hant',
         start_url: '/',
         display: 'standalone',
+        icons: [
+          {
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+        ],
         background_color: PWA_BACKGROUND_COLOR,
         theme_color: PWA_THEME_COLOR,
       },
     }),
   ],
   server: {
+    port: 5173,
+    proxy: {
+      '/api': { target: 'http://localhost:3001', changeOrigin: true },
+      '/ws': { target: 'ws://localhost:3002', ws: true },
+    },
+  },
+  preview: {
     port: 5173,
     proxy: {
       '/api': { target: 'http://localhost:3001', changeOrigin: true },
