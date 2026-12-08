@@ -77,6 +77,8 @@ Set the four image variables in `.env`, log in to GHCR when the packages are pri
 ./deploy/self-hosted/scripts/deploy-pull.sh deploy/self-hosted/.env
 ```
 
+For a private package, set `GHCR_USERNAME` and `GHCR_TOKEN` (a token with `read:packages`) in `.env`; `deploy-pull.sh` logs in through stdin so the token is not placed in the process arguments. Alternatively run `docker login ghcr.io` once before the script.
+
 The script refuses to run unless `API_IMAGE`, `REALTIME_IMAGE`, `WORKER_IMAGE`, and `WEB_IMAGE` are all set. It runs `docker compose pull` followed by `docker compose up -d --no-build`.
 
 If the GHCR packages stay private, build the four images on the host instead. This is the path used by the Mac Mini demo host:
