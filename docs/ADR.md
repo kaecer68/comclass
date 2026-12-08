@@ -231,11 +231,11 @@
 
 ### 背景
 1. 自架 Compose 原本只有一個 realtime 容器；Helm 以 `upstream-hash-by: $uri` 做 session sticky。
-2. Hocuspocus 的 token 是 WebSocket 連線後以訊息傳送，WS URL 只含 `/ws/whiteboard/<sessionId>`，因此 Caddy 可用 path 做 sticky，不會被 token query 打散。
+2. Hocuspocus 的 token 是 WebSocket 連線後以訊息傳送，WS URL 只含 `/ws/whiteboard/<sessionId>`，因此 Caddy 可用 path 做 sticky，不會被 token query 打散。但 room socket `/ws/sessions/<sessionId>?token=...` 的 token 在 query，不能直接對整個 URI 做 hash，否則同 session 的不同參與者會被分到不同 replica。
 3. 早期一次 30 Node clients 的 213ms 數字是 MacBook 經 SSH tunnel、且 client 端負載高時量到，不能歸因於 Redis extension。Mac Mini 本機重測：單 replica Redis on/off 都是 79ms；2 replica、同一 session 經 Caddy 是 85ms；30 clients 直接分散到兩台 replica 的跨節點同文件測試是 49ms。Redis extension 不是目前的延遲瓶頸。
 
 ### 決策
-1. Caddy `/ws/*` 使用 `dynamic a realtime 3002 { refresh 1s }` 取得 Compose DNS 的所有 replica，並以 `lb_policy uri_hash` 對同一 session path 做 sticky；`lb_try_duration 5s` 與 passive health check 處理 replica 消失。1 秒是 Docker DNS 的發現週期，不是架構上的 5 秒硬限制。
+1. Caddy 對 `/ws/sessions/*` 使用 `lb_policy query session`（web client 明確帶 `session=<sessionId>`），對 `/ws/whiteboard/*` 使用 `lb_policy uri_hash`；兩者都使用 `dynamic a realtime 3002 { refresh 1s }` 與 `lb_try_duration 5s`。1 秒是 Docker DNS 的發現週期，不是架構上的 5 秒硬限制。
 2. `REALTIME_REPLICAS` 控制 Compose realtime 容器數，預設 1；`deploy-local.sh` 與 `deploy-pull.sh` 都支援 `--scale realtime`。
 3. `WHITEBOARD_REDIS_ENABLED` 明確控制 Redis extension：
    - 單 replica：預設 `false`，避免多一層 pub/sub。
@@ -245,5 +245,6 @@
 ### 後果
 - 正面：同一份 Compose/Caddy 設定可從 1 個擴到 N 個 realtime；session 不會因 token query 被分散；demo 保留低延遲。
 - 負面：Caddy 的 dynamic upstream 不做 active health check，依賴 Docker DNS refresh（1 秒）與 passive retry；replica 重啟後最多約 1 秒才被新連線選到。若要求更嚴格的健康檢查，應改用具 active health check 的專用 LB，而不是再拉長 refresh。
+- 注意：room socket 的 token 不能參與 sticky hash；若日後把 token 改放到 path 或 header，需同步調整 Caddy policy。
 - 正面：Redis extension 不是延遲瓶頸；Mac Mini 本機 30 clients 在 2 replica、Redis 開啟下 p95 85ms，跨節點同文件 49ms，仍在 150ms 內。
 - 驗收：10 個 WebSocket clients 全部 sticky 到同一 replica；殺掉該 replica 後全部重連到另一台，白板元素 11/11 保留。

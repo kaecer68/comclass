@@ -68,7 +68,7 @@ export class SessionWsClient {
   connect(): void {
     this.closed = false;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws/sessions/${this.options.sessionId}?token=${encodeURIComponent(this.options.token)}`;
+    const url = `${protocol}//${window.location.host}/ws/sessions/${this.options.sessionId}?session=${encodeURIComponent(this.options.sessionId)}&token=${encodeURIComponent(this.options.token)}`;
     const socket = new WebSocket(url);
     this.socket = socket;
 

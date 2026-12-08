@@ -312,7 +312,7 @@ export interface InternalRoomState {
 
 ### 6.1 自架 realtime 多 replica
 
-自架 Compose 以 `REALTIME_REPLICAS` 控制 realtime 容器數（預設 1）。Caddy 的 `/ws/*` 使用 `dynamic a realtime 3002` 取得 Compose DNS 的所有 replica，並以 `lb_policy uri_hash` 將同一 session path 固定在一個 replica；`lb_try_duration 5s` 與 passive health check 負責 replica 消失時的重試。
+自架 Compose 以 `REALTIME_REPLICAS` 控制 realtime 容器數（預設 1）。Caddy 的 `/ws/sessions/*` 使用 `lb_policy query session`（client 帶 `session=<sessionId>`），`/ws/whiteboard/*` 使用 `lb_policy uri_hash`，兩者都透過 `dynamic a realtime 3002 { refresh 1s }` 取得 Compose DNS 的所有 replica；`lb_try_duration 5s` 與 passive health check 負責 replica 消失時的重試。
 
 - 單一 replica：`WHITEBOARD_REDIS_ENABLED=false`，避免多一層 Redis pub/sub。
 - 兩個以上 replica：`WHITEBOARD_REDIS_ENABLED=true`，由 Hocuspocus Redis extension 做跨節點 Yjs 同步與 store lock。
