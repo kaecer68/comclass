@@ -65,6 +65,12 @@ export function parseWhiteboardDocumentName(
   };
 }
 
+export function buildWhiteboardSocketPath(documentName: string): string {
+  const parsed = parseWhiteboardDocumentName(documentName);
+  if (!parsed) throw new Error('白板文件名稱格式錯誤');
+  return `/ws/whiteboard/${parsed.sessionId}`;
+}
+
 export interface WhiteboardAccessInput {
   nodeRole: WhiteboardNodeRole;
   participantId: string;

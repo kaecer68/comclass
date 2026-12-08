@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWhiteboardDocumentName,
+  buildWhiteboardSocketPath,
   getWhiteboardDocumentAccess,
   parseWhiteboardDocumentName,
 } from '../whiteboard.js';
@@ -38,6 +39,42 @@ describe('whiteboard document identity', () => {
     expect(parseWhiteboardDocumentName('wb:session:block:group:')).toBeNull();
     expect(parseWhiteboardDocumentName('wb:session:block:class:group')).toBeNull();
     expect(parseWhiteboardDocumentName('session:block:class:')).toBeNull();
+  });
+
+  it('routes every document in a session through the same sticky socket path', () => {
+    const classDocument = buildWhiteboardDocumentName({
+      ...base,
+      scope: 'class',
+      scopeId: '',
+    });
+    const groupDocument = buildWhiteboardDocumentName({
+      ...base,
+      scope: 'group',
+      scopeId: '0193f400-0000-7000-8000-000000000003',
+    });
+    const individualDocument = buildWhiteboardDocumentName({
+      ...base,
+      scope: 'individual',
+      scopeId: '0193f400-0000-7000-8000-000000000004',
+    });
+    const otherSessionDocument = buildWhiteboardDocumentName({
+      ...base,
+      sessionId: '0193f400-0000-7000-8000-000000000099',
+      scope: 'class',
+      scopeId: '',
+    });
+
+    const sessionPath = `/ws/whiteboard/${base.sessionId}`;
+    expect(buildWhiteboardSocketPath(classDocument)).toBe(sessionPath);
+    expect(buildWhiteboardSocketPath(groupDocument)).toBe(sessionPath);
+    expect(buildWhiteboardSocketPath(individualDocument)).toBe(sessionPath);
+    expect(buildWhiteboardSocketPath(otherSessionDocument)).not.toBe(sessionPath);
+  });
+
+  it('rejects malformed document names when building a socket path', () => {
+    expect(() => buildWhiteboardSocketPath('not-a-whiteboard')).toThrow(
+      '白板文件名稱格式錯誤',
+    );
   });
 });
 

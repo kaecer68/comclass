@@ -9,7 +9,10 @@ import type { FileId, OrderedExcalidrawElement } from '@excalidraw/excalidraw/el
 import type { DataURL } from '@excalidraw/excalidraw/types';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
-import { parseWhiteboardDocumentName } from '@comclass/contracts';
+import {
+  buildWhiteboardSocketPath,
+  parseWhiteboardDocumentName,
+} from '@comclass/contracts';
 import {
   applyWhiteboardElements,
   readWhiteboardState,
@@ -83,7 +86,7 @@ export function WhiteboardPanel({
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const document = new Y.Doc();
     const provider = new HocuspocusProvider({
-      url: `${protocol}//${window.location.host}/ws/whiteboard`,
+      url: `${protocol}//${window.location.host}${buildWhiteboardSocketPath(documentName)}`,
       name: documentName,
       token,
       document,
