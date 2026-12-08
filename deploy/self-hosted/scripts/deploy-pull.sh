@@ -33,7 +33,8 @@ compose() {
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
+REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"
 compose pull
-compose up -d --no-build
-printf 'Pull-based deployment complete: api=%s realtime=%s worker=%s web=%s\n' \
-  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"
+compose up -d --no-build --scale realtime="$REALTIME_REPLICAS"
+printf 'Pull-based deployment complete: api=%s realtime=%s worker=%s web=%s replicas=%s\n' \
+  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$REALTIME_REPLICAS"

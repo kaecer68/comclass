@@ -123,7 +123,18 @@ A public browser smoke should log in as the seeded demo teacher, create a lesson
 
 ## Realtime scaling
 
-`apps/realtime` uses the same `REDIS_URL` for room events and Hocuspocus cross-replica whiteboard sync. Multiple realtime replicas therefore stay in sync through Redis; the client still uses `/ws/whiteboard/<sessionId>` so the ingress can pin one session to one pod with `upstream-hash-by: $uri`.
+Set `REALTIME_REPLICAS` (default `1`) and run the deploy script; it passes `--scale realtime=<n>` to Compose. Caddy resolves every replica through the Compose service DNS and uses `lb_policy uri_hash` on `/ws/*`, so the session id in `/ws/whiteboard/<sessionId>` pins a session to one replica.
+
+`apps/realtime` uses the same `REDIS_URL` for room events and Hocuspocus cross-replica whiteboard sync. Multiple replicas therefore stay in sync through Redis; `WHITEBOARD_REDIS_ENABLED` must be `true` when `REALTIME_REPLICAS > 1`. A single-replica demo may set it to `false` to avoid the extra pub/sub hop.
+
+Failover check:
+
+```bash
+ssh <host> "cd ~/workspace/comclass && BASE_URL=http://127.0.0.1:8080 WS_URL=ws://127.0.0.1:8080 DEMO_EMAIL=demo@comclass.goluck.uk DEMO_PASSWORD='Demo1234!' CLIENTS=10 node tests/load/m2-whiteboard-2replica-failover.mjs"
+# wait for READY_FOR_FAILOVER, then kill the replica with the most connections
+```
+
+The expected final line is `FAILOVER_PASS ... sizes=11,11,...`.
 
 ## Performance scope
 
