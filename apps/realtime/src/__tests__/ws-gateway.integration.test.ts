@@ -97,6 +97,17 @@ describe('WebSocket Gateway state sync & reconnect', () => {
     expect(response.body).toContain('comclass_whiteboard_connections 0');
   });
 
+  it('accepts the session-scoped whiteboard websocket path used for sticky routing', async () => {
+    const wsBase = address.replace('http://', 'ws://');
+    const socket = new WebSocket(`${wsBase}/ws/whiteboard/s1`);
+    await new Promise<void>((resolve, reject) => {
+      socket.once('open', () => resolve());
+      socket.once('error', reject);
+    });
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+    socket.close();
+  });
+
   it('broadcasts goto_block to student and resyncs latest state after reconnect', async () => {
     const wsBase = address.replace('http://', 'ws://');
     const leadToken = await signWsToken({
