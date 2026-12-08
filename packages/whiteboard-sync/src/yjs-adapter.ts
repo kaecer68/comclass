@@ -1,0 +1,104 @@
+import * as Y from 'yjs';
+
+export interface WhiteboardElement {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  isDeleted: boolean;
+  updated: number;
+  [key: string]: unknown;
+}
+
+const ELEMENTS_KEY = 'elements';
+const ORDER_KEY = 'order';
+
+function cloneElement(element: WhiteboardElement): WhiteboardElement {
+  return JSON.parse(JSON.stringify(element)) as WhiteboardElement;
+}
+
+function normalizeElement(id: string, value: unknown): WhiteboardElement {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error(`Invalid whiteboard element: ${id}`);
+  }
+  return { ...(value as WhiteboardElement), id };
+}
+
+export function createWhiteboardDoc(elements: WhiteboardElement[] = []): Y.Doc {
+  const doc = new Y.Doc();
+  applyWhiteboardElements(doc, elements);
+  return doc;
+}
+
+export function applyWhiteboardElements(doc: Y.Doc, elements: WhiteboardElement[]): void {
+  doc.transact(() => {
+    const map = doc.getMap<WhiteboardElement>(ELEMENTS_KEY);
+    const order = doc.getArray<string>(ORDER_KEY);
+    const ordered = new Set(order.toArray());
+
+    for (const element of elements) {
+      map.set(element.id, cloneElement(element));
+      if (!ordered.has(element.id)) {
+        order.push([element.id]);
+        ordered.add(element.id);
+      }
+    }
+  });
+}
+
+export function reorderWhiteboardElements(doc: Y.Doc, orderedIds: string[]): void {
+  doc.transact(() => {
+    const order = doc.getArray<string>(ORDER_KEY);
+    const existing = order.toArray();
+    const requested = new Set(orderedIds);
+    const nextOrder = [...orderedIds, ...existing.filter((id) => !requested.has(id))];
+
+    order.delete(0, order.length);
+    order.insert(0, nextOrder);
+  });
+}
+
+export function readWhiteboardState(doc: Y.Doc): {
+  elements: WhiteboardElement[];
+  deletedElementIds: string[];
+} {
+  const map = doc.getMap<WhiteboardElement>(ELEMENTS_KEY);
+  const order = doc.getArray<string>(ORDER_KEY);
+  const byId = new Map<string, WhiteboardElement>();
+
+  for (const [id, value] of map.entries()) {
+    byId.set(id, normalizeElement(id, value));
+  }
+
+  const seen = new Set<string>();
+  const elements: WhiteboardElement[] = [];
+  const deletedElementIds: string[] = [];
+
+  for (const id of order.toArray()) {
+    if (seen.has(id)) continue;
+    const element = byId.get(id);
+    seen.add(id);
+    if (!element) continue;
+    if (element.isDeleted) {
+      deletedElementIds.push(id);
+    } else {
+      elements.push(element);
+    }
+  }
+
+  const missingIds = [...byId.keys()].filter((id) => !seen.has(id)).sort();
+  for (const id of missingIds) {
+    const element = byId.get(id);
+    if (!element) continue;
+    if (element.isDeleted) {
+      deletedElementIds.push(id);
+    } else {
+      elements.push(element);
+    }
+  }
+
+  return { elements, deletedElementIds };
+}

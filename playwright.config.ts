@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??
@@ -31,6 +31,18 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  projects: [
+    {
+      name: 'chromium',
+    },
+    {
+      name: 'webkit-fcp',
+      testMatch: /fcp\.spec\.ts$/,
+      use: {
+        ...devices['iPad Mini'],
+      },
+    },
+  ],
   webServer: [
     {
       command: 'pnpm --filter @comclass/api build && pnpm --filter @comclass/api start',
