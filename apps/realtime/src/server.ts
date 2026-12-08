@@ -24,7 +24,7 @@ const app = buildRealtimeApp({
   readyCheck: createReadyCheck(db),
   roomLease,
   whiteboardStore: createDbWhiteboardStore(db),
-  whiteboardRedisUrl: env.REDIS_URL,
+  whiteboardRedisUrl: env.WHITEBOARD_REDIS_ENABLED ? env.REDIS_URL : undefined,
   authorizeWhiteboardDocument: (claims, documentName) =>
     dbAuthorizeWhiteboardDocument(
       db,

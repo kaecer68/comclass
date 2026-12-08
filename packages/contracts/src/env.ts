@@ -4,6 +4,10 @@ export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  WHITEBOARD_REDIS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   JWT_SECRET: z.string().min(32),
   S3_ENDPOINT: z.string().min(1),
   S3_PUBLIC_ENDPOINT: z.preprocess(

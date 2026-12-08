@@ -91,7 +91,7 @@ export function WhiteboardPanel({
       name: documentName,
       token,
       document,
-      flushDelay: 50,
+      flushDelay: 10,
     });
     provider.awareness?.setLocalStateField('user', { name: userName });
     providerRef.current = provider;
