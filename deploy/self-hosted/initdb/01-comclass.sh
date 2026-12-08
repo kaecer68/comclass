@@ -8,5 +8,6 @@ SELECT format('CREATE ROLE comclass_app LOGIN PASSWORD %L', :'app_password') \ge
 SQL
 fi
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -f /migrations/0001_init.sql
+for migration in /migrations/*.sql; do
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f "$migration"
+done
