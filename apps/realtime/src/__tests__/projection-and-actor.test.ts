@@ -142,6 +142,26 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     if (!res.ok) expect(res.errorCode).toBe('FORBIDDEN');
   });
 
+  it('assigns a student to a group and projects only that student own group id', () => {
+    const state = makeFixtureState();
+    const actor = new RoomActor(state);
+    const result = actor.applyCommand(state.participants.lead1!, {
+      type: 'control.assign_group',
+      requestId: 'r-group-1',
+      payload: { participantId: 'stu1', groupId: 'group-a' },
+    });
+    expect(result.ok).toBe(true);
+    const studentView = projectStateForRole(actor.getState(), actor.getState().participants.stu1!);
+    expect(studentView.myGroupId).toBe('group-a');
+    expect(studentView.participants[0]?.groupId).toBe('group-a');
+    const observerResult = actor.applyCommand(state.participants.obs1!, {
+      type: 'control.assign_group',
+      requestId: 'r-group-2',
+      payload: { participantId: 'stu1', groupId: 'group-b' },
+    });
+    expect(observerResult.ok).toBe(false);
+  });
+
   it('deduplicates student.submit_quiz by clientMutationId and increments version monotonically', () => {
     const state = makeFixtureState();
     const actor = new RoomActor(state);

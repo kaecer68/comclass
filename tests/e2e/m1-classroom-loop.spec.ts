@@ -31,6 +31,7 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
     .getByRole('textbox', { name: '題目 2', exact: true })
     .fill('請寫下你觀察到的現象');
   await teacher.getByRole('button', { name: '新增共筆白板' }).click();
+  await teacher.getByRole('button', { name: '新增分組白板' }).click();
   await teacher.getByLabel('教師備註（不傳送給大屏／學生）').first().fill('機密教師備註');
   await teacher.getByRole('button', { name: '儲存並開課' }).click();
   await expect(teacher).toHaveURL(/\/sessions\/[^/]+\/lead$/);
@@ -71,10 +72,15 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
   await teacher.getByRole('button', { name: '解除鎖屏' }).click();
   await expect(studentA.getByText(/專心看大屏/)).toBeHidden();
 
-  await teacher.getByRole('button', { name: '共筆白板' }).click();
+  await teacher.getByRole('button', { name: '3 共筆白板', exact: true }).click();
   await expect(teacher.getByTestId('whiteboard-panel')).toBeVisible();
   await expect(studentA.getByTestId('whiteboard-panel')).toBeVisible();
   await expect(projector.getByTestId('whiteboard-panel')).toBeVisible();
+
+  await teacher.getByRole('button', { name: '4 分組共筆白板', exact: true }).click();
+  await teacher.getByRole('button', { name: '建立 4 人分組' }).click();
+  await expect(teacher.getByTestId('whiteboard-grid')).toBeVisible();
+  await expect(studentA.getByTestId('whiteboard-panel')).toBeVisible();
   await teacher.getByRole('button', { name: /即時測驗/ }).click();
 
   await studentA.getByLabel('100°C').check();

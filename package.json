@@ -18,7 +18,9 @@
     "test:load": "k6 run tests/load/m1-room-120.js",
     "test:spike:whiteboard": "node tests/load/m2-whiteboard-30.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "test:licenses": "node --test scripts/check-licenses.test.mjs"
+    "check:env-contract": "node scripts/check-env-contract.mjs",
+    "test:licenses": "node --test scripts/check-licenses.test.mjs",
+    "test:env-contract": "node --test scripts/check-env-contract.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

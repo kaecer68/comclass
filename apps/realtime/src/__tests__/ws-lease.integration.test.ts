@@ -56,6 +56,7 @@ describe('Room lease ownership', () => {
     roomLease: lease,
     loadInitialSession: async () => structuredClone(state),
     persistEvent: async () => {},
+    authorizeWhiteboardDocument: async () => null,
   });
   const appB = buildRealtimeApp({
     jwtSecret: SECRET,
@@ -63,6 +64,7 @@ describe('Room lease ownership', () => {
     roomLease: lease,
     loadInitialSession: async () => structuredClone(state),
     persistEvent: async () => {},
+    authorizeWhiteboardDocument: async () => null,
   });
   let addressA = '';
   let addressB = '';

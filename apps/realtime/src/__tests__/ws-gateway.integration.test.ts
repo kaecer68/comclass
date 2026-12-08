@@ -79,6 +79,7 @@ describe('WebSocket Gateway state sync & reconnect', () => {
       seenMutationIds: {},
     }),
     persistEvent: async () => {},
+    authorizeWhiteboardDocument: async () => null,
   });
 
   let address = '';
@@ -87,6 +88,13 @@ describe('WebSocket Gateway state sync & reconnect', () => {
   });
   afterAll(async () => {
     await app.close();
+  });
+
+  it('exposes whiteboard metrics for operational monitoring', async () => {
+    const response = await app.inject({ method: 'GET', url: '/metrics' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('comclass_whiteboard_store_failures_total 0');
+    expect(response.body).toContain('comclass_whiteboard_connections 0');
   });
 
   it('broadcasts goto_block to student and resyncs latest state after reconnect', async () => {

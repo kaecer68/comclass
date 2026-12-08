@@ -36,6 +36,11 @@ trap cleanup EXIT
 compose exec -T postgres \
   pg_dump -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" -Fc \
   > "$TMP_POSTGRES"
+
+if ! compose exec -T postgres pg_restore --list < "$TMP_POSTGRES" | grep -q "TABLE DATA public whiteboard_documents"; then
+  echo "Backup verification failed: whiteboard_documents missing from dump" >&2
+  exit 1
+fi
 mv "$TMP_POSTGRES" "$BACKUP_DIR/postgres-$STAMP.dump"
 
 # Garage image does not include sh/tar, so copy data out and archive on the host.

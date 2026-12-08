@@ -115,6 +115,31 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: comclass-worker
+  labels:
+    app.kubernetes.io/name: comclass-worker
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: comclass-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: comclass-worker
+    spec:
+      imagePullSecrets: {{ toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ .Values.worker.image | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.existingSecret }}
+          resources: {{ toYaml .Values.worker.resources | nindent 12 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: comclass-web
   labels:
     app.kubernetes.io/name: comclass-web

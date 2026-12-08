@@ -37,6 +37,7 @@ export const InternalParticipantSchema = z.object({
   displayName: z.string().min(1),
   anonAlias: z.string().min(1),
   role: NodeRoleSchema,
+  groupId: z.string().min(1).nullable().optional(),
   inPhysicalRoom: z.boolean(),
   connected: z.boolean(),
   handRaised: z.boolean(),
@@ -92,6 +93,7 @@ export const ProjectedParticipantSchema = z.object({
   displayName: z.string().min(1),
   anonAlias: z.string().min(1),
   role: NodeRoleSchema,
+  groupId: z.string().min(1).nullable().optional(),
   connected: z.boolean(),
   handRaised: z.boolean(),
   isSelf: z.boolean().optional(),
@@ -129,6 +131,7 @@ export const ProjectedRoomStateSchema = z.object({
   submissions: z.array(ProjectedSubmissionSchema).optional(),
   mySubmission: ProjectedSubmissionSchema.optional(),
   myHandRaised: z.boolean().optional(),
+  myGroupId: z.string().min(1).nullable().optional(),
   joinCode: z.string().optional(),
   pairingCode: z.string().optional(),
   lastCommandAtMs: z.number().nonnegative().optional(),
@@ -196,6 +199,15 @@ const EndSessionCommandSchema = z.object({
   payload: z.object({}).optional(),
 });
 
+const AssignGroupCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.assign_group'),
+  payload: z.object({
+    participantId: z.string().min(1),
+    groupId: z.string().min(1).nullable(),
+  }),
+});
+
 const SubmitQuizCommandSchema = z.object({
   requestId: z.string().min(1),
   type: z.literal('student.submit_quiz'),
@@ -221,6 +233,7 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   SetTimerCommandSchema,
   SpotlightCommandSchema,
   EndSessionCommandSchema,
+  AssignGroupCommandSchema,
   SubmitQuizCommandSchema,
   ToggleHandCommandSchema,
 ]);
