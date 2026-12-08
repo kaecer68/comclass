@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+.turbo/
+dist/
+build/
+coverage/
+.vite/
+
+# 環境變數與密鑰（紅線 7：密鑰一律不進 Git）
+.env
+.env.*
+!.env.example
+!.env.self-hosted.example
+
+# 測試產物
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# k6
+tests/load/output/
+
+# 編輯器
+.idea/
+.vscode/
+*.swp
+.DS_Store

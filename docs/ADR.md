@@ -1,0 +1,223 @@
+# ComClass 架構決策紀錄（ADR）
+
+本文件為 ComClass（`AGPL-3.0-only`）之單一架構決策真相來源。凡偏離全域開發預設（如 FastAPI、CSS Modules）或修訂 [ComClass_PRD_v3.md](../ComClass_PRD_v3.md) 原技術選型者，皆在此記錄背景、選項、決策與後果。
+
+---
+
+## ADR-001：採用全 TypeScript Monorepo 取代 FastAPI 雙語言架構
+
+- **狀態**：已接受（2026-12-08）
+- **偏離項目**：偏離全域預設後端（Python 3.10+ / FastAPI）
+
+### 背景
+1. PRD 第六部分明訂「前後端契約採嚴格 TypeScript Schema（如 Zod）驗證」。
+2. 多人共筆白板的核心引擎為 **Yjs（CRDT）**，其權威伺服器端實作（Hocuspocus）與前端綁定皆原生為 TypeScript/Node 生態。
+3. 本專案同時涵蓋即時課堂狀態機（WebSocket）、教案 AST 結構操作與六種終端視圖，若拆為 Python + Node 雙後端，必須維護兩套狀態與型別橋接（OpenAPI codegen / JSON Schema），顯著增加 AI Agent（如 OpenCode）開發與重構時的契約漂移風險。
+
+### 決策
+採用 **pnpm workspace + Turborepo** 的全 TypeScript Monorepo：
+- `packages/contracts`：所有 API DTO、WebSocket 事件、教案 AST、角色投影之唯一 Zod Schema 定義。
+- `apps/web`：React 19 + TypeScript + Vite PWA 前端。
+- `apps/api`：Fastify（TypeScript）REST API、認證、多租戶與 AI 編排服務。
+- `apps/realtime`：獨立即時狀態機伺服器（WebSocket）+ Hocuspocus（Yjs）白板同步伺服器。
+- `apps/worker`：BullMQ 非同步背景作業服務（EXIF 清除、舊教案轉檔解析、歷程打包）。
+- 若後期 M5（舊教案解析）或 M9（多模態吸收）遇到 Python 專屬文件解析庫需求（如進階版面 OCR），允許以**獨立 stateless worker sidecar（例如 LibreOffice headless 或 Docling 容器）**掛載於佇列之後，不改變主系統單一語言邊界。
+
+### 後果
+- 正面：前後端與即時層 100% 共用 Zod 型別與錯誤碼；單一 `pnpm test` / `pnpm typecheck` 驗證全倉；極適合 OpenCode Agent 進行端到端 TDD 開發。
+- 負面：PPTX/DOCX 深度版面解析在 Node 生態工具較弱，需搭配 LibreOffice headless 轉 PDF/PNG 再交多模態模型或 sidecar 處理。
+
+---
+
+## ADR-002：自建可攜式 Room 狀態機伺服器取代 Cloudflare Durable Objects
+
+- **狀態**：已接受（2026-12-08）
+- **取代項目**：PRD 2.2 的 Cloudflare Workers + Durable Objects
+
+### 背景
+1. PRD 要求「雲端 SaaS」與「校方一鍵自架」雙軌皆為正式等級，且「不依賴既有封閉廠商 API」。
+2. 開源 `workerd` 的多節點 Durable Objects 叢集仍屬實驗性，依賴具 conditional write 的外部 S3、節點時鐘漂移 < 2 秒限制，且節點異常有約 20 秒 lease 停機窗，不適合學校資訊組自架維運。
+3. 使用者高度集中於台灣，單一區域（如 GCP `asia-east1` 台灣機房或校內機房）即可輕鬆達成 < 300ms 廣播延遲。
+
+### 決策
+實作可攜式 **`apps/realtime` Room 狀態機伺服器**（Fastify + `ws`），保留 Durable Object 的優秀語意，但以標準容器執行：
+- **單房單主（Single-Writer Actor）模型**：每個進行中的 `sessionId` 在記憶體中對應一個 `RoomActor`，所有狀態變更（切換積木、鎖屏、匿名開關、舉手、測驗作答）序列執行，杜絕競態條件。
+- **持久化與恢復**：每次狀態遷移同步寫入 PostgreSQL `session_events`（append-only 事件流）並定期寫入快照；程序重啟時由最新狀態 + 增量事件重建。
+- **水平擴充（SaaS 正式環境）**：以 Redis Pub/Sub + 房間級 Sticky Routing（透過 Reverse Proxy / Ingress 依 `sessionId` 導向所屬節點，並以 Redis lease 鎖定房間擁有權，TTL 10s + 心跳續租 3s）。
+- **自架單機模式**：單容器 + Redis（與 SaaS 使用同一套 Redis Pub/Sub 抽象，確保兩端行為 100% 一致）。
+
+### 後果
+- 正面：完全無廠商鎖定；自架與 SaaS 跑同一份程式碼與同一套壓測腳本；支援嚴格的「伺服器端角色投影」。
+- 負面：需自行實作房間生命週期回收、心跳斷線偵測與平滑關閉（graceful drain）。
+
+---
+
+## ADR-003：採用 LiveKit SFU + TURN/TLS 443 取代 Cloudflare Calls
+
+- **狀態**：已接受（2026-12-08）
+- **取代項目**：PRD 2.2 的「LiveKit 或 Cloudflare Calls」二選一
+
+### 背景
+- Cloudflare Calls 為專有雲端服務，無法校內自架。
+- TANet 校園防火牆常封鎖 UDP 高埠口，僅開放 TCP 80/443。
+- 六節點模型需要精細的音視訊權限控制：大屏單一收音、學生進場預設靜音、雙師私訊頻道、觀察者完全唯讀（禁止 publish）。
+
+### 決策
+統一採用 **LiveKit（Apache-2.0）** 作為唯一 WebRTC SFU 引擎：
+- 內建 TURN over TLS（Port 443）與 ICE-TCP 備援，單一二進位/容器即可與 ComClass 一起打包自架。
+- 透過 LiveKit Server SDK 核發短效 JWT（Grants 嚴格綁定 `canPublish`、`canSubscribe`、`hidden`）：
+  - `observer`：`canPublish: false`, `hidden: true`（從底層媒體層確保隱形且無法誤開麥克風/鏡頭）。
+  - `student`（實體在場）：預設 `canPublishAudio: false`，僅當教師授權發言或進入遠端分組討論室時動態更新權限。
+  - `projector`：唯一預設開啟教室公播音訊之節點。
+- 弱網降級策略：使用 LiveKit Simulcast + Adaptive Stream + Dynacast，當頻寬低於閾值自動停訂視訊軌、保留 Opus 語音軌與 WebSocket 狀態/白板通道。
+
+### 後果
+- 正面：自架與 SaaS 行為一致；AGPL 相容（Apache-2.0）；權限由媒體層強制執行。
+- 負面：LiveKit 在自架環境需要一組公開 TLS 憑證與 443 埠口（可透過獨立子網域 `rtc.<domain>` 或 TLS SNI/ALPN 路由）。
+
+---
+
+## ADR-004：採用 Excalidraw (MIT) + Yjs + Hocuspocus 取代 tldraw SDK
+
+- **狀態**：已接受（2026-12-08）
+- **取代項目**：PRD 2.2 的「tldraw SDK 或 Excalidraw + Yjs」
+
+### 背景
+- 經查證，tldraw SDK 於 production 部署強制要求商業授權金鑰或附帶浮水印之非商業 Hobby 授權，與本專案 **AGPL-3.0 自由軟體精神、校方零門檻自架、以及 SaaS 加值服務** 衝突。
+- Excalidraw 核心採用 **MIT 授權**，完全相容 AGPL-3.0。
+
+### 決策
+採用 **`@excalidraw/excalidraw`（MIT）+ Yjs（MIT）+ Hocuspocus（MIT）**：
+1. 由於社群 `y-excalidraw` 綁定多為元素級同步且隨上游版本變動，ComClass 在 `packages/whiteboard-sync` 內維護一層**薄且受單元測試保護的 Adapter**（基於 `Y.Map<elementId, SerializedElement>` + fractional indexing 排序），將 Excalidraw 上游 API 變動隔離於單一套件內。
+2. **禁止將圖片/PDF Base64 寫入 Y.Doc**：所有圖片與外景照片一律先上傳至 S3 相容物件儲存，在 Y.Doc 僅保存 `fileId` 與受控讀取路徑，防止 CRDT 狀態膨脹導致弱網卡頓。
+3. 權限與去識別化：Hocuspocus `onAuthenticate` 驗證 JWT；`observer` 連線一律設定 `connection.readOnly = true` 並於 Awareness 層剝離學生真實姓名，改為匿名代號（如 `S-01`）。
+
+### 後果
+- 正面：100% 開源無授權雷區；支援 `y-indexeddb` 離線草稿；跨校/居家多人繪圖不衝突。
+- 負面：M2 需先完成技術 Spike 驗證 30 人同畫布壓測與圖片外置機制。
+
+---
+
+## ADR-005：採用原生 PostgreSQL 16 + pgvector + RLS，解耦 Supabase 專有層
+
+- **狀態**：已接受（2026-12-08）
+- **修訂項目**：PRD 2.2 的「Supabase (PostgreSQL + pgvector + RLS)」
+
+### 背景
+- 自架完整 Supabase Stack（GoTrue, PostgREST, Realtime, Kong, Studio 等 10+ 容器）對學校資訊組維運負擔過重。
+- 實際需要的核心能力只有 PostgreSQL 16、`pgvector` 擴充與 Row-Level Security（RLS）。
+
+### 決策
+- 資料庫層以**標準 PostgreSQL 16（含 `pgvector` 擴充）**為唯一依賴；ORM/Schema 工具採用 **Drizzle ORM + Drizzle Kit**（純 TypeScript、零執行期魔術、原生支援遷移檔與 RLS SQL）。
+- 認證層由 `apps/api` 直接整合標準 **OIDC（`arctic` / `openid-client`，支援教育雲 OIDC、Google、Microsoft，開發環境以 `dex` 模擬）**與自架帳密 / 匿名課堂碼 JWT，不依賴 Supabase GoTrue。
+- 雲端 SaaS 可將資料庫託管於任何 PostgreSQL 16 + pgvector 服務（Cloud SQL、Neon、RDS 等）；自架直接執行單一 `pgvector/pgvector:pg16` 容器，兩端 100% 相容。
+- 多租戶安全：所有業務表皆含 `org_id`，每個資料庫交易於 `SET LOCAL app.current_org_id` 與 `SET LOCAL app.current_user_id` 下執行，由 PostgreSQL RLS 強制隔離。
+
+### 後果
+- 正面：自架容器數大幅減少；雲端可任意選擇託管 Postgres 供應商；避免廠商鎖定。
+- 負面：需自行實作標準 OIDC 認證與 Session 管理（M1 先提供自架/開發認證與 JWT，M3 補齊多 OIDC 供應商與教育雲接線）。
+
+---
+
+## ADR-006：離線優先改採「前景機會式同步 + tus 斷點續傳」，取代依賴 Background Sync API
+
+- **狀態**：已接受（2026-12-08）
+- **修訂項目**：PRD 2.2 的「IndexedDB (Dexie.js) + Background Sync API」
+
+### 背景
+- 經查證，Safari（iOS / iPadOS / macOS）仍不支援 Background Sync API、Periodic Background Sync 或 Background Fetch；而外景節點主力裝置包含大量 iPhone / iPad。
+- 此外，Safari ITP 可能對 7 天未開啟且未加入主畫面的網站清除 IndexedDB。
+
+### 決策
+設計跨瀏覽器一致的離線同步引擎（`packages/offline-sync`）：
+1. **本地佇列**：使用 **Dexie.js（IndexedDB）** 儲存離線事件（測驗作答、白板增量、外景媒體 Blob + 元資料），採冪等鍵（`clientMutationId` UUIDv7）。
+2. **媒體續傳**：外景照片與 15–30 秒短影音採用 **tus 協定（可續傳分片上傳）**，切塊 512KB，4G/5G 斷訊後不重頭傳。
+3. **跨平台觸發器**：以「前景機會式同步」為核心——在 `window.online`、`document.visibilitychange`、App 啟動、以及前景連線心跳（每 15 秒檢查佇列）自動重送；僅在 Chromium 裝置額外註冊 Background Sync 作為漸進增強。
+4. **防資料遺失護欄**：
+   - 外景模式首次進入引導使用者「加入主畫面（PWA）」並呼叫 `navigator.storage.persist()`。
+   - 頂部常駐同步狀態燈號（`線上同步中` / `離線暫存中：待上傳 N 筆`）。
+   - 當 `pendingCount > 0` 時，UI 鎖定登出與清除快取按鈕並提示先連網同步。
+
+### 後果
+- 正面：iOS Safari 與 Android Chrome 表現完全可預期；斷網 5 分鐘拍攝 5 筆素材後復網可 100% 續傳。
+- 負面：iOS 使用者鎖屏背景不會自動上傳，需於介面清楚提示「保持畫面開啟至上傳完成」。
+
+---
+
+## ADR-007：AI 編排採用 Vercel AI SDK + Task Registry + 選用 LiteLLM Gateway
+
+- **狀態**：已接受（2026-12-08）
+- **修訂項目**：PRD 2.2 的「Vercel AI SDK / LangGraph + LiteLLM」
+
+### 背景
+- 三個框架功能高度重疊。PRD 的五個 AI 場景（舊檔切片、課綱 RAG、蘇格拉底助教、多模態吸收、規準評量/家長報告）皆為明確的結構化工作流或單輪/多輪對話，不需複雜自主迴圈圖（LangGraph）。
+
+### 決策
+1. **統一呼叫介面**：在 `apps/api/src/modules/ai` 以 **Vercel AI SDK（Apache-2.0）** 實作結構化輸出（`generateObject` + Zod Schema）與串流對話（`streamText`）。
+2. **任務路由註冊表（Task Registry）**：每個 AI 任務宣告層級（`fast_low_cost` / `reasoning_multimodal`）、適用年齡門檻（審查報告 P1-12）、Token 上限與 Fallback 模型。
+3. **供應商抽象與 BYOK**：預設支援 OpenAI 相容端點（可直接接 OpenAI / Gemini / Anthropic / 本地 vLLM / **LiteLLM Proxy**）。自架校方若有校內 Ollama / vLLM 或統一配額需求，可選配開啟 LiteLLM 容器。
+4. **安全與審核閘門**：
+   - 所有 AI 輸出（評等、評語、家長報告、歷程草稿）資料庫狀態強制為 `draft`，必須經教師操作轉為 `teacher_approved` 始可對學生/家長發布。
+   - BYOK 金鑰以信封加密（AES-256-GCM，主金鑰來自環境變數 Master Key）儲存，API 永不回傳明文。
+
+### 後果
+- 正面：相依輕量、型別安全、替換模型只需改設定檔不改業務碼。
+- 負面：若未來需要長程多 Agent 協作研究任務，需再評估是否引入獨立 workflow engine。
+
+---
+
+## ADR-008：雙軌正式部署架構（自架與雲端 SaaS 同一套容器）與 S3 儲存選型
+
+- **狀態**：已接受（2026-12-08）
+- **決策依據**：業主明確要求「自架與雲端 SaaS 兩者同時做到正式等級」；MinIO Community 已進入維護/封存狀態。
+
+### 背景
+- 許多開源專案把自架當二等公民（或把 SaaS 寫死於特定雲端 API），導致維護兩套架構。
+- MinIO 社群版已封存，不應作為新專案預設自架物件儲存。
+
+### 決策
+**單一建置產物（Build Once, Deploy Anywhere）**：
+- `apps/web`（靜態 PWA + Caddy/Nginx）、`apps/api`、`apps/realtime`、`apps/worker` 皆打包為標準 OCI Docker 映像，支援 `linux/amd64` 與 `linux/arm64`（相容學校 x86 伺服器與 ARM 節點）。
+- **物件儲存介面**：全系統只依賴標準 **AWS S3 v3 API**（`@aws-sdk/client-s3` + 預簽章 URL）：
+  - **自架正式版（`deploy/self-hosted/docker-compose.yml`）**：預設內建 **Garage（AGPL-3.0，超輕量單二進位）** 或可選 **SeaweedFS（Apache-2.0，適合大型縣市）**；附 Caddy 自動 HTTPS、PostgreSQL 16 (`pgvector`)、Redis 7、LiveKit（M7 啟用）、備份與還原腳本（`scripts/backup.sh` / `restore.sh`）。
+  - **雲端 SaaS 正式版（`deploy/cloud/helm/comclass/`）**：Helm Chart 部署於 Kubernetes（推薦台灣區 `asia-east1`），支援 HPA 自動擴縮、`apps/realtime` Sticky Session Ingress、託管 PostgreSQL、託管 Redis、Cloudflare R2 / GCS S3 相容儲存、以及 Prometheus + OpenTelemetry 可觀測性。
+- **CI 雙軌防退化**：每個 Release PR 皆須通過自架 Compose 冒煙測試與容器健康檢查，確保自架與雲端永不偏離。
+
+### 後果
+- 正面：核心業務程式碼 0 條 `if (isSelfHosted)` 分支；維運能力透過設定與基礎設施層切換。
+- 負面：M0 即需建立完整的 Dockerfile、Compose 與 Helm 骨架與環境變數契約（Zod 驗證）。
+
+---
+
+## ADR-009：授權治理、貢獻協議與商業化合規邊界
+
+- **狀態**：已接受（2026-12-08）
+- **決策依據**：業主確認「純 AGPL + DCO；核心平台對學校無償，收費只放在託管/AI 算力等加值服務」。
+
+### 決策
+1. **程式碼授權**：全倉採用 **`AGPL-3.0-only`**，根目錄放置標準 GNU AGPL v3 `LICENSE` 檔，每個套件 `package.json` 明確標註 `"license": "AGPL-3.0-only"`。
+2. **貢獻協議**：採用 **DCO（Developer Certificate of Origin 1.1）**，要求所有 commit 附 `Signed-off-by`，不要求 CLA（降低教師與開源社群貢獻門檻）。
+3. **相依套件授權白名單（CI 強制閘門）**：僅允許與 AGPL-3.0 相容之開源授權（MIT、BSD-2/3、Apache-2.0、ISC、MPL-2.0、LGPL-3.0、GPL-3.0、AGPL-3.0、Unlicense、CC0-1.0、Python-2.0）；Python-2.0 僅因 ESLint 9 的 `js-yaml` → `argparse` 開發期傳遞依賴而納入。CI 內建授權掃描檢查，發現 SSPL、BSL、專有商業 SDK（如 tldraw）直接阻斷合併。
+4. **教案內容授權（與程式分離）**：使用者建立並公開分享之教案可選 `CC BY 4.0`、`CC BY-SA 4.0`（預設）、`CC BY-NC-SA 4.0`；不提供 `ND`（因 Fork/Remix 為核心能力）。NC 授權之教案由系統層禁止加入任何付費課程包。
+5. **教育雲 OIDC 合規隔離**：SaaS 託管費與加值 AI 算力訂閱採獨立計費網域/結帳入口，核心教學平台功能對透過教育雲登入之師生維持無償開放，避免違反《教育體系身分認證服務管理規範》之無償條件（正式上線前向 `oidcservice@ms.edu.tw` 書面確認）。
+
+---
+
+## ADR-010：前端樣式系統與動畫規範（Tailwind + Design Tokens + Framer Motion）
+
+- **狀態**：已接受（2026-12-08）
+- **偏離項目**：偏離全域預設樣式（CSS Modules）
+
+### 背景
+- 全域規則預設使用 CSS Modules，同時要求「禁止 Hard-code 顏色，顏色變數必須從 `design-tokens.ts` 讀取」、「嚴格遵守 60-30-10 原則」、「動畫強制使用 Framer Motion（Stiffness: 120, Damping: 20，禁止 Linear 曲線）」、「按鈕熱區 >= 48px」、「Glassmorphism `backdrop-filter: blur(20px)`」。
+- PRD 指定 Tailwind CSS + Shadcn/ui，且六種終端視圖（中控台、大屏、學生、外景強光模式、觀察者、家長）需要高效率的響應式與主題切換能力。
+
+### 決策
+採用 **Tailwind CSS v4 + Shadcn/ui 原語（Radix UI）+ 嚴格受控的 `design-tokens.ts`**：
+1. **單一設計代幣來源**：`packages/design-tokens/src/design-tokens.ts` 定義 60-30-10 語意色彩（支援「教室標準」、「大屏高對比」、「外景強光」三種主題）、字級尺度（含大屏主標題 >= 48px）、間距、熱區最小值（`48px`）、玻璃擬態層級（`blur(20px)`）與 Framer Motion 彈簧常數（`SPRING_DEFAULT = { type: 'spring', stiffness: 120, damping: 20 }`）。
+2. **禁止魔法色碼**：Tailwind 主題直接映射到 CSS Variables（由 `design-tokens.ts` 產出），ESLint 規則禁止在元件內寫入任何 `#hex`、`rgb()`、`hsl()` 硬編碼顏色（`packages/design-tokens` 自身除外），一律使用語意 token class（如 `bg-surface-canvas`, `bg-accent-primary`）。
+3. **動畫強制規範**：所有階段切換、抽屜、卡片轉場一律使用 `packages/ui/src/motion/presets.ts` 匯出的 Framer Motion Spring 預設（`stiffness: 120, damping: 20`），禁止 `ease: 'linear'`（由 ESLint 靜態檢查攔截）；同時尊重 `prefers-reduced-motion`（無障礙保底）。
+
+### 後果
+- 正面：兼顧 Shadcn/ui 的無障礙與開發速度，以及全域視覺規範的嚴格一致性；跨終端（尤其大屏與戶外強光模式）切換主題只需替換 token scope。
+- 負面：M0 即需建置 `packages/design-tokens`、`packages/ui` 與對應 ESLint 檢查規則。

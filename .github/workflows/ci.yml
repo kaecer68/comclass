@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: 授權／型別／規範／測試閘門
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安裝依賴
+        run: pnpm install --frozen-lockfile
+
+      - name: 授權白名單檢查
+        run: pnpm check:licenses
+
+      - name: 型別檢查
+        run: pnpm typecheck
+
+      - name: ESLint（含視覺紅線：禁硬編碼色碼／禁 linear 動畫）
+        run: pnpm lint
+
+      - name: 單元與整合測試
+        run: pnpm test

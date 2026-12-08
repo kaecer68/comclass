@@ -1,0 +1,22 @@
+// scripts/check-licenses.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateLicenseList } from './check-licenses.mjs';
+
+describe('validateLicenseList', () => {
+  it('allows AGPL-compatible licenses and rejects proprietary/SSPL', () => {
+    const ok = validateLicenseList([
+      { name: 'fastify', license: 'MIT' },
+      { name: 'livekit-server-sdk', license: 'Apache-2.0' },
+      { name: 'yjs', license: 'MIT' },
+      { name: 'argparse', license: 'Python-2.0' },
+    ]);
+    assert.equal(ok.violations.length, 0);
+
+    const bad = validateLicenseList([
+      { name: 'tldraw', license: 'SEE LICENSE IN LICENSE.md' },
+      { name: 'bad-pkg', license: 'SSPL-1.0' },
+    ]);
+    assert.equal(bad.violations.length, 2);
+  });
+});
