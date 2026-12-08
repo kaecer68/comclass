@@ -13,6 +13,20 @@ jobs:
   gates:
     name: 授權／型別／規範／測試閘門
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: comclass_admin
+          POSTGRES_PASSWORD: comclass_admin
+          POSTGRES_DB: comclass_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U comclass_admin -d comclass_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +41,16 @@ jobs:
 
       - name: 安裝依賴
         run: pnpm install --frozen-lockfile
+
+      - name: 準備測試資料庫與 RLS migration
+        env:
+          PGPASSWORD: comclass_admin
+        run: |
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_app LOGIN PASSWORD 'comclass_app';"
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          for migration in packages/db/migrations/*.sql; do
+            psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
 
       - name: 授權白名單檢查
         run: pnpm check:licenses

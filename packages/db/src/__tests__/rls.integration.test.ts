@@ -10,7 +10,7 @@ const USER_B = '0193f000-0000-7000-8000-000000001202';
 describe('PostgreSQL RLS multi-tenant isolation', () => {
   const dbUrl =
     process.env.TEST_DATABASE_URL ??
-    'postgres://comclass_app:comclass_app@localhost:5433/comclass_test';
+    'postgres://comclass_app:comclass_app@localhost:5432/comclass_test';
   const { db, pool } = createDb(dbUrl);
 
   beforeAll(async () => {

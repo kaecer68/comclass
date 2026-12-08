@@ -113,6 +113,7 @@ describe('WebSocket Gateway state sync & reconnect', () => {
       new Promise((resolve) => leadWs.once('open', resolve)),
       new Promise((resolve) => stuWs.once('open', resolve)),
     ]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     const stuSnapshots: Array<{ state: { activeBlockId: string; version: number } }> = [];
     stuWs.on('message', (raw) => {

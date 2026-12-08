@@ -41,6 +41,14 @@ export interface RealtimeDeps {
     version: number;
     actorParticipantId: string;
   }) => Promise<void>;
+  persistSubmission?: (input: {
+    sessionId: string;
+    orgId: string;
+    blockId: string;
+    participantId: string;
+    answers: Record<string, unknown>;
+    clientMutationId: string;
+  }) => Promise<void>;
   readyCheck?: () => Promise<void>;
   logger?: boolean;
 }
@@ -54,6 +62,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   const nodeId = randomUUID();
   const actors = new Map<string, RoomActor>();
+  const actorLoads = new Map<string, Promise<RoomActor>>();
   const connections = new Map<string, Set<Connection>>();
   const unsubscribers = new Map<string, () => Promise<void>>();
 
@@ -66,16 +75,43 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   async function ensureActor(sessionId: string, orgId: string): Promise<RoomActor> {
     const existing = actors.get(sessionId);
     if (existing) return existing;
-    const state = await deps.loadInitialSession(sessionId, orgId);
-    const actor = new RoomActor(state);
-    actors.set(sessionId, actor);
-    const unsubscribe = await deps.eventBus.subscribe(sessionId, (message) => {
-      if (message.originNodeId === nodeId) return;
-      actor.replaceState(message.state);
-      broadcast(sessionId);
+    const pending = actorLoads.get(sessionId);
+    if (pending) return pending;
+
+    const load = (async () => {
+      const state = await deps.loadInitialSession(sessionId, orgId);
+      const actor = new RoomActor(state);
+      actors.set(sessionId, actor);
+      const unsubscribe = await deps.eventBus.subscribe(sessionId, (message) => {
+        if (message.originNodeId === nodeId) return;
+        actor.replaceState(message.state);
+        broadcast(sessionId);
+      });
+      unsubscribers.set(sessionId, unsubscribe);
+      return actor;
+    })();
+    actorLoads.set(sessionId, load);
+    try {
+      return await load;
+    } finally {
+      actorLoads.delete(sessionId);
+    }
+  }
+
+  function sendProjection(connection: Connection, state: InternalRoomState): void {
+    const projection = projectStateForRole(state, connection.viewer);
+    send(connection.socket, {
+      type: 'state.snapshot',
+      state: ProjectedRoomStateSchema.parse(projection),
     });
-    unsubscribers.set(sessionId, unsubscribe);
-    return actor;
+  }
+
+  function notifyTeachers(sessionId: string, state: InternalRoomState): void {
+    for (const connection of connections.get(sessionId) ?? []) {
+      if (connection.viewer.role === 'lead' || connection.viewer.role === 'co_teacher') {
+        sendProjection(connection, state);
+      }
+    }
   }
 
   function broadcast(sessionId: string): void {
@@ -83,11 +119,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
     if (!actor) return;
     const state = actor.getState();
     for (const connection of connections.get(sessionId) ?? []) {
-      const projection = projectStateForRole(state, connection.viewer);
-      send(connection.socket, {
-        type: 'state.snapshot',
-        state: ProjectedRoomStateSchema.parse(projection),
-      });
+      sendProjection(connection, state);
     }
   }
 
@@ -154,7 +186,8 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       sessionConnections.add(connection);
       connections.set(sessionId, sessionConnections);
 
-      broadcast(sessionId);
+      sendProjection(connection, state);
+      notifyTeachers(sessionId, state);
 
       socket.on('message', (raw) => {
         void handleMessage(raw.toString());
@@ -162,6 +195,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       socket.on('close', () => {
         sessionConnections.delete(connection);
         viewer.connected = false;
+        notifyTeachers(sessionId, state);
       });
 
       async function handleMessage(raw: string): Promise<void> {
@@ -192,21 +226,45 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           return;
         }
 
+        if (!result.event) {
+          send(socket, {
+            type: 'ack',
+            requestId: command.requestId,
+            ok: true,
+            version: result.version,
+            ...(result.deduplicated ? { deduplicated: true } : {}),
+          });
+          return;
+        }
+        try {
+          if (command.type === 'student.submit_quiz' && deps.persistSubmission) {
+            await deps.persistSubmission({
+              sessionId,
+              orgId: claims.orgId,
+              blockId: command.payload.blockId,
+              participantId: viewer.participantId,
+              answers: command.payload.answers,
+              clientMutationId: command.clientMutationId,
+            });
+          }
+          await deps.persistEvent({
+            sessionId,
+            orgId: claims.orgId,
+            event: result.event,
+            version: result.version,
+            actorParticipantId: viewer.participantId,
+          });
+        } catch {
+          sendError(socket, command.requestId, 'INTERNAL_ERROR', '狀態持久化失敗');
+          return;
+        }
+
         send(socket, {
           type: 'ack',
           requestId: command.requestId,
           ok: true,
           version: result.version,
           ...(result.deduplicated ? { deduplicated: true } : {}),
-        });
-
-        if (!result.event) return;
-        await deps.persistEvent({
-          sessionId,
-          orgId: claims.orgId,
-          event: result.event,
-          version: result.version,
-          actorParticipantId: viewer.participantId,
         });
         broadcast(sessionId);
         await deps.eventBus.publish({

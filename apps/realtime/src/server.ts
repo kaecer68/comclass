@@ -5,6 +5,7 @@ import {
   createEventPersister,
   createReadyCheck,
   createSessionLoader,
+  createSubmissionPersister,
 } from './session-loader.js';
 import { buildRealtimeApp } from './ws-gateway.js';
 
@@ -16,6 +17,7 @@ const app = buildRealtimeApp({
   eventBus,
   loadInitialSession: createSessionLoader(db),
   persistEvent: createEventPersister(db),
+  persistSubmission: createSubmissionPersister(db),
   readyCheck: createReadyCheck(db),
   logger: env.NODE_ENV === 'production',
 });

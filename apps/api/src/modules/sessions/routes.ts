@@ -132,7 +132,7 @@ export function registerSessionRoutes(
   app.post(
     '/api/v1/sessions/pair-projector',
     {
-      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
       schema: { body: PairProjectorSchema },
     },
     async (request, reply) => {
@@ -193,7 +193,7 @@ export function registerSessionRoutes(
   app.post(
     '/api/v1/sessions/join',
     {
-      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
       schema: { body: JoinSessionSchema },
     },
     async (request, reply) => {

@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import {
   quizSubmissions,
   sessionParticipants,
@@ -61,18 +61,60 @@ export function createSessionLoader(
       }
 
       const blocks = session.lessonSnapshotJson.blocks;
+      const eventRows = await tx
+        .select()
+        .from(sessionEvents)
+        .where(eq(sessionEvents.sessionId, sessionId))
+        .orderBy(asc(sessionEvents.version));
+      let screenLocked = false;
+      let projectorAnonymous = true;
+      let projectorView: 'block' | 'spotlight' | 'field_stream' | 'field_map' = 'block';
+      let spotlightSubmissionId: string | null = null;
+      let activeBlockId = session.activeBlockId ?? blocks[0]?.id ?? '';
+      let timer: { endsAtMs: number; running: boolean } | null = null;
+      let status = session.status;
+      for (const event of eventRows) {
+        if (event.verb === 'goto_block') {
+          const blockId = event.payloadJson.blockId;
+          if (typeof blockId === 'string') activeBlockId = blockId;
+        }
+        if (event.verb === 'set_lock' && typeof event.payloadJson.locked === 'boolean') {
+          screenLocked = event.payloadJson.locked;
+        }
+        if (
+          event.verb === 'set_anonymous' &&
+          typeof event.payloadJson.anonymous === 'boolean'
+        ) {
+          projectorAnonymous = event.payloadJson.anonymous;
+        }
+        if (event.verb === 'set_timer') {
+          const endsAtMs = event.payloadJson.endsAtMs;
+          const running = event.payloadJson.running;
+          timer =
+            typeof endsAtMs === 'number' && typeof running === 'boolean'
+              ? { endsAtMs, running }
+              : null;
+        }
+        if (event.verb === 'spotlight') {
+          const submissionId = event.payloadJson.submissionId;
+          spotlightSubmissionId =
+            typeof submissionId === 'string' ? submissionId : null;
+          projectorView = spotlightSubmissionId ? 'spotlight' : 'block';
+        }
+        if (event.verb === 'end_session') status = 'ended';
+      }
       return {
         sessionId: session.id,
         orgId: session.orgId,
-        status: session.status,
-        version: 1,
-        activeBlockId: session.activeBlockId ?? blocks[0]?.id ?? '',
+        status,
+        version: Math.max(1, eventRows.at(-1)?.version ?? 1),
+        activeBlockId,
         blocks,
-        screenLocked: false,
-        projectorAnonymous: true,
-        projectorView: 'block',
-        spotlightSubmissionId: null,
-        timer: null,
+        screenLocked,
+        projectorAnonymous,
+        projectorView,
+        spotlightSubmissionId,
+        timer,
         pairingCode: session.pairingCode,
         joinCode: session.joinCode,
         observerCount: participantRows.filter((row) => row.nodeRole === 'observer').length,
@@ -112,20 +154,39 @@ export function createEventPersister(
   };
 }
 
+export function createSubmissionPersister(
+  db: Database,
+): (input: {
+  sessionId: string;
+  orgId: string;
+  blockId: string;
+  participantId: string;
+  answers: Record<string, unknown>;
+  clientMutationId: string;
+}) => Promise<void> {
+  return async (input) => {
+    await withTenantContext(
+      db,
+      { orgId: input.orgId, userId: null },
+      async (tx) => {
+        await tx
+          .insert(quizSubmissions)
+          .values({
+            sessionId: input.sessionId,
+            orgId: input.orgId,
+            blockId: input.blockId,
+            participantId: input.participantId,
+            answersJson: input.answers,
+            clientMutationId: input.clientMutationId,
+          })
+          .onConflictDoNothing({ target: quizSubmissions.clientMutationId });
+      },
+    );
+  };
+}
+
 export function createReadyCheck(db: Database): () => Promise<void> {
   return async () => {
     await db.execute(sql`SELECT 1`);
   };
-}
-
-export async function loadSessionVersion(db: Database, sessionId: string, orgId: string) {
-  return withTenantContext(db, { orgId, userId: null }, async (tx) => {
-    const rows = await tx
-      .select({ version: sessionEvents.version })
-      .from(sessionEvents)
-      .where(and(eq(sessionEvents.sessionId, sessionId)))
-      .orderBy(sql`${sessionEvents.version} DESC`)
-      .limit(1);
-    return rows[0]?.version ?? 0;
-  });
 }

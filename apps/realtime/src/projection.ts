@@ -149,6 +149,7 @@ export function projectStateForRole(
     ...(submissions === undefined ? {} : { submissions }),
     ...(mySubmission === undefined ? {} : { mySubmission }),
     myHandRaised: viewer.handRaised,
+    lastCommandAtMs: state.lastCommandAtMs,
     ...(role === 'lead' || role === 'co_teacher' || role === 'projector'
       ? { joinCode: state.joinCode, pairingCode: state.pairingCode }
       : {}),

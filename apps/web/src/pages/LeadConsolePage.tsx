@@ -181,7 +181,21 @@ export function LeadConsoleView({ state, onSendCommand, onEndSession }: LeadCons
         </GlassPanel>
 
         <GlassPanel className="rounded-2xl p-3">
-          <h2 className="text-lg font-bold">待協助學生</h2>
+          <h2 className="text-lg font-bold">進班學生</h2>
+          <div className="mt-2 grid gap-1 text-sm">
+            {state.participants
+              .filter((participant) => participant.role === 'student')
+              .map((participant) => (
+                <div
+                  key={participant.participantId}
+                  className="flex items-center justify-between rounded-lg bg-surface-panel px-3 py-2"
+                >
+                  <span className="font-semibold">{participant.displayName}</span>
+                  <span className="text-text-secondary">{participant.anonAlias}</span>
+                </div>
+              ))}
+          </div>
+          <h2 className="mt-5 text-lg font-bold">待協助學生</h2>
           <div className="mt-2 grid gap-2">
             {raisedHands.length === 0 ? <p className="text-text-secondary">目前無人舉手</p> : null}
             {raisedHands.map((participant) => (

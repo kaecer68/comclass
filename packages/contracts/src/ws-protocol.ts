@@ -76,6 +76,7 @@ export interface InternalRoomState {
   participants: Record<string, InternalParticipant>;
   submissionsByBlock: Record<string, Record<string, InternalSubmission>>;
   seenMutationIds: Record<string, number>;
+  lastCommandAtMs?: number;
 }
 
 export const BlocksSummaryItemSchema = z.object({
@@ -130,6 +131,7 @@ export const ProjectedRoomStateSchema = z.object({
   myHandRaised: z.boolean().optional(),
   joinCode: z.string().optional(),
   pairingCode: z.string().optional(),
+  lastCommandAtMs: z.number().nonnegative().optional(),
 });
 
 export type ProjectedParticipant = z.infer<typeof ProjectedParticipantSchema>;
@@ -157,7 +159,7 @@ const ResyncCommandSchema = z.object({
 const GotoBlockCommandSchema = z.object({
   ...requestBase,
   type: z.literal('control.goto_block'),
-  payload: z.object({ blockId: z.string().min(1) }),
+  payload: z.object({ blockId: z.string().min(1), sentAtMs: z.number().nonnegative().optional() }),
 });
 
 const SetLockCommandSchema = z.object({

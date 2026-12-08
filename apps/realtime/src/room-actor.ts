@@ -76,6 +76,7 @@ export class RoomActor {
           return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到指定積木' };
         }
         this.state.activeBlockId = block.id;
+        this.state.lastCommandAtMs = command.payload.sentAtMs ?? Date.now();
         this.state.version += 1;
         return {
           ok: true,

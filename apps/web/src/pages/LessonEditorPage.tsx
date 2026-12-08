@@ -396,6 +396,51 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   >
                     新增題目
                   </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      updateQuiz(block.id, (quiz) => ({
+                        ...quiz,
+                        payload: {
+                          ...quiz.payload,
+                          questions: [
+                            ...quiz.payload.questions,
+                            {
+                              id: uuidv7(),
+                              kind: 'multi_choice',
+                              prompt: '請輸入多選題目',
+                              options: ['選項 A', '選項 B', '選項 C'],
+                              correctIndexes: [0, 1],
+                            },
+                          ],
+                        },
+                      }))
+                    }
+                  >
+                    新增多選題
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      updateQuiz(block.id, (quiz) => ({
+                        ...quiz,
+                        payload: {
+                          ...quiz.payload,
+                          questions: [
+                            ...quiz.payload.questions,
+                            {
+                              id: uuidv7(),
+                              kind: 'short_text',
+                              prompt: '請輸入簡答題目',
+                              acceptedAnswers: [],
+                            },
+                          ],
+                        },
+                      }))
+                    }
+                  >
+                    新增簡答題
+                  </Button>
                 </div>
               ) : null}
 

@@ -82,12 +82,53 @@ export function StudentSessionView({ state, onSendCommand }: StudentSessionViewP
                       placeholder="請輸入答案"
                     />
                   ) : null}
+                  {question.kind === 'multi_choice' ? (
+                    <div className="mt-3 grid gap-2">
+                      {question.options.map((option, index) => {
+                        const selected = Array.isArray(answers[question.id])
+                          ? (answers[question.id] as number[])
+                          : [];
+                        return (
+                          <label
+                            key={`${question.id}-${index}`}
+                            className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-surface-elevated px-3"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selected.includes(index)}
+                              onChange={() =>
+                                updateAnswer(
+                                  question.id,
+                                  selected.includes(index)
+                                    ? selected.filter((value) => value !== index)
+                                    : [...selected, index],
+                                )
+                              }
+                            />
+                            <span>{option}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
             <Button className="mt-4 w-full" onClick={submit}>
               送出答案
             </Button>
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'inquiry_task' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.prompt}</p>
+            <div className="mt-4 grid gap-2 text-sm text-text-secondary">
+              <p>鷹架：{block.payload.tiers.scaffold}</p>
+              <p>標準：{block.payload.tiers.standard}</p>
+              <p>挑戰：{block.payload.tiers.challenge}</p>
+            </div>
           </GlassPanel>
         ) : null}
       </section>
