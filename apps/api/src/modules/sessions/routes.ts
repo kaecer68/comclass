@@ -209,6 +209,9 @@ export function registerSessionRoutes(
         deps.db,
         { orgId: session.org_id, userId: null },
         async (tx) => {
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${session.session_id}, 0))`,
+          );
           const totals = await tx
             .select({ value: count() })
             .from(sessionParticipants)
