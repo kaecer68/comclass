@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import { projectStateForRole } from '../projection.js';
+import { RoomActor } from '../room-actor.js';
+import type { InternalRoomState } from '@comclass/contracts';
+
+function makeFixtureState(): InternalRoomState {
+  return {
+    sessionId: '0193f000-0000-7000-8000-000000000010',
+    orgId: '0193f000-0000-7000-8000-000000000101',
+    status: 'live',
+    version: 1,
+    activeBlockId: 'b1',
+    blocks: [
+      {
+        id: 'b1',
+        type: 'quiz',
+        phase: 'in_class',
+        order: 0,
+        title: '隨堂測驗',
+        curriculumCodes: [],
+        teacherOnlyNotes: '機密備課提示：學生常誤選 B',
+        payload: {
+          showResultAfterSubmit: true,
+          questions: [
+            {
+              id: 'q1',
+              kind: 'single_choice',
+              prompt: '1+1=?',
+              options: ['1', '2'],
+              correctIndex: 1,
+            },
+          ],
+        },
+      },
+      {
+        id: 'b2',
+        type: 'presentation',
+        phase: 'in_class',
+        order: 1,
+        title: '總結',
+        curriculumCodes: [],
+        payload: { slides: [{ title: '結論', markdown: '很棒' }], speakerNotes: '不要念出來' },
+      },
+    ],
+    screenLocked: false,
+    projectorAnonymous: true,
+    projectorView: 'block',
+    spotlightSubmissionId: null,
+    timer: null,
+    pairingCode: '123456',
+    joinCode: 'ABC234',
+    observerCount: 2,
+    participants: {
+      lead1: {
+        participantId: 'lead1',
+        userId: 'u-lead',
+        displayName: '陳老師',
+        anonAlias: 'T-01',
+        role: 'lead',
+        inPhysicalRoom: true,
+        connected: true,
+        handRaised: false,
+        lastSeenAtMs: 0,
+      },
+      stu1: {
+        participantId: 'stu1',
+        userId: null,
+        displayName: '王小明',
+        anonAlias: 'S-01',
+        role: 'student',
+        inPhysicalRoom: true,
+        connected: true,
+        handRaised: true,
+        lastSeenAtMs: 0,
+      },
+      proj1: {
+        participantId: 'proj1',
+        userId: null,
+        displayName: '三年二班大屏',
+        anonAlias: 'P-01',
+        role: 'projector',
+        inPhysicalRoom: true,
+        connected: true,
+        handRaised: false,
+        lastSeenAtMs: 0,
+      },
+      obs1: {
+        participantId: 'obs1',
+        userId: 'u-obs',
+        displayName: '張主任',
+        anonAlias: 'O-01',
+        role: 'observer',
+        inPhysicalRoom: false,
+        connected: true,
+        handRaised: false,
+        lastSeenAtMs: 0,
+      },
+    },
+    submissionsByBlock: {
+      b1: {
+        stu1: {
+          submissionId: 'sub1',
+          blockId: 'b1',
+          participantId: 'stu1',
+          answers: { q1: 1 },
+          submittedAtMs: 100,
+        },
+      },
+    },
+    seenMutationIds: {},
+  };
+}
+
+describe('projectStateForRole (Privacy-by-Default)', () => {
+  it('strips student real names, teacherOnlyNotes, and raisedHands from projector view', () => {
+    const state = makeFixtureState();
+    state.spotlightSubmissionId = 'sub1';
+    state.projectorView = 'spotlight';
+    const proj = projectStateForRole(state, state.participants.proj1!);
+
+    const serialized = JSON.stringify(proj);
+    expect(serialized).not.toContain('王小明');
+    expect(serialized).not.toContain('機密備課提示');
+    expect(proj.spotlight?.authorLabel).toBe('S-01');
+    expect(proj.observerCount).toBe(2);
+    expect(proj.participants.every((p) => p.displayName === p.anonAlias)).toBe(true);
+  });
+
+  it('replaces student names with anonAlias for observer and forbids observer commands', () => {
+    const state = makeFixtureState();
+    const obsView = projectStateForRole(state, state.participants.obs1!);
+    expect(JSON.stringify(obsView)).not.toContain('王小明');
+    expect(obsView.activeBlock?.teacherOnlyNotes).toContain('機密備課提示');
+
+    const actor = new RoomActor(state);
+    const res = actor.applyCommand(state.participants.obs1!, {
+      type: 'control.set_lock',
+      requestId: 'r1',
+      payload: { locked: true },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.errorCode).toBe('FORBIDDEN');
+  });
+
+  it('deduplicates student.submit_quiz by clientMutationId and increments version monotonically', () => {
+    const state = makeFixtureState();
+    const actor = new RoomActor(state);
+    const cmd = {
+      type: 'student.submit_quiz' as const,
+      requestId: 'r-sub-1',
+      clientMutationId: 'mut-same-1',
+      payload: { blockId: 'b1', answers: { q1: 0 } },
+    };
+    const first = actor.applyCommand(state.participants.stu1!, cmd);
+    const second = actor.applyCommand(state.participants.stu1!, { ...cmd, requestId: 'r-sub-2' });
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(actor.getState().version).toBe(2);
+  });
+});

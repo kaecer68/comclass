@@ -1,0 +1,219 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  ApiErrorCode,
+  InternalParticipant,
+  InternalRoomState,
+  WsClientCommand,
+} from '@comclass/contracts';
+
+export interface RoomEvent {
+  verb: string;
+  objectType: string;
+  objectId: string;
+  payload: Record<string, unknown>;
+}
+
+export type CommandResult =
+  | {
+      ok: true;
+      version: number;
+      deduplicated?: boolean;
+      event?: RoomEvent;
+    }
+  | {
+      ok: false;
+      errorCode: ApiErrorCode;
+      message: string;
+    };
+
+const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
+  'control.goto_block',
+  'control.set_lock',
+  'control.set_anonymous',
+  'control.set_timer',
+  'control.end_session',
+]);
+
+export class RoomActor {
+  private readonly state: InternalRoomState;
+
+  constructor(state: InternalRoomState) {
+    this.state = state;
+  }
+
+  getState(): InternalRoomState {
+    return this.state;
+  }
+
+  applyCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
+    if (command.type === 'session.heartbeat' || command.type === 'state.resync') {
+      return { ok: true, version: this.state.version };
+    }
+
+    if (TEACHER_ONLY.has(command.type) && viewer.role !== 'lead') {
+      return { ok: false, errorCode: 'FORBIDDEN', message: '僅主控教師可執行此操作' };
+    }
+
+    if (command.type === 'control.spotlight' && !['lead', 'co_teacher'].includes(viewer.role)) {
+      return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可廣播作品' };
+    }
+
+    if (
+      (command.type === 'student.submit_quiz' || command.type === 'student.toggle_hand') &&
+      !['student', 'field'].includes(viewer.role)
+    ) {
+      return { ok: false, errorCode: 'FORBIDDEN', message: '僅學生節點可執行此操作' };
+    }
+
+    switch (command.type) {
+      case 'control.goto_block': {
+        const block = this.state.blocks.find((candidate) => candidate.id === command.payload.blockId);
+        if (!block) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到指定積木' };
+        }
+        this.state.activeBlockId = block.id;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'goto_block',
+            objectType: 'block',
+            objectId: block.id,
+            payload: { blockId: block.id },
+          },
+        };
+      }
+      case 'control.set_lock':
+        this.state.screenLocked = command.payload.locked;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'set_lock',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { locked: command.payload.locked },
+          },
+        };
+      case 'control.set_anonymous':
+        this.state.projectorAnonymous = command.payload.anonymous;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'set_anonymous',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { anonymous: command.payload.anonymous },
+          },
+        };
+      case 'control.set_timer': {
+        const endsAtMs =
+          command.payload.endsAtMs ??
+          (command.payload.durationSeconds
+            ? Date.now() + command.payload.durationSeconds * 1000
+            : null);
+        this.state.timer =
+          endsAtMs === null ? null : { endsAtMs, running: command.payload.running };
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'set_timer',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { endsAtMs, running: command.payload.running },
+          },
+        };
+      }
+      case 'control.spotlight':
+        this.state.spotlightSubmissionId = command.payload.submissionId;
+        this.state.projectorView =
+          command.payload.submissionId === null ? 'block' : 'spotlight';
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'spotlight',
+            objectType: 'submission',
+            objectId: command.payload.submissionId ?? '',
+            payload: { submissionId: command.payload.submissionId },
+          },
+        };
+      case 'control.end_session':
+        this.state.status = 'ended';
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'end_session',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: {},
+          },
+        };
+      case 'student.submit_quiz': {
+        const seen = this.state.seenMutationIds[command.clientMutationId];
+        if (seen !== undefined) {
+          return {
+            ok: true,
+            version: this.state.version,
+            deduplicated: true,
+          };
+        }
+        const target = this.state.participants[viewer.participantId] ?? viewer;
+        this.state.version += 1;
+        const submissionId = randomUUID();
+        const blockSubmissions =
+          this.state.submissionsByBlock[command.payload.blockId] ?? {};
+        blockSubmissions[target.participantId] = {
+          submissionId,
+          blockId: command.payload.blockId,
+          participantId: target.participantId,
+          answers: command.payload.answers,
+          submittedAtMs: Date.now(),
+        };
+        this.state.submissionsByBlock[command.payload.blockId] = blockSubmissions;
+        this.state.seenMutationIds[command.clientMutationId] = this.state.version;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'submit_quiz',
+            objectType: 'quiz_submission',
+            objectId: submissionId,
+            payload: {
+              blockId: command.payload.blockId,
+              participantId: target.participantId,
+              answers: command.payload.answers,
+              clientMutationId: command.clientMutationId,
+            },
+          },
+        };
+      }
+      case 'student.toggle_hand': {
+        const target = this.state.participants[viewer.participantId] ?? viewer;
+        const next = command.payload?.raised ?? !target.handRaised;
+        target.handRaised = next;
+        this.state.participants[target.participantId] = target;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'toggle_hand',
+            objectType: 'participant',
+            objectId: target.participantId,
+            payload: { raised: next },
+          },
+        };
+      }
+    }
+  }
+}
