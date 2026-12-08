@@ -56,6 +56,9 @@ jobs:
       - name: 部署 env contract
         run: pnpm test:env-contract && pnpm check:env-contract
 
+      - name: 繁體中文檢查
+        run: pnpm test:zh-hant && pnpm check:zh-hant
+
       - name: 型別檢查
         run: pnpm typecheck
 

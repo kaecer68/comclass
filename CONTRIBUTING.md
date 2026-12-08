@@ -18,7 +18,7 @@ git commit -s -m "feat(scope): 中文摘要"
 
 ## 2. 語言規範
 
-- 所有文件、程式碼註解（說明 **why** 而非 what）、UI 文案一律使用**繁體中文**。
+- 所有文件、程式碼註解（說明 **why** 而非 what）、UI 文案一律使用**繁體中文**；CI 以 `pnpm check:zh-hant` 強制檢查。
 - 英文僅用於程式識別字與技術術語原文。
 - 根目錄 [ComClass_PRD_v3.md](./ComClass_PRD_v3.md) 為**產品需求原檔**，開發期間**不得修改**。
 

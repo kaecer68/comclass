@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 建立 M2 協作白板的 CRDT 同步基座，讓 Excalidraw-like 元素可用 Yjs 文件穩定合并、排序、刪除與重建。
+**Goal:** 建立 M2 協作白板的 CRDT 同步基座，讓 Excalidraw-like 元素可用 Yjs 文件穩定合併、排序、刪除與重建。
 
 **Architecture:** 新增 `packages/whiteboard-sync`，以 `Y.Doc` 為同步單元，使用 `Y.Map<elementId, element>` 保存元素與刪除墓碑，使用 `Y.Array<elementId>` 保存繪圖順序；對外提供純 TypeScript adapter API，後續由 Hocuspocus / web 終端接入。
 

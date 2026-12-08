@@ -19,6 +19,8 @@
     "test:spike:whiteboard": "node tests/load/m2-whiteboard-30.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:env-contract": "node scripts/check-env-contract.mjs",
+    "check:zh-hant": "node scripts/check-zh-hant.mjs",
+    "test:zh-hant": "node --test scripts/check-zh-hant.test.mjs",
     "test:licenses": "node --test scripts/check-licenses.test.mjs",
     "test:env-contract": "node --test scripts/check-env-contract.test.mjs"
   },
