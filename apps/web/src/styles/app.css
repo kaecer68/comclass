@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+@import '@comclass/design-tokens/tokens.css';
+@source './**/*.{ts,tsx}';
+
+@theme inline {
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-glass: var(--surface-glass);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-on-accent: var(--on-accent);
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-lock: var(--accent-lock);
+  --color-accent-live: var(--accent-live);
+  --color-accent-warn: var(--accent-warn);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}

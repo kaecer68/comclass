@@ -11,6 +11,7 @@ describe('validateLicenseList', () => {
       { name: 'yjs', license: 'MIT' },
       { name: 'argparse', license: 'Python-2.0' },
       { name: '@csstools/color-helpers', license: 'MIT-0' },
+      { name: 'caniuse-lite', license: 'CC-BY-4.0' },
     ]);
     assert.equal(ok.violations.length, 0);
 

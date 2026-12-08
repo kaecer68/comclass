@@ -1,0 +1,125 @@
+import type {
+  AuthResponse,
+  CreateLessonInput,
+  JoinSessionInput,
+  JoinSessionResponse,
+  PairProjectorResponse,
+  SessionCreationResponse,
+} from '@comclass/contracts';
+
+const TOKEN_KEY = 'comclass.token';
+
+export function setToken(token: string): void {
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function getToken(): string | null {
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function clearToken(): void {
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string;
+
+  constructor(status: number, code: string, message: string, requestId: string) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const response = await fetch(`/api/v1${path}`, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+
+  if (response.status === 204) return undefined as T;
+  const payload = (await response.json()) as
+    | T
+    | { error: { code: string; message: string; requestId: string } };
+  if (!response.ok) {
+    const error = 'error' in (payload as object) ? (payload as { error: { code: string; message: string; requestId: string } }).error : null;
+    throw new ApiRequestError(
+      response.status,
+      error?.code ?? 'INTERNAL_ERROR',
+      error?.message ?? `請求失敗（${response.status}）`,
+      error?.requestId ?? 'unknown',
+    );
+  }
+  return payload as T;
+}
+
+export const apiClient = {
+  register(input: {
+    orgName: string;
+    orgSlug: string;
+    email: string;
+    password: string;
+    displayName: string;
+  }) {
+    return request<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  login(input: { email: string; password: string }) {
+    return request<AuthResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  createLesson(input: CreateLessonInput) {
+    return request<{ id: string; title: string }>('/lessons', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  createSession(lessonId: string) {
+    return request<SessionCreationResponse>('/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ lessonId }),
+    });
+  },
+
+  pairProjector(pairingCode: string) {
+    return request<PairProjectorResponse>('/sessions/pair-projector', {
+      method: 'POST',
+      body: JSON.stringify({ pairingCode }),
+    });
+  },
+
+  joinSession(input: JoinSessionInput) {
+    return request<JoinSessionResponse>('/sessions/join', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  endSession(sessionId: string) {
+    return request<{ id: string; status: string }>(`/sessions/${sessionId}/end`, {
+      method: 'POST',
+    });
+  },
+};
+
+export function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) return error.message;
+  if (error instanceof Error) return error.message;
+  return '發生未知錯誤';
+}

@@ -159,4 +159,5 @@ export const LessonASTSchema = z.object({
 export type LessonPhase = z.infer<typeof LessonPhaseSchema>;
 export type LessonBlockType = z.infer<typeof LessonBlockTypeSchema>;
 export type LessonBlock = z.infer<typeof LessonBlockSchema>;
+export type QuizBlock = Extract<LessonBlock, { type: 'quiz' }>;
 export type LessonAST = z.infer<typeof LessonASTSchema>;

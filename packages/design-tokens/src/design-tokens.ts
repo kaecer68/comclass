@@ -23,3 +23,6 @@ export const TYPOGRAPHY = {
   projectorTitlePx: PROJECTOR_TITLE_MIN_PX,
   projectorBodyPx: PROJECTOR_BODY_MIN_PX,
 } as const;
+
+export const PWA_THEME_COLOR = '#0f766e';
+export const PWA_BACKGROUND_COLOR = '#ffffff';
