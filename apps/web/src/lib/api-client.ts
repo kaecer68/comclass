@@ -49,7 +49,7 @@ async function request<T>(
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
-      'content-type': 'application/json',
+      ...(init.body ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(init.headers ?? {}),
     },
