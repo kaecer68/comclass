@@ -49,6 +49,7 @@ export function WhiteboardPanel({
   const lastSignatureRef = useRef('');
   const hydratedRef = useRef(new Set<string>());
   const [uploading, setUploading] = useState(false);
+  const [elementCount, setElementCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,6 +98,7 @@ export function WhiteboardPanel({
 
     const syncFromDocument = () => {
       const elements = readWhiteboardState(document).elements as OrderedExcalidrawElement[];
+      setElementCount(elements.length);
       const signature = JSON.stringify(elements);
       if (signature === lastSignatureRef.current) return;
       lastSignatureRef.current = signature;
@@ -209,6 +211,9 @@ export function WhiteboardPanel({
       data-testid="whiteboard-panel"
       className={`relative ${compact ? 'h-[56vh] min-h-[420px]' : 'h-[72vh] min-h-[560px]'}`}
     >
+      <span data-testid="whiteboard-element-count" className="sr-only" aria-live="polite">
+        {elementCount}
+      </span>
       {!readOnly ? (
         <div className="absolute right-2 top-2 z-10 flex flex-col items-end gap-1">
           <input
