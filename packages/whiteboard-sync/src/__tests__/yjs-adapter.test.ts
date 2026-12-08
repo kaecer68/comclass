@@ -64,6 +64,20 @@ describe('whiteboard yjs adapter', () => {
     });
   });
 
+  it('does not emit an update when every element is unchanged', () => {
+    const doc = createWhiteboardDoc([element('a', 1)]);
+    let updates = 0;
+    doc.on('update', () => {
+      updates += 1;
+    });
+
+    applyWhiteboardElements(doc, [element('a', 1)]);
+    expect(updates).toBe(0);
+
+    applyWhiteboardElements(doc, [element('a', 2)]);
+    expect(updates).toBe(1);
+  });
+
   it('reorders elements with an explicit id list', () => {
     const doc = createWhiteboardDoc([element('a'), element('b')]);
 

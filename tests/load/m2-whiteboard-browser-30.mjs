@@ -2,7 +2,11 @@ import { chromium } from '@playwright/test';
 
 const BASE_URL = process.env.COMCLASS_BASE_URL ?? 'http://127.0.0.1:8080';
 const CLIENTS = Number(process.env.WHITEBOARD_CLIENTS ?? 30);
+const EXPECTED_CLIENTS = Number(process.env.WHITEBOARD_EXPECTED_CLIENTS ?? CLIENTS);
 const ROUNDS = Number(process.env.WHITEBOARD_ROUNDS ?? 5);
+const PROVIDED_SESSION_ID = process.env.COMCLASS_SESSION_ID;
+const PROVIDED_JOIN_CODE = process.env.COMCLASS_JOIN_CODE;
+const CREATE_ONLY = process.env.COMCLASS_CREATE_ONLY === '1';
 const LOGIN_EMAIL = process.env.COMCLASS_LOGIN_EMAIL;
 const LOGIN_PASSWORD = process.env.COMCLASS_LOGIN_PASSWORD;
 
@@ -53,7 +57,8 @@ async function createSession(browser) {
   const joinCode = body.match(/進班碼 ([A-Z0-9]{6})/)?.[1];
   const sessionId = page.url().match(/\/sessions\/([^/]+)\/lead/)?.[1];
   if (!joinCode || !sessionId) throw new Error('找不到 joinCode 或 sessionId');
-  return { context, page, joinCode, sessionId };
+  await context.close();
+  return { joinCode, sessionId };
 }
 
 async function joinStudent(sessionId, joinCode, index) {
@@ -85,6 +90,9 @@ async function openStudent(browser, sessionId, token, index) {
   await page.goto(`${BASE_URL}/sessions/${sessionId}/student?whiteboardDebug=1`);
   await page.getByTestId('whiteboard-panel').waitFor({ state: 'visible', timeout: 30_000 });
   await page.getByTestId('whiteboard-element-count').waitFor({ state: 'attached' });
+  await page.waitForFunction(() => Boolean(globalThis.__comclassWhiteboard), null, {
+    timeout: 10_000,
+  });
   return { context, page, index };
 }
 
@@ -130,9 +138,19 @@ async function draw(page, index, round) {
 }
 
 const browser = await chromium.launch({ headless: true });
-const teacher = await createSession(browser);
-const sessionId = teacher.sessionId;
-const joinCode = teacher.joinCode;
+let sessionId = PROVIDED_SESSION_ID;
+let joinCode = PROVIDED_JOIN_CODE;
+if (!sessionId || !joinCode) {
+  const teacher = await createSession(browser);
+  sessionId = teacher.sessionId;
+  joinCode = teacher.joinCode;
+}
+if (CREATE_ONLY) {
+  console.log(`SESSION_ID ${sessionId}`);
+  console.log(`JOIN_CODE ${joinCode}`);
+  await browser.close();
+  process.exit(0);
+}
 const students = [];
 
 try {
@@ -145,7 +163,7 @@ try {
   await Promise.all(students.map((student) => waitForCount(student.page, 0)));
   const latencies = [];
   for (let round = 0; round < ROUNDS; round += 1) {
-    const expected = CLIENTS * (round + 1);
+    const expected = EXPECTED_CLIENTS * (round + 1);
     const roundLatencies = await Promise.all(
       students.map(async (student) => {
         const started = performance.now();
@@ -166,30 +184,34 @@ try {
   await Promise.all(students.map((student) => waitForCount(student.page, CLIENTS * ROUNDS, 20_000)));
   const afterReconnect = await Promise.all(students.map((student) => count(student.page)));
 
+  const hooks = await Promise.all(
+    students.map((student) =>
+      student.page.evaluate(() => Boolean(globalThis.__comclassWhiteboard)),
+    ),
+  );
+  console.log(`debug hooks: ${hooks.filter(Boolean).length}/${CLIENTS}`);
   const syncLatencies = [];
   for (let probe = 0; probe < ROUNDS; probe += 1) {
     const key = `sync-probe-${Date.now()}-${probe}`;
-    await students[0].page.evaluate(({ key }) => {
+    const senderProbe = await students[0].page.evaluate(({ key }) => {
       const debug = globalThis.__comclassWhiteboard;
       if (!debug) throw new Error('whiteboard debug hook missing');
-      debug.document.getMap('elements').set(key, {
-        id: key,
-        type: 'rectangle',
-        x: 1,
-        y: 1,
-        width: 2,
-        height: 2,
-        angle: 0,
-        isDeleted: false,
-        updated: Date.now(),
-      });
+      debug.addProbe(key);
+      return { size: debug.document.getMap('elements').size };
     }, { key });
+    console.log(`probe ${probe + 1} sender map: ${JSON.stringify(senderProbe)}`);
     syncLatencies.push(
       ...(await Promise.all(
         students.map(async (student) => {
           const localStarted = Date.now();
           await student.page.waitForFunction(
-            (key) => globalThis.__comclassWhiteboard?.document.getMap('elements').has(key) === true,
+            (key) => {
+              const debug = globalThis.__comclassWhiteboard;
+              if (!debug) return false;
+              return [...debug.document.getMap('elements').values()].some(
+                (element) => element?.customData?.probeKey === key,
+              );
+            },
             key,
             { timeout: 5_000 },
           );
@@ -207,6 +229,7 @@ try {
   const result = {
     baseUrl: BASE_URL,
     clients: CLIENTS,
+    expectedClients: EXPECTED_CLIENTS,
     rounds: ROUNDS,
     penSamples: latencies.length,
     penP95Ms: Math.round(p95),
@@ -222,7 +245,6 @@ try {
     process.exitCode = 1;
   }
 } finally {
-  await teacher.context.close();
   await Promise.all(students.map((student) => student.context.close()));
   await browser.close();
 }

@@ -109,6 +109,7 @@ services:
       REALTIME_PORT: 3002
       DATABASE_URL: postgres://comclass_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-comclass}
       REDIS_URL: redis://redis:6379
+      WHITEBOARD_REDIS_ENABLED: ${WHITEBOARD_REDIS_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       S3_ENDPOINT: http://garage:3900
       S3_REGION: garage

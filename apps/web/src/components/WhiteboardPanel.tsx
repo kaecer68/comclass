@@ -91,17 +91,38 @@ export function WhiteboardPanel({
       name: documentName,
       token,
       document,
-      flushDelay: 50,
+      flushDelay: 10,
     });
     provider.awareness?.setLocalStateField('user', { name: userName });
     providerRef.current = provider;
     const debugEnabled = new URLSearchParams(window.location.search).has('whiteboardDebug');
     if (debugEnabled) {
+      const addProbe = (key: string) => {
+        const [element] = convertToExcalidrawElements([
+          {
+            type: 'rectangle',
+            x: 1,
+            y: 1,
+            width: 2,
+            height: 2,
+            customData: { probeKey: key },
+          },
+        ]);
+        if (element && apiRef.current) {
+          apiRef.current.updateScene({
+            elements: [...apiRef.current.getSceneElements(), element],
+          });
+        }
+      };
       (
         window as unknown as {
-          __comclassWhiteboard?: { document: Y.Doc; provider: HocuspocusProvider };
+          __comclassWhiteboard?: {
+            document: Y.Doc;
+            provider: HocuspocusProvider;
+            addProbe: (key: string) => void;
+          };
         }
-      ).__comclassWhiteboard = { document, provider };
+      ).__comclassWhiteboard = { document, provider, addProbe };
     }
 
     const syncFromDocument = () => {
@@ -126,7 +147,11 @@ export function WhiteboardPanel({
       if (debugEnabled) {
         delete (
           window as unknown as {
-            __comclassWhiteboard?: { document: Y.Doc; provider: HocuspocusProvider };
+            __comclassWhiteboard?: {
+              document: Y.Doc;
+              provider: HocuspocusProvider;
+              addProbe: (key: string) => void;
+            };
           }
         ).__comclassWhiteboard;
       }

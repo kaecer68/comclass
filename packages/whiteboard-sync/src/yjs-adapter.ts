@@ -40,7 +40,11 @@ export function applyWhiteboardElements(doc: Y.Doc, elements: WhiteboardElement[
     const ordered = new Set(order.toArray());
 
     for (const element of elements) {
-      map.set(element.id, cloneElement(element));
+      const next = cloneElement(element);
+      const current = map.get(element.id);
+      if (JSON.stringify(current) !== JSON.stringify(next)) {
+        map.set(element.id, next);
+      }
       if (!ordered.has(element.id)) {
         order.push([element.id]);
         ordered.add(element.id);
