@@ -85,6 +85,15 @@ The `worker` service consumes `comclass-media` jobs from Redis. It downloads the
 
 The browser reaches Garage through Caddy at `/$S3_BUCKET/*`; `S3_PUBLIC_ENDPOINT` must be the public origin (for example `https://comclass.goluck.uk`) while the worker keeps the internal `S3_ENDPOINT=http://garage:3900`.
 
+Media assets are uploaded to the `quarantine/` prefix. The worker scans them before processing; set `CLAMAV_HOST=clamav` and start the optional scanner profile when ClamAV is enabled:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env \
+  -f deploy/self-hosted/docker-compose.yml --profile scan up -d clamav
+```
+
+Without `CLAMAV_HOST`, the scanner is disabled and the asset is marked with `scan_result=disabled`. Ready assets expire after `MEDIA_RETENTION_DAYS` (default 30); the worker removes expired and orphaned objects hourly.
+
 ## Verification
 
 ```bash

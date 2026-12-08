@@ -11,7 +11,11 @@ export interface MediaService {
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
   createDownload(key: string): Promise<string>;
-  enqueue(input: { orgId: string; assetId: string }): Promise<void>;
+  enqueue(input: {
+    orgId: string;
+    assetId: string;
+    action?: 'process' | 'delete';
+  }): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -38,7 +42,7 @@ export function createMediaService(input: {
 
   return {
     async createUpload({ orgId, sessionId, assetId, mimeType }) {
-      const key = `uploads/${orgId}/${sessionId}/${assetId}`;
+      const key = `quarantine/${orgId}/${sessionId}/${assetId}`;
       const expiresInSeconds = 300;
       const uploadUrl = await getSignedUrl(
         client,
@@ -58,8 +62,12 @@ export function createMediaService(input: {
         { expiresIn: 300 },
       );
     },
-    async enqueue({ orgId, assetId }) {
-      await queue.add('process', { orgId, assetId }, { removeOnComplete: true });
+    async enqueue({ orgId, assetId, action = 'process' }) {
+      await queue.add(
+        action,
+        { orgId, assetId, action },
+        { removeOnComplete: true },
+      );
     },
     async close() {
       await queue.close();

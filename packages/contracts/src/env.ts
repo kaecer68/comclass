@@ -14,6 +14,12 @@ export const EnvSchema = z.object({
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  CLAMAV_HOST: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
+  MEDIA_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   CORS_ORIGIN: z.string().min(1),
   ALLOW_REGISTRATION: z
     .enum(['true', 'false'])

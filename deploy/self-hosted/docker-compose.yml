@@ -129,6 +129,13 @@ services:
       timeout: 5s
       retries: 20
 
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["scan"]
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+
   worker:
     image: ${WORKER_IMAGE:-comclass-worker:latest}
     build:
@@ -145,6 +152,9 @@ services:
       S3_BUCKET: ${S3_BUCKET:-comclass}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID is required}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
+      CLAMAV_HOST: ${CLAMAV_HOST:-}
+      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+      MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-30}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
     depends_on:
       postgres:
@@ -201,3 +211,4 @@ volumes:
   garage_data:
   caddy_data:
   caddy_config:
+  clamav_db:

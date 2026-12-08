@@ -1,7 +1,23 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { eq } from 'drizzle-orm';
-import { mediaAssets, withTenantContext, type Database } from '@comclass/db';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { and, eq, lte } from 'drizzle-orm';
+import {
+  mediaAssets,
+  organizations,
+  withTenantContext,
+  type Database,
+} from '@comclass/db';
 import { processImageBuffer } from './media.js';
+import {
+  createAllowAllScanner,
+  type MediaScanner,
+  type ScanResult,
+} from './scanner.js';
 
 export interface MediaObjectStore {
   getObject(key: string): Promise<Uint8Array>;
@@ -10,6 +26,8 @@ export interface MediaObjectStore {
     body: Uint8Array;
     contentType: string;
   }): Promise<void>;
+  deleteObject(key: string): Promise<void>;
+  listKeys(prefix: string): Promise<string[]>;
 }
 
 export function createS3MediaStore(input: {
@@ -49,6 +67,29 @@ export function createS3MediaStore(input: {
         }),
       );
     },
+    async deleteObject(key) {
+      await client.send(
+        new DeleteObjectCommand({ Bucket: input.bucket, Key: key }),
+      );
+    },
+    async listKeys(prefix) {
+      const keys: string[] = [];
+      let continuationToken: string | undefined;
+      do {
+        const response = await client.send(
+          new ListObjectsV2Command({
+            Bucket: input.bucket,
+            Prefix: prefix,
+            ContinuationToken: continuationToken,
+          }),
+        );
+        for (const object of response.Contents ?? []) {
+          if (object.Key) keys.push(object.Key);
+        }
+        continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+      } while (continuationToken);
+      return keys;
+    },
   };
 }
 
@@ -56,7 +97,9 @@ export async function processMediaAsset(
   db: Database,
   store: MediaObjectStore,
   input: { orgId: string; assetId: string },
-): Promise<void> {
+  scanner: MediaScanner = createAllowAllScanner(),
+  retentionDays = 30,
+): Promise<'ready' | 'quarantined'> {
   try {
     const asset = await withTenantContext(
       db,
@@ -70,13 +113,19 @@ export async function processMediaAsset(
         if (!row) throw new Error('找不到媒體資產');
         await tx
           .update(mediaAssets)
-          .set({ status: 'processing', updatedAt: new Date() })
+          .set({ status: 'scanning', updatedAt: new Date() })
           .where(eq(mediaAssets.id, input.assetId));
         return row;
       },
     );
 
     const original = await store.getObject(asset.originalKey);
+    const scan = await scanner.scan(Buffer.from(original));
+    if (!scan.clean) {
+      await markQuarantined(db, input.orgId, input.assetId, scan);
+      return 'quarantined';
+    }
+
     const processed = await processImageBuffer(Buffer.from(original), asset.mimeType);
     const extension = extensionFor(processed.mimeType);
     const s3Key = `media/${input.orgId}/${input.assetId}.${extension}`;
@@ -95,19 +144,145 @@ export async function processMediaAsset(
           sizeBytes: processed.sizeBytes,
           exifStripped: processed.exifStripped,
           coarseGpsJson: processed.coarseGps,
+          scanResult: scan.scanner,
+          expiresAt: new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000),
           updatedAt: new Date(),
         })
         .where(eq(mediaAssets.id, input.assetId));
     });
+    return 'ready';
   } catch (error) {
     await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
       await tx
         .update(mediaAssets)
-        .set({ status: 'failed', updatedAt: new Date() })
+        .set({
+          status: 'failed',
+          scanResult: error instanceof Error ? error.message : 'unknown',
+          updatedAt: new Date(),
+        })
         .where(eq(mediaAssets.id, input.assetId));
     }).catch(() => undefined);
     throw error;
   }
+}
+
+async function markQuarantined(
+  db: Database,
+  orgId: string,
+  assetId: string,
+  scan: ScanResult,
+): Promise<void> {
+  await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+    await tx
+      .update(mediaAssets)
+      .set({
+        status: 'quarantined',
+        scanResult: scan.reason ?? scan.scanner,
+        updatedAt: new Date(),
+      })
+      .where(eq(mediaAssets.id, assetId));
+  });
+}
+
+export async function deleteMediaAsset(
+  db: Database,
+  store: MediaObjectStore,
+  input: { orgId: string; assetId: string },
+): Promise<void> {
+  const asset = await withTenantContext(
+    db,
+    { orgId: input.orgId, userId: null },
+    async (tx) => {
+      const rows = await tx
+        .select()
+        .from(mediaAssets)
+        .where(eq(mediaAssets.id, input.assetId));
+      return rows[0] ?? null;
+    },
+  );
+  if (!asset) return;
+
+  await Promise.allSettled([
+    store.deleteObject(asset.originalKey),
+    ...(asset.s3Key ? [store.deleteObject(asset.s3Key)] : []),
+  ]);
+  await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
+    await tx
+      .update(mediaAssets)
+      .set({
+        status: 'deleted',
+        deletedAt: new Date(),
+        s3Key: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(mediaAssets.id, input.assetId));
+  });
+}
+
+export async function cleanupExpiredAssets(
+  db: Database,
+  store: MediaObjectStore,
+  now = new Date(),
+): Promise<number> {
+  const orgRows = await db.select({ id: organizations.id }).from(organizations);
+  let deleted = 0;
+  for (const org of orgRows) {
+    const expired = await withTenantContext(
+      db,
+      { orgId: org.id, userId: null },
+      async (tx) =>
+        tx
+          .select({ id: mediaAssets.id })
+          .from(mediaAssets)
+          .where(
+            and(
+              eq(mediaAssets.status, 'ready'),
+              lte(mediaAssets.expiresAt, now),
+            ),
+          )
+          .limit(100),
+    );
+    for (const asset of expired) {
+      await deleteMediaAsset(db, store, { orgId: org.id, assetId: asset.id });
+      deleted += 1;
+    }
+  }
+  return deleted;
+}
+
+export async function cleanupOrphanObjects(
+  db: Database,
+  store: MediaObjectStore,
+): Promise<number> {
+  const orgRows = await db.select({ id: organizations.id }).from(organizations);
+  let deleted = 0;
+  for (const org of orgRows) {
+    const keys = await Promise.all([
+      store.listKeys(`media/${org.id}/`),
+      store.listKeys(`quarantine/${org.id}/`),
+    ]);
+    const known = await withTenantContext(
+      db,
+      { orgId: org.id, userId: null },
+      async (tx) => {
+        const rows = await tx
+          .select({
+            originalKey: mediaAssets.originalKey,
+            s3Key: mediaAssets.s3Key,
+          })
+          .from(mediaAssets);
+        return new Set(
+          rows.flatMap((row) => [row.originalKey, row.s3Key].filter(Boolean) as string[]),
+        );
+      },
+    );
+    for (const key of keys.flat()) {
+      if (known.has(key)) continue;
+      await store.deleteObject(key);
+      deleted += 1;
+    }
+  }
+  return deleted;
 }
 
 function extensionFor(mimeType: string): string {

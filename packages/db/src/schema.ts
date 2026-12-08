@@ -222,11 +222,16 @@ export const mediaAssets = pgTable(
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     status: text('status')
-      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .$type<
+        'pending' | 'scanning' | 'processing' | 'ready' | 'failed' | 'quarantined' | 'deleted'
+      >()
       .notNull()
       .default('pending'),
     exifStripped: boolean('exif_stripped').notNull().default(false),
     coarseGpsJson: jsonb('coarse_gps_json').$type<Record<string, number> | null>(),
+    scanResult: text('scan_result'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -234,5 +239,6 @@ export const mediaAssets = pgTable(
     index('media_assets_org_idx').on(table.orgId),
     index('media_assets_session_idx').on(table.sessionId),
     index('media_assets_status_idx').on(table.status),
+    index('media_assets_expires_idx').on(table.status, table.expiresAt),
   ],
 );
