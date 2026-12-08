@@ -306,11 +306,19 @@ export interface InternalRoomState {
 | **快取與佇列** | Redis 7（AOF 持久化） | 託管 Redis / Valkey（主從 HA） |
 | **物件儲存** | **Garage（AGPL）**（預設）或 SeaweedFS（選配） | Cloudflare R2 或任一 S3 相容服務 |
 | **WebRTC SFU** | LiveKit 容器（M7 啟用，含 TURN/TLS 443） | LiveKit Cluster（專屬節點池 + 443 LB） |
-| **Realtime 擴充** | 單節點（可撐 >= 20 堂課） | 多節點 HPA + Sticky Session by `sessionId` + Redis Pub/Sub |
+| **Realtime 擴充** | 1–N 個容器；Caddy `uri_hash` 依 session path sticky；多 replica 時 Redis Pub/Sub | 多節點 HPA + Sticky Session by `sessionId` + Redis Pub/Sub |
 | **可觀測性** | `/healthz` `/readyz` + 結構化 JSON log | OpenTelemetry + Prometheus + Grafana + 告警規則 |
 | **資料主權與備份** | `scripts/backup.sh` / `restore.sh` 一鍵備份還原 | 每日加密快照 + 機構一鍵匯出（BYOS） |
 
-### 6.1 統一環境變數契約（`EnvSchema`）
+### 6.1 自架 realtime 多 replica
+
+自架 Compose 以 `REALTIME_REPLICAS` 控制 realtime 容器數（預設 1）。Caddy 的 `/ws/*` 使用 `dynamic a realtime 3002` 取得 Compose DNS 的所有 replica，並以 `lb_policy uri_hash` 將同一 session path 固定在一個 replica；`lb_try_duration 5s` 與 passive health check 負責 replica 消失時的重試。
+
+- 單一 replica：`WHITEBOARD_REDIS_ENABLED=false`，避免多一層 Redis pub/sub。
+- 兩個以上 replica：`WHITEBOARD_REDIS_ENABLED=true`，由 Hocuspocus Redis extension 做跨節點 Yjs 同步與 store lock。
+- 變更 replica 數後必須確認 Caddy 的 dynamic upstream 已刷新（`refresh 5s`）；WebSocket client 會由 Hocuspocus provider 自動重連。
+
+### 6.2 統一環境變數契約（`EnvSchema`）
 
 所有服務啟動時以 `@comclass/contracts` 的 `EnvSchema` 驗證環境變數，缺漏或格式錯誤即刻 fail-fast 退出（嚴禁 fallback 到預設密鑰）。所有密鑰一律從 `.env`（自架）或 Kubernetes Secret（SaaS）注入，永不進入 Git。
 

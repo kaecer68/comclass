@@ -34,6 +34,8 @@ docker build -f deploy/docker/realtime.Dockerfile -t "$REALTIME_IMAGE" .
 docker build -f deploy/docker/worker.Dockerfile -t "$WORKER_IMAGE" .
 docker build -f deploy/docker/web.Dockerfile -t "$WEB_IMAGE" .
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build
-printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s\n' \
-  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"
+REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
+  --scale realtime="$REALTIME_REPLICAS"
+printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s replicas=%s\n' \
+  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$REALTIME_REPLICAS"
