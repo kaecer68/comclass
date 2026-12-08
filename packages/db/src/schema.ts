@@ -1,0 +1,159 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import type { LessonAST } from '@comclass/contracts';
+
+export const organizations = pgTable('organizations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  plan: text('plan').$type<'self_hosted' | 'free_edu' | 'hosted_ai'>().notNull(),
+  settingsJson: jsonb('settings_json').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash'),
+    displayName: text('display_name').notNull(),
+    role: text('role')
+      .$type<'super_admin' | 'org_admin' | 'teacher' | 'student' | 'parent'>()
+      .notNull(),
+    oidcProvider: text('oidc_provider'),
+    oidcSub: text('oidc_sub'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('users_org_email_uq').on(table.orgId, table.email)],
+);
+
+export const lessons = pgTable(
+  'lessons',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    authorId: uuid('author_id').notNull(),
+    title: text('title').notNull(),
+    subject: text('subject').notNull(),
+    gradeBand: text('grade_band').notNull(),
+    astJson: jsonb('ast_json').$type<LessonAST>().notNull(),
+    version: integer('version').notNull().default(1),
+    visibility: text('visibility').$type<'private' | 'org_plc' | 'public'>().notNull(),
+    contentLicense: text('content_license')
+      .$type<'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved'>()
+      .notNull(),
+    forkedFromId: uuid('forked_from_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('lessons_org_idx').on(table.orgId)],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    lessonId: uuid('lesson_id').notNull(),
+    lessonSnapshotJson: jsonb('lesson_snapshot_json').$type<LessonAST>().notNull(),
+    leadTeacherId: uuid('lead_teacher_id').notNull(),
+    status: text('status')
+      .$type<'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended'>()
+      .notNull(),
+    joinCode: text('join_code').notNull(),
+    pairingCode: text('pairing_code').notNull(),
+    pairingExpiresAt: timestamp('pairing_expires_at', { withTimezone: true }).notNull(),
+    activeBlockId: text('active_block_id'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('sessions_join_code_uq').on(table.joinCode),
+    uniqueIndex('sessions_pairing_code_uq').on(table.pairingCode),
+    index('sessions_org_idx').on(table.orgId),
+  ],
+);
+
+export const sessionParticipants = pgTable(
+  'session_participants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id'),
+    displayName: text('display_name').notNull(),
+    anonAlias: text('anon_alias').notNull(),
+    nodeRole: text('node_role')
+      .$type<'lead' | 'co_teacher' | 'projector' | 'student' | 'field' | 'observer'>()
+      .notNull(),
+    inPhysicalRoom: boolean('in_physical_room').notNull().default(false),
+    isGuest: boolean('is_guest').notNull().default(false),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('session_participants_session_idx').on(table.sessionId)],
+);
+
+export const sessionEvents = pgTable(
+  'session_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    orgId: uuid('org_id').notNull(),
+    version: integer('version').notNull(),
+    actorParticipantId: uuid('actor_participant_id'),
+    verb: text('verb').notNull(),
+    objectType: text('object_type').notNull(),
+    objectId: text('object_id').notNull(),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('session_events_session_version_uq').on(table.sessionId, table.version),
+  ],
+);
+
+export const quizSubmissions = pgTable(
+  'quiz_submissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    orgId: uuid('org_id').notNull(),
+    blockId: text('block_id').notNull(),
+    participantId: uuid('participant_id').notNull(),
+    answersJson: jsonb('answers_json').$type<Record<string, unknown>>().notNull(),
+    clientMutationId: text('client_mutation_id').notNull(),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('quiz_submissions_mutation_uq').on(table.clientMutationId),
+    index('quiz_submissions_session_block_idx').on(table.sessionId, table.blockId),
+  ],
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    metaJson: jsonb('meta_json').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('audit_logs_org_idx').on(table.orgId)],
+);
