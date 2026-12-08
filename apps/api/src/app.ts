@@ -1,0 +1,80 @@
+import { sql } from 'drizzle-orm';
+import Fastify from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import { validatorCompiler } from 'fastify-type-provider-zod';
+import { ZodError } from 'zod';
+import type { Database } from '@comclass/db';
+import { createApiError } from '@comclass/contracts';
+import { AppError } from './errors.js';
+import { registerAuthRoutes } from './modules/auth/routes.js';
+import { registerLessonRoutes } from './modules/lessons/routes.js';
+import { registerSessionRoutes } from './modules/sessions/routes.js';
+
+export interface ApiDeps {
+  db: Database;
+  jwtSecret: string;
+  corsOrigin?: string | boolean;
+  logger?: boolean;
+}
+
+export function buildApiApp(deps: ApiDeps): FastifyInstance {
+  const app = Fastify({ logger: deps.logger ?? false });
+  app.setValidatorCompiler(validatorCompiler);
+
+  void app.register(cors, { origin: deps.corsOrigin ?? true });
+  void app.register(rateLimit, { global: false });
+
+  app.get('/healthz', async () => ({ status: 'ok' }));
+  app.get('/readyz', async (_request, reply) => {
+    await deps.db.execute(sql`SELECT 1`);
+    return reply.send({ status: 'ready' });
+  });
+
+  registerAuthRoutes(app, deps);
+  registerLessonRoutes(app, deps);
+  registerSessionRoutes(app, deps);
+
+  app.setNotFoundHandler((request, reply) => {
+    return reply
+      .status(404)
+      .send(createApiError('NOT_FOUND', '找不到路由', request.id));
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AppError) {
+      return reply
+        .status(error.statusCode)
+        .send(createApiError(error.code, error.message, request.id, error.details));
+    }
+    if (error instanceof ZodError) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '輸入資料格式錯誤', request.id, error.issues));
+    }
+    const fastifyError = error as { validation?: unknown; statusCode?: number; message?: string };
+    if (fastifyError.validation) {
+      return reply
+        .status(400)
+        .send(
+          createApiError(
+            'VALIDATION_ERROR',
+            '輸入資料格式錯誤',
+            request.id,
+            fastifyError.validation,
+          ),
+        );
+    }
+    const statusCode = fastifyError.statusCode ?? 500;
+    const code =
+      statusCode === 404 ? 'NOT_FOUND' : statusCode === 401 ? 'UNAUTHORIZED' : 'INTERNAL_ERROR';
+    return reply
+      .status(statusCode)
+      .send(
+        createApiError(code, fastifyError.message ?? '伺服器內部錯誤', request.id),
+      );
+  });
+
+  return app;
+}

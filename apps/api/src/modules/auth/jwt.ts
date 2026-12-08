@@ -1,0 +1,48 @@
+import { SignJWT, jwtVerify } from 'jose';
+import { z } from 'zod';
+import type { NodeRole } from '@comclass/contracts';
+
+const AuthClaimsSchema = z.object({
+  sub: z.string().min(1),
+  orgId: z.string().min(1),
+  role: z.enum(['super_admin', 'org_admin', 'teacher', 'student', 'parent']),
+  participantId: z.string().min(1).optional(),
+  nodeRole: z
+    .enum(['lead', 'co_teacher', 'projector', 'student', 'field', 'observer'])
+    .optional(),
+  sessionId: z.string().min(1).optional(),
+  displayName: z.string().min(1).optional(),
+  anonAlias: z.string().min(1).optional(),
+  inPhysicalRoom: z.boolean().optional(),
+});
+
+export type AuthClaims = {
+  sub: string;
+  orgId: string;
+  role: 'super_admin' | 'org_admin' | 'teacher' | 'student' | 'parent';
+  participantId?: string;
+  nodeRole?: NodeRole;
+  sessionId?: string;
+  displayName?: string;
+  anonAlias?: string;
+  inPhysicalRoom?: boolean;
+};
+
+export async function signToken(
+  claims: AuthClaims,
+  secret: string,
+  expiresIn: string = '12h',
+): Promise<string> {
+  const { sub, ...payload } = claims;
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(sub)
+    .setIssuedAt()
+    .setExpirationTime(expiresIn)
+    .sign(new TextEncoder().encode(secret));
+}
+
+export async function verifyToken(token: string, secret: string): Promise<AuthClaims> {
+  const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
+  return AuthClaimsSchema.parse(payload);
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: comclass
+version: 0.1.0
+appVersion: "0.1.0"
+type: application
+description: ComClass 雙軌正式部署 Helm Chart

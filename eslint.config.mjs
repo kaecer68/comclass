@@ -108,6 +108,14 @@ export default tseslint.config(
     },
   },
   {
+    files: ['tests/load/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' },
+    },
+  },
+  {
     // 視覺紅線僅套用於 UI 層；packages/design-tokens 為唯一允許定義色碼的位置。
     files: ['apps/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],
     ignores: ['packages/design-tokens/**'],

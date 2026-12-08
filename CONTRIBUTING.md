@@ -34,7 +34,7 @@ git commit -s -m "feat(scope): 中文摘要"
 
 ## 4. 第三方套件授權治理
 
-- 全域授權白名單：`MIT`、`ISC`、`BSD-2-Clause`、`BSD-3-Clause`、`Apache-2.0`、`MPL-2.0`、`LGPL-3.0`、`GPL-3.0`、`AGPL-3.0`、`Unlicense`、`CC0-1.0`、`0BSD`、`BlueOak-1.0.0`、`Python-2.0`（僅 ESLint 開發期傳遞依賴）。
+- 全域授權白名單：`MIT`、`MIT-0`、`ISC`、`BSD-2-Clause`、`BSD-3-Clause`、`Apache-2.0`、`MPL-2.0`、`LGPL-3.0`、`GPL-3.0`、`AGPL-3.0`、`Unlicense`、`CC0-1.0`、`CC-BY-4.0`、`0BSD`、`BlueOak-1.0.0`、`Python-2.0`（僅開發期傳遞依賴）。
 - **禁止**引入：`tldraw`（非商用授權）、`SSPL-*`、`BSL-*`、任何專有 SDK。
 - 新增套件後必跑 `pnpm check:licenses`，未通過不得合併。
 

@@ -1,0 +1,192 @@
+import { asc, eq, sql } from 'drizzle-orm';
+import {
+  quizSubmissions,
+  sessionParticipants,
+  sessions,
+  sessionEvents,
+  withTenantContext,
+} from '@comclass/db';
+import type { Database } from '@comclass/db';
+import type { InternalRoomState, InternalSubmission } from '@comclass/contracts';
+import type { RoomEvent } from './room-actor.js';
+
+export function createSessionLoader(
+  db: Database,
+): (sessionId: string, orgId: string) => Promise<InternalRoomState> {
+  return async (sessionId, orgId) =>
+    withTenantContext(db, { orgId, userId: null }, async (tx) => {
+      const sessionRows = await tx.select().from(sessions).where(eq(sessions.id, sessionId));
+      const session = sessionRows[0];
+      if (!session) throw new Error('找不到課堂');
+
+      const participantRows = await tx
+        .select()
+        .from(sessionParticipants)
+        .where(eq(sessionParticipants.sessionId, sessionId));
+      const participantMap = Object.fromEntries(
+        participantRows.map((row) => [
+          row.id,
+          {
+            participantId: row.id,
+            userId: row.userId,
+            displayName: row.displayName,
+            anonAlias: row.anonAlias,
+            role: row.nodeRole,
+            inPhysicalRoom: row.inPhysicalRoom,
+            connected: true,
+            handRaised: false,
+            lastSeenAtMs: Date.now(),
+          },
+        ]),
+      );
+
+      const submissionRows = await tx
+        .select()
+        .from(quizSubmissions)
+        .where(eq(quizSubmissions.sessionId, sessionId));
+      const submissionsByBlock: Record<string, Record<string, InternalSubmission>> = {};
+      const seenMutationIds: Record<string, number> = {};
+      for (const row of submissionRows) {
+        const byBlock = submissionsByBlock[row.blockId] ?? {};
+        const submission: InternalSubmission = {
+          submissionId: row.id,
+          blockId: row.blockId,
+          participantId: row.participantId,
+          answers: row.answersJson,
+          submittedAtMs: row.submittedAt.getTime(),
+        };
+        byBlock[row.participantId] = submission;
+        submissionsByBlock[row.blockId] = byBlock;
+        seenMutationIds[row.clientMutationId] = 0;
+      }
+
+      const blocks = session.lessonSnapshotJson.blocks;
+      const eventRows = await tx
+        .select()
+        .from(sessionEvents)
+        .where(eq(sessionEvents.sessionId, sessionId))
+        .orderBy(asc(sessionEvents.version));
+      let screenLocked = false;
+      let projectorAnonymous = true;
+      let projectorView: 'block' | 'spotlight' | 'field_stream' | 'field_map' = 'block';
+      let spotlightSubmissionId: string | null = null;
+      let activeBlockId = session.activeBlockId ?? blocks[0]?.id ?? '';
+      let timer: { endsAtMs: number; running: boolean } | null = null;
+      let status = session.status;
+      for (const event of eventRows) {
+        if (event.verb === 'goto_block') {
+          const blockId = event.payloadJson.blockId;
+          if (typeof blockId === 'string') activeBlockId = blockId;
+        }
+        if (event.verb === 'set_lock' && typeof event.payloadJson.locked === 'boolean') {
+          screenLocked = event.payloadJson.locked;
+        }
+        if (
+          event.verb === 'set_anonymous' &&
+          typeof event.payloadJson.anonymous === 'boolean'
+        ) {
+          projectorAnonymous = event.payloadJson.anonymous;
+        }
+        if (event.verb === 'set_timer') {
+          const endsAtMs = event.payloadJson.endsAtMs;
+          const running = event.payloadJson.running;
+          timer =
+            typeof endsAtMs === 'number' && typeof running === 'boolean'
+              ? { endsAtMs, running }
+              : null;
+        }
+        if (event.verb === 'spotlight') {
+          const submissionId = event.payloadJson.submissionId;
+          spotlightSubmissionId =
+            typeof submissionId === 'string' ? submissionId : null;
+          projectorView = spotlightSubmissionId ? 'spotlight' : 'block';
+        }
+        if (event.verb === 'end_session') status = 'ended';
+      }
+      return {
+        sessionId: session.id,
+        orgId: session.orgId,
+        status,
+        version: Math.max(1, eventRows.at(-1)?.version ?? 1),
+        activeBlockId,
+        blocks,
+        screenLocked,
+        projectorAnonymous,
+        projectorView,
+        spotlightSubmissionId,
+        timer,
+        pairingCode: session.pairingCode,
+        joinCode: session.joinCode,
+        observerCount: participantRows.filter((row) => row.nodeRole === 'observer').length,
+        participants: participantMap,
+        submissionsByBlock,
+        seenMutationIds,
+      };
+    });
+}
+
+export function createEventPersister(
+  db: Database,
+): (input: {
+  sessionId: string;
+  orgId: string;
+  event: RoomEvent;
+  version: number;
+  actorParticipantId: string;
+}) => Promise<void> {
+  return async (input) => {
+    await withTenantContext(
+      db,
+      { orgId: input.orgId, userId: null },
+      async (tx) => {
+        await tx.insert(sessionEvents).values({
+          sessionId: input.sessionId,
+          orgId: input.orgId,
+          version: input.version,
+          actorParticipantId: input.actorParticipantId,
+          verb: input.event.verb,
+          objectType: input.event.objectType,
+          objectId: input.event.objectId,
+          payloadJson: input.event.payload,
+        });
+      },
+    );
+  };
+}
+
+export function createSubmissionPersister(
+  db: Database,
+): (input: {
+  sessionId: string;
+  orgId: string;
+  blockId: string;
+  participantId: string;
+  answers: Record<string, unknown>;
+  clientMutationId: string;
+}) => Promise<void> {
+  return async (input) => {
+    await withTenantContext(
+      db,
+      { orgId: input.orgId, userId: null },
+      async (tx) => {
+        await tx
+          .insert(quizSubmissions)
+          .values({
+            sessionId: input.sessionId,
+            orgId: input.orgId,
+            blockId: input.blockId,
+            participantId: input.participantId,
+            answersJson: input.answers,
+            clientMutationId: input.clientMutationId,
+          })
+          .onConflictDoNothing({ target: quizSubmissions.clientMutationId });
+      },
+    );
+  };
+}
+
+export function createReadyCheck(db: Database): () => Promise<void> {
+  return async () => {
+    await db.execute(sql`SELECT 1`);
+  };
+}

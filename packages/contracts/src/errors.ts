@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+export const ApiErrorCodeSchema = z.enum([
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'VALIDATION_ERROR',
+  'CONFLICT',
+  'RATE_LIMITED',
+  'PAIRING_EXPIRED',
+  'INTERNAL_ERROR',
+]);
+
+export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
+
+export const ApiErrorBodySchema = z.object({
+  code: ApiErrorCodeSchema,
+  message: z.string(),
+  details: z.unknown().optional(),
+  requestId: z.string(),
+});
+
+export const ApiErrorSchema = z.object({
+  error: ApiErrorBodySchema,
+});
+
+export type ApiError = z.infer<typeof ApiErrorSchema>;
+export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
+
+export function createApiError(
+  code: ApiErrorCode,
+  message: string,
+  requestId: string,
+  details?: unknown,
+): ApiError {
+  return { error: { code, message, requestId, ...(details === undefined ? {} : { details }) } };
+}

@@ -1,0 +1,56 @@
+import { defineConfig } from '@playwright/test';
+
+const databaseUrl =
+  process.env.TEST_DATABASE_URL ??
+  'postgres://comclass_app:comclass_app@127.0.0.1:5432/comclass_test';
+
+const backendEnv = {
+  NODE_ENV: 'test',
+  DATABASE_URL: databaseUrl,
+  REDIS_URL: 'redis://127.0.0.1:6379',
+  JWT_SECRET: 'test-secret-must-be-at-least-32-chars!!',
+  S3_ENDPOINT: 'http://127.0.0.1:3900',
+  S3_REGION: 'garage',
+  S3_BUCKET: 'comclass',
+  S3_ACCESS_KEY_ID: 'test-key',
+  S3_SECRET_ACCESS_KEY: 'test-secret',
+  CORS_ORIGIN: 'http://127.0.0.1:5173',
+  PORT: '3001',
+  REALTIME_PORT: '3002',
+};
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  fullyParallel: false,
+  workers: 1,
+  reporter: [['list']],
+  use: {
+    baseURL: 'http://127.0.0.1:5173',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  webServer: [
+    {
+      command: 'pnpm --filter @comclass/api start',
+      url: 'http://127.0.0.1:3001/healthz',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: backendEnv,
+    },
+    {
+      command: 'pnpm --filter @comclass/realtime start',
+      url: 'http://127.0.0.1:3002/healthz',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: backendEnv,
+    },
+    {
+      command: 'pnpm --filter @comclass/web exec vite --host 127.0.0.1 --port 5173',
+      url: 'http://127.0.0.1:5173',
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
+});
