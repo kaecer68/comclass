@@ -9,7 +9,7 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @comclass/worker build
-RUN pnpm --filter @comclass/worker deploy --prod --legacy --prefer-offline /prod/worker
+RUN pnpm --filter @comclass/worker deploy --prod --legacy --offline /prod/worker
 
 FROM node:22-alpine AS runtime
 RUN apk add --no-cache libstdc++

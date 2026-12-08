@@ -9,7 +9,7 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @comclass/api build
-RUN pnpm --filter @comclass/api deploy --prod --legacy --prefer-offline /prod/api
+RUN pnpm --filter @comclass/api deploy --prod --legacy --offline /prod/api
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
