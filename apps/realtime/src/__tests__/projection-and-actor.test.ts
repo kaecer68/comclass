@@ -130,7 +130,8 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     const state = makeFixtureState();
     const obsView = projectStateForRole(state, state.participants.obs1!);
     expect(JSON.stringify(obsView)).not.toContain('王小明');
-    expect(obsView.activeBlock?.teacherOnlyNotes).toContain('機密備課提示');
+    expect(JSON.stringify(obsView)).not.toContain('機密備課提示');
+    expect(obsView.activeBlock?.teacherOnlyNotes).toBeUndefined();
 
     const actor = new RoomActor(state);
     const res = actor.applyCommand(state.participants.obs1!, {

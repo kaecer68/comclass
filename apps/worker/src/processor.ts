@@ -112,13 +112,16 @@ export async function processMediaAsset(
           .where(eq(mediaAssets.id, input.assetId));
         const row = rows[0];
         if (!row) throw new Error('找不到媒體資產');
-        await tx
+        if (row.status === 'deleted') return null;
+        const updated = await tx
           .update(mediaAssets)
           .set({ status: 'scanning', updatedAt: new Date() })
-          .where(eq(mediaAssets.id, input.assetId));
-        return row;
+          .where(and(eq(mediaAssets.id, input.assetId), ne(mediaAssets.status, 'deleted')))
+          .returning({ id: mediaAssets.id });
+        return updated[0] ? row : null;
       },
     );
+    if (!asset) return 'quarantined';
 
     const original = await store.getObject(asset.originalKey);
     const scan = await scanner.scan(Buffer.from(original));
@@ -151,7 +154,7 @@ export async function processMediaAsset(
           expiresAt: new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000),
           updatedAt: new Date(),
         })
-        .where(eq(mediaAssets.id, input.assetId));
+        .where(and(eq(mediaAssets.id, input.assetId), ne(mediaAssets.status, 'deleted')));
     });
     return 'ready';
   } catch (error) {
@@ -164,7 +167,7 @@ export async function processMediaAsset(
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           updatedAt: new Date(),
         })
-        .where(eq(mediaAssets.id, input.assetId));
+        .where(and(eq(mediaAssets.id, input.assetId), ne(mediaAssets.status, 'deleted')));
     }).catch(() => undefined);
     throw error;
   }
@@ -186,7 +189,7 @@ async function markQuarantined(
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         updatedAt: new Date(),
       })
-      .where(eq(mediaAssets.id, assetId));
+      .where(and(eq(mediaAssets.id, assetId), ne(mediaAssets.status, 'deleted')));
   });
 }
 

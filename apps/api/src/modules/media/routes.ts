@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -11,7 +11,7 @@ import {
   type ModerateMediaInput,
   type UpdateMediaRetentionInput,
 } from '@comclass/contracts';
-import { mediaAssets, withTenantContext } from '@comclass/db';
+import { auditLogs, mediaAssets, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireAuth } from '../auth/guard.js';
@@ -95,16 +95,19 @@ export function registerMediaRoutes(
       throw new AppError('CONFLICT', '此媒體目前不可處理', 409);
     }
 
-    await withTenantContext(
+    const processing = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
-      async (tx) => {
-        await tx
+      async (tx) =>
+        tx
           .update(mediaAssets)
           .set({ status: 'processing', updatedAt: new Date() })
-          .where(eq(mediaAssets.id, params.data.id));
-      },
+          .where(and(eq(mediaAssets.id, params.data.id), eq(mediaAssets.status, 'pending')))
+          .returning({ id: mediaAssets.id }),
     );
+    if (processing.length === 0) {
+      throw new AppError('CONFLICT', '此媒體目前不可處理', 409);
+    }
     await media.enqueue({ orgId: auth.orgId, assetId: params.data.id });
     return reply.status(202).send({ id: params.data.id, status: 'processing' });
   });
@@ -161,8 +164,8 @@ export function registerMediaRoutes(
       if (asset.sessionId !== auth.sessionId) {
         throw new AppError('FORBIDDEN', '無權審核此媒體', 403);
       }
-      if (asset.status === 'deleted' || asset.status === 'quarantined') {
-        throw new AppError('CONFLICT', '掃描隔離或已刪除的媒體不可審核', 409);
+      if (asset.status !== 'ready') {
+        throw new AppError('CONFLICT', '媒體尚未處理完成，暫不可審核', 409);
       }
       const body = request.body as ModerateMediaInput;
       if (body.decision === 'rejected' && !body.reason) {
@@ -171,11 +174,11 @@ export function registerMediaRoutes(
           .send(createApiError('VALIDATION_ERROR', '拒絕媒體時必須填寫原因', request.id));
       }
 
-      await withTenantContext(
+      const updated = await withTenantContext(
         deps.db,
         { orgId: auth.orgId, userId: auth.sub },
         async (tx) => {
-          await tx
+          const rows = await tx
             .update(mediaAssets)
             .set({
               moderationStatus: body.decision,
@@ -184,9 +187,24 @@ export function registerMediaRoutes(
               moderatedAt: new Date(),
               updatedAt: new Date(),
             })
-            .where(eq(mediaAssets.id, params.data.id));
+            .where(and(eq(mediaAssets.id, params.data.id), eq(mediaAssets.status, 'ready')))
+            .returning({ id: mediaAssets.id });
+          if (rows[0]) {
+            await tx.insert(auditLogs).values({
+              orgId: auth.orgId,
+              actorUserId: auth.sub,
+              action: 'media.moderation',
+              targetType: 'media_asset',
+              targetId: params.data.id,
+              metaJson: { decision: body.decision, reason: body.reason ?? null },
+            });
+          }
+          return rows;
         },
       );
+      if (updated.length === 0) {
+        throw new AppError('CONFLICT', '媒體狀態已變更，請重新讀取', 409);
+      }
       return reply.send({
         id: params.data.id,
         moderationStatus: body.decision,
@@ -213,23 +231,41 @@ export function registerMediaRoutes(
       if (asset.sessionId !== auth.sessionId) {
         throw new AppError('FORBIDDEN', '無權調整此媒體', 403);
       }
-      if (asset.status === 'deleted') {
-        throw new AppError('CONFLICT', '已刪除的媒體不可調整保留政策', 409);
+      if (asset.status !== 'ready') {
+        throw new AppError('CONFLICT', '媒體尚未處理完成，暫不可調整保留政策', 409);
       }
       const body = request.body as UpdateMediaRetentionInput;
       const days = body.policy === 'standard' ? 30 : body.policy === 'extended' ? 365 : null;
       const expiresAt = days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
 
-      await withTenantContext(
+      const updated = await withTenantContext(
         deps.db,
         { orgId: auth.orgId, userId: auth.sub },
         async (tx) => {
-          await tx
+          const rows = await tx
             .update(mediaAssets)
             .set({ retentionPolicy: body.policy, expiresAt, updatedAt: new Date() })
-            .where(eq(mediaAssets.id, params.data.id));
+            .where(and(eq(mediaAssets.id, params.data.id), eq(mediaAssets.status, 'ready')))
+            .returning({ id: mediaAssets.id });
+          if (rows[0]) {
+            await tx.insert(auditLogs).values({
+              orgId: auth.orgId,
+              actorUserId: auth.sub,
+              action: 'media.retention',
+              targetType: 'media_asset',
+              targetId: params.data.id,
+              metaJson: {
+                policy: body.policy,
+                expiresAt: expiresAt?.toISOString() ?? null,
+              },
+            });
+          }
+          return rows;
         },
       );
+      if (updated.length === 0) {
+        throw new AppError('CONFLICT', '媒體狀態已變更，請重新讀取', 409);
+      }
       return reply.send({
         id: params.data.id,
         retentionPolicy: body.policy,
@@ -268,10 +304,21 @@ export function registerMediaRoutes(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
       async (tx) => {
-        await tx
+        const rows = await tx
           .update(mediaAssets)
           .set({ status: 'deleted', deletedAt: new Date(), updatedAt: new Date() })
-          .where(eq(mediaAssets.id, params.data.id));
+          .where(and(eq(mediaAssets.id, params.data.id), ne(mediaAssets.status, 'deleted')))
+          .returning({ id: mediaAssets.id });
+        if (rows[0]) {
+          await tx.insert(auditLogs).values({
+            orgId: auth.orgId,
+            actorUserId: auth.sub,
+            action: 'media.delete',
+            targetType: 'media_asset',
+            targetId: params.data.id,
+            metaJson: { retentionPolicy: asset.retentionPolicy },
+          });
+        }
       },
     );
     await media.enqueue({ orgId: auth.orgId, assetId: params.data.id, action: 'delete' });

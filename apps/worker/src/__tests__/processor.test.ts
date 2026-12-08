@@ -152,4 +152,20 @@ describe('media asset processor', () => {
     );
     expect(rows[0]?.status).toBe('deleted');
   });
+
+  it('does not resurrect a deleted asset during processing', async () => {
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx
+        .update(mediaAssets)
+        .set({ status: 'deleted', deletedAt: new Date() })
+        .where(eq(mediaAssets.id, ASSET_ID));
+    });
+
+    await processMediaAsset(db, store, { orgId: ORG_ID, assetId: ASSET_ID });
+
+    const rows = await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_ID)),
+    );
+    expect(rows[0]?.status).toBe('deleted');
+  });
 });
