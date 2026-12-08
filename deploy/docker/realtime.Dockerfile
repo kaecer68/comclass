@@ -9,12 +9,12 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @comclass/realtime build
-RUN pnpm --filter @comclass/realtime deploy --prod --legacy --offline /prod/realtime
+RUN CI=true pnpm prune --prod
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
-WORKDIR /prod/realtime
-COPY --from=build --chown=node:node /prod/realtime /prod/realtime
+WORKDIR /app/apps/realtime
+COPY --from=build --chown=node:node /app /app
 USER node
 EXPOSE 3002
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
