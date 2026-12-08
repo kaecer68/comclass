@@ -5,7 +5,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte, ne } from 'drizzle-orm';
 import {
   mediaAssets,
   organizations,
@@ -99,6 +99,7 @@ export async function processMediaAsset(
   input: { orgId: string; assetId: string },
   scanner: MediaScanner = createAllowAllScanner(),
   retentionDays = 30,
+  requireReview = false,
 ): Promise<'ready' | 'quarantined'> {
   try {
     const asset = await withTenantContext(
@@ -145,6 +146,8 @@ export async function processMediaAsset(
           exifStripped: processed.exifStripped,
           coarseGpsJson: processed.coarseGps,
           scanResult: scan.scanner,
+          moderationStatus: requireReview ? 'pending' : 'approved',
+          retentionPolicy: 'standard',
           expiresAt: new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000),
           updatedAt: new Date(),
         })
@@ -158,6 +161,7 @@ export async function processMediaAsset(
         .set({
           status: 'failed',
           scanResult: error instanceof Error ? error.message : 'unknown',
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           updatedAt: new Date(),
         })
         .where(eq(mediaAssets.id, input.assetId));
@@ -178,6 +182,8 @@ async function markQuarantined(
       .set({
         status: 'quarantined',
         scanResult: scan.reason ?? scan.scanner,
+        moderationStatus: 'pending',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         updatedAt: new Date(),
       })
       .where(eq(mediaAssets.id, assetId));
@@ -236,7 +242,7 @@ export async function cleanupExpiredAssets(
           .from(mediaAssets)
           .where(
             and(
-              eq(mediaAssets.status, 'ready'),
+              inArray(mediaAssets.status, ['ready', 'quarantined', 'failed']),
               lte(mediaAssets.expiresAt, now),
             ),
           )
@@ -270,7 +276,8 @@ export async function cleanupOrphanObjects(
             originalKey: mediaAssets.originalKey,
             s3Key: mediaAssets.s3Key,
           })
-          .from(mediaAssets);
+          .from(mediaAssets)
+          .where(ne(mediaAssets.status, 'deleted'));
         return new Set(
           rows.flatMap((row) => [row.originalKey, row.s3Key].filter(Boolean) as string[]),
         );

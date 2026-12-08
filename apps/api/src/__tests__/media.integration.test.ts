@@ -1,12 +1,13 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApiApp } from '../app.js';
-import { createDb } from '@comclass/db';
+import { createDb, mediaAssets, withTenantContext } from '@comclass/db';
+import { eq } from 'drizzle-orm';
 
 const JWT_SECRET = 'test-secret-must-be-at-least-32-chars!!';
 
 describe('Media upload lifecycle', () => {
   const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
-  const enqueued: Array<{ orgId: string; assetId: string }> = [];
+  const enqueued: Array<{ orgId: string; assetId: string; action?: string }> = [];
   const media = {
     async createUpload({ assetId }: { assetId: string }) {
       return {
@@ -18,7 +19,7 @@ describe('Media upload lifecycle', () => {
     async createDownload() {
       return 'http://s3.test/download';
     },
-    async enqueue(input: { orgId: string; assetId: string }) {
+    async enqueue(input: { orgId: string; assetId: string; action?: string }) {
       enqueued.push(input);
     },
     async close() {},
@@ -96,6 +97,77 @@ describe('Media upload lifecycle', () => {
     expect(enqueued).toContainEqual({
       orgId: expect.any(String),
       assetId: ticket.assetId,
+    });
+
+    await withTenantContext(
+      db,
+      { orgId: reg.json().user.orgId, userId: null },
+      async (tx) => {
+        await tx
+          .update(mediaAssets)
+          .set({
+            status: 'ready',
+            s3Key: `media/${ticket.assetId}.jpg`,
+            moderationStatus: 'approved',
+            retentionPolicy: 'standard',
+            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          })
+          .where(eq(mediaAssets.id, ticket.assetId));
+      },
+    );
+
+    const ready = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${ticket.assetId}`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+    });
+    expect(ready.json().url).toBe('http://s3.test/download');
+    expect(ready.json().moderationStatus).toBe('approved');
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/moderation`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { decision: 'rejected', reason: '不適合課堂' },
+    });
+    expect(rejected.statusCode).toBe(200);
+    const hidden = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${ticket.assetId}`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+    });
+    expect(hidden.json().moderationStatus).toBe('rejected');
+    expect(hidden.json().url).toBeNull();
+
+    const approved = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/moderation`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { decision: 'approved' },
+    });
+    expect(approved.statusCode).toBe(200);
+
+    const legalHold = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/retention`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { policy: 'legal_hold' },
+    });
+    expect(legalHold.statusCode).toBe(200);
+    expect(legalHold.json().expiresAt).toBeNull();
+
+    const held = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/media/${ticket.assetId}`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+    });
+    expect(held.statusCode).toBe(409);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/retention`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { policy: 'standard' },
     });
 
     const deleted = await app.inject({

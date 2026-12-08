@@ -230,6 +230,17 @@ export const mediaAssets = pgTable(
     exifStripped: boolean('exif_stripped').notNull().default(false),
     coarseGpsJson: jsonb('coarse_gps_json').$type<Record<string, number> | null>(),
     scanResult: text('scan_result'),
+    moderationStatus: text('moderation_status')
+      .$type<'pending' | 'approved' | 'rejected'>()
+      .notNull()
+      .default('approved'),
+    moderationReason: text('moderation_reason'),
+    moderatedBy: uuid('moderated_by'),
+    moderatedAt: timestamp('moderated_at', { withTimezone: true }),
+    retentionPolicy: text('retention_policy')
+      .$type<'standard' | 'extended' | 'legal_hold'>()
+      .notNull()
+      .default('standard'),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

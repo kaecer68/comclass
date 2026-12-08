@@ -86,6 +86,23 @@ describe('media asset processor', () => {
     expect(rows[0]?.coarseGpsJson).toBeNull();
   });
 
+  it('marks a ready asset pending when content review is required', async () => {
+    await processMediaAsset(
+      db,
+      store,
+      { orgId: ORG_ID, assetId: ASSET_ID },
+      undefined,
+      30,
+      true,
+    );
+
+    const rows = await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_ID)),
+    );
+    expect(rows[0]?.moderationStatus).toBe('pending');
+    expect(rows[0]?.retentionPolicy).toBe('standard');
+  });
+
   it('quarantines an asset when the scanner rejects it', async () => {
     await processMediaAsset(
       db,

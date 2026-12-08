@@ -20,6 +20,10 @@ export const EnvSchema = z.object({
   ),
   CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
   MEDIA_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+  MEDIA_REQUIRE_REVIEW: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   CORS_ORIGIN: z.string().min(1),
   ALLOW_REGISTRATION: z
     .enum(['true', 'false'])

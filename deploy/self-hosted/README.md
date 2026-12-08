@@ -103,6 +103,10 @@ docker compose --env-file deploy/self-hosted/.env \
 
 Without `CLAMAV_HOST`, the scanner is disabled and the asset is marked with `scan_result=disabled`. Ready assets expire after `MEDIA_RETENTION_DAYS` (default 30); the worker removes expired and orphaned objects hourly.
 
+Set `MEDIA_REQUIRE_REVIEW=true` to keep processed assets in `moderation_status=pending` until a teacher calls `POST /api/v1/media/:id/moderation` with `{"decision":"approved"}` or `{"decision":"rejected","reason":"..."}`. Pending and rejected assets do not expose a download URL.
+
+Teachers can set `retention_policy` through `POST /api/v1/media/:id/retention`: `standard` (30 days), `extended` (365 days), or `legal_hold` (no automatic expiry and explicit deletion is blocked until the policy changes).
+
 ## Verification
 
 ```bash
