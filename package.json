@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "turbo run test",
     "test:e2e": "playwright test tests/e2e",
+    "test:browser-whiteboard": "node tests/load/m2-whiteboard-browser-30.mjs",
     "test:load": "k6 run tests/load/m1-room-120.js",
     "test:spike:whiteboard": "node tests/load/m2-whiteboard-30.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
