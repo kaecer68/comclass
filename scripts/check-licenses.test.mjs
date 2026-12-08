@@ -15,6 +15,7 @@ describe('validateLicenseList', () => {
       { name: 'dompurify', license: '(MPL-2.0 OR Apache-2.0)' },
       { name: 'pako', license: '(MIT AND Zlib)' },
       { name: 'khroma', license: 'Unknown' },
+      { name: '@sesamecare-oss/redlock', license: 'UNLICENSED' },
       { name: '@img/sharp-libvips-darwin-arm64', license: 'LGPL-3.0-or-later' },
     ]);
     assert.equal(ok.violations.length, 0);

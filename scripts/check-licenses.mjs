@@ -15,6 +15,9 @@ export const ALLOWED_LICENSES = new Set([
 
 export const PACKAGE_LICENSE_OVERRIDES = new Map([
   ['khroma', 'MIT'],
+  // Hocuspocus Redis extension 的傳遞依賴；套件內 LICENSE.md 為 MIT，
+  // 但 npm metadata 誤標為 UNLICENSED。
+  ['@sesamecare-oss/redlock', 'MIT'],
 ]);
 
 export function validateLicenseList(items) {
