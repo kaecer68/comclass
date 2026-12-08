@@ -163,3 +163,14 @@ export const auditLogs = pgTable(
   },
   (table) => [index('audit_logs_org_idx').on(table.orgId)],
 );
+
+export const whiteboardDocuments = pgTable(
+  'whiteboard_documents',
+  {
+    orgId: uuid('org_id').notNull(),
+    sessionId: uuid('session_id').primaryKey(),
+    stateBase64: text('state_base64').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('whiteboard_documents_org_idx').on(table.orgId)],
+);

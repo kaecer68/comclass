@@ -16,6 +16,7 @@ export interface ApiDeps {
   db: Database;
   jwtSecret: string;
   corsOrigin?: string | boolean;
+  allowRegistration?: boolean;
   logger?: boolean;
 }
 

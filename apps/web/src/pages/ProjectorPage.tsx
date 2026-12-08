@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Button, GlassPanel, springTransition } from '@comclass/ui';
 import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { SessionWsClient } from '../lib/ws-client.js';
+import { readStoredSessionToken } from '../lib/stored-session.js';
+
+const WhiteboardPanel = lazy(() =>
+  import('../components/WhiteboardPanel.js').then((module) => ({
+    default: module.WhiteboardPanel,
+  })),
+);
 import { useToast } from '@comclass/ui';
 import { useCountdown } from '../lib/use-countdown.js';
 
-export function ProjectorView({ state }: { state: ProjectedRoomState }) {
+export function ProjectorView({
+  state,
+  whiteboardToken,
+}: {
+  state: ProjectedRoomState;
+  whiteboardToken?: string;
+}) {
   const countdown = useCountdown(state.timer);
   const reducedMotion = useReducedMotion();
   const block = state.activeBlock;
@@ -57,6 +70,20 @@ export function ProjectorView({ state }: { state: ProjectedRoomState }) {
                 <p className="whitespace-pre-wrap text-[32px] leading-relaxed">
                   {block.payload.slides[0]?.markdown}
                 </p>
+              </div>
+            ) : block?.type === 'whiteboard' ? (
+              <div className="h-[76vh] w-full text-left">
+                {whiteboardToken ? (
+                  <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
+                    <WhiteboardPanel
+                      sessionId={state.sessionId}
+                      token={whiteboardToken}
+                      readOnly
+                    />
+                  </Suspense>
+                ) : (
+                  <h1 className="text-[48px] font-bold">白板連線資訊遺失</h1>
+                )}
               </div>
             ) : block?.type === 'quiz' ? (
               <div className="grid gap-6">
@@ -146,5 +173,10 @@ export function ProjectorPage() {
       </main>
     );
   }
-  return <ProjectorView state={state} />;
+  return (
+    <ProjectorView
+      state={state}
+      whiteboardToken={readStoredSessionToken(`comclass.projector.${id}`)}
+    />
+  );
 }

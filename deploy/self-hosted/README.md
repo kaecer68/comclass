@@ -30,6 +30,7 @@ S3_BUCKET=comclass
 S3_ACCESS_KEY_ID=<random>
 S3_SECRET_ACCESS_KEY=<openssl rand -hex 32>
 CORS_ORIGIN=https://comclass.goluck.uk
+ALLOW_REGISTRATION=false
 ```
 
 ## Start or update
@@ -86,6 +87,23 @@ Logs:
 ```bash
 tail -f ~/Library/Logs/comclass-backup.log
 tail -f ~/Library/Logs/comclass-backup.err.log
+```
+
+## Demo reset
+
+The demo host should set `ALLOW_REGISTRATION=false` after seeding and expose only the prepared demo account.
+
+Destructive reset and reseed:
+
+```bash
+CONFIRM_RESET=comclass-demo \
+  ./deploy/self-hosted/scripts/reset-demo.sh
+```
+
+Demo teacher login after reset:
+
+```text
+demo@comclass.goluck.uk / Demo1234!
 ```
 
 ## Restore

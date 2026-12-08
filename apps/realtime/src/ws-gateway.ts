@@ -24,6 +24,7 @@ import {
   attachWhiteboardSocket,
   createWhiteboardHocuspocus,
 } from './whiteboard-server.js';
+import type { WhiteboardStateStore } from './whiteboard-store.js';
 
 export { InMemoryEventBus, RedisEventBus } from './pubsub.js';
 export type { EventBus, RoomStateBroadcast } from './pubsub.js';
@@ -64,6 +65,7 @@ export interface RealtimeDeps {
   readyCheck?: () => Promise<void>;
   logger?: boolean;
   roomLease?: RoomLease;
+  whiteboardStore?: WhiteboardStateStore;
 }
 
 interface Connection {
@@ -75,7 +77,10 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   const nodeId = randomUUID();
   const roomLease = deps.roomLease ?? new InMemoryRoomLease();
-  const whiteboardHocuspocus = createWhiteboardHocuspocus({ jwtSecret: deps.jwtSecret });
+  const whiteboardHocuspocus = createWhiteboardHocuspocus({
+    jwtSecret: deps.jwtSecret,
+    store: deps.whiteboardStore,
+  });
   const actors = new Map<string, RoomActor>();
   const actorLoads = new Map<string, Promise<RoomActor>>();
   const connections = new Map<string, Set<Connection>>();
@@ -184,6 +189,14 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
 
   app.register(async (scope) => {
     await scope.register(websocket);
+    scope.get(
+      '/ws/whiteboard',
+      { websocket: true },
+      (socket, request) => {
+        attachWhiteboardSocket(whiteboardHocuspocus, socket, request);
+      },
+    );
+
     scope.get(
       '/ws/whiteboard/:sessionId',
       { websocket: true },

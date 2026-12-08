@@ -16,18 +16,22 @@
     "test": "turbo run test",
     "test:e2e": "playwright test tests/e2e",
     "test:load": "k6 run tests/load/m1-room-120.js",
+    "test:spike:whiteboard": "node tests/load/m2-whiteboard-30.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "test:licenses": "node --test scripts/check-licenses.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "@hocuspocus/provider": "^4.10.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.7",
     "eslint": "^9.17.0",
     "globals": "^15.14.0",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
-    "typescript-eslint": "^8.19.0"
+    "typescript-eslint": "^8.19.0",
+    "ws": "^8.23.1",
+    "yjs": "^13.6.33"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

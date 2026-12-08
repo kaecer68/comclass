@@ -88,14 +88,14 @@ compose exec -T realtime wget -qO- http://127.0.0.1:3002/readyz >/dev/null
 curl -fsS "http://127.0.0.1:${HTTP_PORT}/" >/dev/null
 
 VECTOR_COUNT="$(compose exec -T postgres psql -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" -Atc "SELECT count(*) FROM pg_extension WHERE extname = 'vector';" | tr -d '[:space:]')"
-RLS_COUNT="$(compose exec -T postgres psql -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" -Atc "SELECT count(*) FROM pg_class WHERE relname IN ('users','lessons','sessions','session_participants','session_events','quiz_submissions','audit_logs') AND relrowsecurity AND relforcerowsecurity;" | tr -d '[:space:]')"
+RLS_COUNT="$(compose exec -T postgres psql -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" -Atc "SELECT count(*) FROM pg_class WHERE relname IN ('users','lessons','sessions','session_participants','session_events','quiz_submissions','audit_logs','whiteboard_documents') AND relrowsecurity AND relforcerowsecurity;" | tr -d '[:space:]')"
 
 if [[ "$VECTOR_COUNT" != "1" ]]; then
   echo "pgvector check failed: $VECTOR_COUNT" >&2
   exit 1
 fi
-if [[ "$RLS_COUNT" != "7" ]]; then
-  echo "RLS check failed: expected 7 tables, got $RLS_COUNT" >&2
+if [[ "$RLS_COUNT" != "8" ]]; then
+  echo "RLS check failed: expected 8 tables, got $RLS_COUNT" >&2
   exit 1
 fi
 

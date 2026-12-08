@@ -1,17 +1,25 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { SessionWsClient, loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
+import { readStoredSessionToken } from '../lib/stored-session.js';
+
+const WhiteboardPanel = lazy(() =>
+  import('../components/WhiteboardPanel.js').then((module) => ({
+    default: module.WhiteboardPanel,
+  })),
+);
 import { useCountdown } from '../lib/use-countdown.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
   onSendCommand: (type: string, payload: unknown, clientMutationId?: string) => void;
+  whiteboardToken?: string;
 }
 
-export function StudentSessionView({ state, onSendCommand }: StudentSessionViewProps) {
+export function StudentSessionView({ state, onSendCommand, whiteboardToken }: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
   );
@@ -158,9 +166,22 @@ export function StudentSessionView({ state, onSendCommand }: StudentSessionViewP
         ) : null}
 
         {block?.type === 'whiteboard' ? (
-          <GlassPanel className="rounded-3xl p-6">
+          <GlassPanel className="rounded-3xl p-4">
             <h1 className="text-2xl font-bold">{block.title}</h1>
-            <p className="mt-3 text-text-secondary">共筆白板將於 M2 開放協作繪圖。</p>
+            {whiteboardToken ? (
+              <div className="mt-4">
+                <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
+                  <WhiteboardPanel
+                    sessionId={state.sessionId}
+                    token={whiteboardToken}
+                    readOnly={state.screenLocked}
+                    compact
+                  />
+                </Suspense>
+              </div>
+            ) : (
+              <p className="mt-3 text-text-secondary">白板連線資訊遺失，請重新進班。</p>
+            )}
           </GlassPanel>
         ) : null}
 
@@ -325,9 +346,14 @@ export function StudentSessionPage() {
     );
   }
 
+  const whiteboardToken = id
+    ? readStoredSessionToken(`comclass.student.${id}`)
+    : undefined;
+
   return (
     <StudentSessionView
       state={state}
+      whiteboardToken={whiteboardToken}
       onSendCommand={(type, payload, clientMutationId) =>
         client?.send(type, payload, clientMutationId)
       }

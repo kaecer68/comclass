@@ -12,11 +12,18 @@ describe('whiteboard access policy', () => {
     ).toEqual({ allowed: true, readOnly: false });
   });
 
-  it('forces observer to read-only in the matching session whiteboard', () => {
+  it('forces observer and projector to read-only in the matching session whiteboard', () => {
     expect(
       getWhiteboardAccess({
         sessionId: 'session-1',
         nodeRole: 'observer',
+        documentName: 'session-1',
+      }),
+    ).toEqual({ allowed: true, readOnly: true });
+    expect(
+      getWhiteboardAccess({
+        sessionId: 'session-1',
+        nodeRole: 'projector',
         documentName: 'session-1',
       }),
     ).toEqual({ allowed: true, readOnly: true });

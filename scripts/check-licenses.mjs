@@ -9,11 +9,19 @@ export const ALLOWED_LICENSES = new Set([
   'AGPL-3.0', 'AGPL-3.0-only', 'Unlicense', 'CC0-1.0', 'CC-BY-4.0', '0BSD', 'BlueOak-1.0.0',
   // ESLint 9 透過 js-yaml 間接帶入 argparse；Python-2.0 為 AGPL 相容的寬鬆授權。
   'Python-2.0',
-  '(MIT OR Apache-2.0)', '(MIT OR CC0-1.0)', '(BSD-2-Clause OR MIT OR Apache-2.0)'
+  '(MIT OR Apache-2.0)', '(MIT OR CC0-1.0)', '(BSD-2-Clause OR MIT OR Apache-2.0)',
+  '(MPL-2.0 OR Apache-2.0)', '(MIT AND Zlib)'
+]);
+
+export const PACKAGE_LICENSE_OVERRIDES = new Map([
+  ['khroma', 'MIT'],
 ]);
 
 export function validateLicenseList(items) {
-  const violations = items.filter((item) => !ALLOWED_LICENSES.has(String(item.license).trim()));
+  const violations = items.filter((item) => {
+    const license = PACKAGE_LICENSE_OVERRIDES.get(item.name) ?? item.license;
+    return !ALLOWED_LICENSES.has(String(license).trim());
+  });
   return { total: items.length, violations };
 }
 
