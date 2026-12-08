@@ -136,12 +136,21 @@ export const MediaUploadTicketSchema = z.object({
 
 export const MediaAssetSchema = z.object({
   id: z.string().min(1),
-  status: z.enum(['pending', 'processing', 'ready', 'failed']),
+  status: z.enum([
+    'pending',
+    'scanning',
+    'processing',
+    'ready',
+    'failed',
+    'quarantined',
+    'deleted',
+  ]),
   mimeType: z.string().min(1),
   sizeBytes: z.number().int().nonnegative(),
   url: z.string().url().nullable(),
   exifStripped: z.boolean(),
   coarseGps: z.record(z.number()).nullable(),
+  expiresAt: z.string().datetime().nullable().optional(),
 });
 
 export const PairProjectorSchema = z.object({

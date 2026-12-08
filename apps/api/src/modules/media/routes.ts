@@ -125,7 +125,45 @@ export function registerMediaRoutes(
       url: asset.status === 'ready' && asset.s3Key ? await media.createDownload(asset.s3Key) : null,
       exifStripped: asset.exifStripped,
       coarseGps: asset.coarseGpsJson,
+      expiresAt: asset.expiresAt?.toISOString() ?? null,
     });
+  });
+
+  app.delete('/api/v1/media/:id', async (request, reply) => {
+    const media = requireMedia(deps.media);
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const params = MediaParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '媒體 ID 格式錯誤', request.id));
+    }
+    const asset = await findAsset(deps.db, auth.orgId, params.data.id);
+    if (!asset) throw new AppError('NOT_FOUND', '找不到媒體資產', 404);
+    if (asset.sessionId !== auth.sessionId) {
+      throw new AppError('FORBIDDEN', '無權刪除此媒體', 403);
+    }
+    if (
+      asset.uploaderParticipantId !== auth.participantId &&
+      auth.role !== 'teacher' &&
+      auth.role !== 'org_admin' &&
+      auth.role !== 'super_admin'
+    ) {
+      throw new AppError('FORBIDDEN', '無權刪除此媒體', 403);
+    }
+
+    await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        await tx
+          .update(mediaAssets)
+          .set({ status: 'deleted', deletedAt: new Date(), updatedAt: new Date() })
+          .where(eq(mediaAssets.id, params.data.id));
+      },
+    );
+    await media.enqueue({ orgId: auth.orgId, assetId: params.data.id, action: 'delete' });
+    return reply.status(202).send({ id: params.data.id, status: 'deleted' });
   });
 }
 

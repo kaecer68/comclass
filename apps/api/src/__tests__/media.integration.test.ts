@@ -97,5 +97,17 @@ describe('Media upload lifecycle', () => {
       orgId: expect.any(String),
       assetId: ticket.assetId,
     });
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/media/${ticket.assetId}`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+    });
+    expect(deleted.statusCode).toBe(202);
+    expect(enqueued).toContainEqual({
+      orgId: expect.any(String),
+      assetId: ticket.assetId,
+      action: 'delete',
+    });
   });
 });

@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { createDb, mediaAssets, organizations, withTenantContext } from '@comclass/db';
-import { processMediaAsset, type MediaObjectStore } from '../processor.js';
+import {
+  cleanupExpiredAssets,
+  deleteMediaAsset,
+  processMediaAsset,
+  type MediaObjectStore,
+} from '../processor.js';
 
 const ORG_ID = '0193f700-0000-7000-8000-000000000001';
 const ASSET_ID = '0193f700-0000-7000-8000-000000000002';
@@ -14,12 +19,19 @@ describe('media asset processor', () => {
   const { db, pool } = createDb(dbUrl);
   let source: Buffer;
   let stored: { key: string; body: Uint8Array; contentType: string } | null = null;
+  const deletedKeys: string[] = [];
   const store: MediaObjectStore = {
     async getObject() {
       return source;
     },
     async putObject(input) {
       stored = input;
+    },
+    async deleteObject(key) {
+      deletedKeys.push(key);
+    },
+    async listKeys() {
+      return [];
     },
   };
 
@@ -72,5 +84,55 @@ describe('media asset processor', () => {
     expect(rows[0]?.exifStripped).toBe(true);
     expect(rows[0]?.s3Key).toBe(stored?.key);
     expect(rows[0]?.coarseGpsJson).toBeNull();
+  });
+
+  it('quarantines an asset when the scanner rejects it', async () => {
+    await processMediaAsset(
+      db,
+      store,
+      { orgId: ORG_ID, assetId: ASSET_ID },
+      {
+        async scan() {
+          return { clean: false, reason: 'Eicar-Test-Signature', scanner: 'test' };
+        },
+      },
+    );
+
+    const rows = await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_ID)),
+    );
+    expect(rows[0]?.status).toBe('quarantined');
+    expect(rows[0]?.scanResult).toBe('Eicar-Test-Signature');
+  });
+
+  it('deletes the original and processed objects and marks the asset deleted', async () => {
+    await deleteMediaAsset(db, store, { orgId: ORG_ID, assetId: ASSET_ID });
+    expect(deletedKeys).toContain('uploads/test/original.jpg');
+    expect(deletedKeys.some((key) => key.startsWith(`media/${ORG_ID}/`))).toBe(true);
+
+    const rows = await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_ID)),
+    );
+    expect(rows[0]?.status).toBe('deleted');
+    expect(rows[0]?.deletedAt).not.toBeNull();
+  });
+
+  it('cleans up expired ready assets', async () => {
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx
+        .update(mediaAssets)
+        .set({
+          status: 'ready',
+          expiresAt: new Date(Date.now() - 60_000),
+          s3Key: `media/${ORG_ID}/${ASSET_ID}.jpg`,
+        })
+        .where(eq(mediaAssets.id, ASSET_ID));
+    });
+
+    await expect(cleanupExpiredAssets(db, store)).resolves.toBeGreaterThanOrEqual(1);
+    const rows = await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_ID)),
+    );
+    expect(rows[0]?.status).toBe('deleted');
   });
 });
