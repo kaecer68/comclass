@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApiApp } from '../app.js';
-import { createDb, mediaAssets, withTenantContext } from '@comclass/db';
+import { auditLogs, createDb, mediaAssets, withTenantContext } from '@comclass/db';
 import { eq } from 'drizzle-orm';
 
 const JWT_SECRET = 'test-secret-must-be-at-least-32-chars!!';
@@ -88,12 +88,33 @@ describe('Media upload lifecycle', () => {
     expect(pending.json().status).toBe('pending');
     expect(pending.json().url).toBeNull();
 
+    const tooEarlyModeration = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/moderation`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { decision: 'approved' },
+    });
+    expect(tooEarlyModeration.statusCode).toBe(409);
+    const tooEarlyRetention = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/retention`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+      payload: { policy: 'legal_hold' },
+    });
+    expect(tooEarlyRetention.statusCode).toBe(409);
+
     const finalize = await app.inject({
       method: 'POST',
       url: `/api/v1/media/${ticket.assetId}/finalize`,
       headers: { authorization: `Bearer ${session.wsToken}` },
     });
     expect(finalize.statusCode).toBe(202);
+    const duplicateFinalize = await app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${ticket.assetId}/finalize`,
+      headers: { authorization: `Bearer ${session.wsToken}` },
+    });
+    expect(duplicateFinalize.statusCode).toBe(409);
     expect(enqueued).toContainEqual({
       orgId: expect.any(String),
       assetId: ticket.assetId,
@@ -181,5 +202,15 @@ describe('Media upload lifecycle', () => {
       assetId: ticket.assetId,
       action: 'delete',
     });
+
+    const audits = await withTenantContext(
+      db,
+      { orgId: reg.json().user.orgId, userId: null },
+      async (tx) =>
+        tx.select().from(auditLogs).where(eq(auditLogs.targetId, ticket.assetId)),
+    );
+    expect(audits.map((entry) => entry.action)).toEqual(
+      expect.arrayContaining(['media.moderation', 'media.retention', 'media.delete']),
+    );
   });
 });

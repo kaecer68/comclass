@@ -79,7 +79,8 @@ export function projectStateForRole(
 ): ProjectedRoomState {
   const role = viewer.role;
   const isTeacher = role === 'lead' || role === 'co_teacher';
-  const stripNotes = role === 'projector' || role === 'student' || role === 'field';
+  const stripNotes =
+    role === 'projector' || role === 'observer' || role === 'student' || role === 'field';
   const activeBlock = state.blocks.find((block) => block.id === state.activeBlockId);
   const safeActiveBlock = activeBlock ? sanitizeBlock(activeBlock, stripNotes) : null;
 
