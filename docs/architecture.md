@@ -316,7 +316,7 @@ export interface InternalRoomState {
 
 - 單一 replica：`WHITEBOARD_REDIS_ENABLED=false`，避免多一層 Redis pub/sub。
 - 兩個以上 replica：`WHITEBOARD_REDIS_ENABLED=true`，由 Hocuspocus Redis extension 做跨節點 Yjs 同步與 store lock。
-- 變更 replica 數後必須確認 Caddy 的 dynamic upstream 已刷新（`refresh 5s`）；WebSocket client 會由 Hocuspocus provider 自動重連。
+- 變更 replica 數後必須確認 Caddy 的 dynamic upstream 已刷新（`refresh 1s`）；WebSocket client 會由 Hocuspocus provider 自動重連。
 
 ### 6.2 統一環境變數契約（`EnvSchema`）
 

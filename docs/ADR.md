@@ -232,18 +232,18 @@
 ### 背景
 1. 自架 Compose 原本只有一個 realtime 容器；Helm 以 `upstream-hash-by: $uri` 做 session sticky。
 2. Hocuspocus 的 token 是 WebSocket 連線後以訊息傳送，WS URL 只含 `/ws/whiteboard/<sessionId>`，因此 Caddy 可用 path 做 sticky，不會被 token query 打散。
-3. `@hocuspocus/extension-redis` 提供跨 replica 的 Yjs 同步與 store lock，但在本機 30 Node clients 量測中，開啟 Redis 會讓 p95 由 81ms 上升到 213ms。
+3. 早期一次 30 Node clients 的 213ms 數字是 MacBook 經 SSH tunnel、且 client 端負載高時量到，不能歸因於 Redis extension。Mac Mini 本機重測：單 replica Redis on/off 都是 79ms；2 replica、同一 session 經 Caddy 是 85ms；30 clients 直接分散到兩台 replica 的跨節點同文件測試是 49ms。Redis extension 不是目前的延遲瓶頸。
 
 ### 決策
-1. Caddy `/ws/*` 使用 `dynamic a realtime 3002 { refresh 5s }` 取得 Compose DNS 的所有 replica，並以 `lb_policy uri_hash` 對同一 session path 做 sticky；`lb_try_duration 5s` 與 passive health check 處理 replica 消失。
+1. Caddy `/ws/*` 使用 `dynamic a realtime 3002 { refresh 1s }` 取得 Compose DNS 的所有 replica，並以 `lb_policy uri_hash` 對同一 session path 做 sticky；`lb_try_duration 5s` 與 passive health check 處理 replica 消失。1 秒是 Docker DNS 的發現週期，不是架構上的 5 秒硬限制。
 2. `REALTIME_REPLICAS` 控制 Compose realtime 容器數，預設 1；`deploy-local.sh` 與 `deploy-pull.sh` 都支援 `--scale realtime`。
 3. `WHITEBOARD_REDIS_ENABLED` 明確控制 Redis extension：
    - 單 replica：預設 `false`，避免多一層 pub/sub。
    - 兩個以上 replica：必須 `true`，否則跨節點白板不同步。
-4. Mac Mini demo 維持單 replica、`WHITEBOARD_REDIS_ENABLED=false`；2-replica 的 live failover 以獨立驗收執行，不作為 demo 常態。
+4. Mac Mini demo 可維持單 replica、`WHITEBOARD_REDIS_ENABLED=false`；2-replica 的 live failover 以獨立驗收執行。若需要常態 failover，可設 `REALTIME_REPLICAS=2`、`WHITEBOARD_REDIS_ENABLED=true`，實測 p95 85ms 仍低於 150ms。
 
 ### 後果
 - 正面：同一份 Compose/Caddy 設定可從 1 個擴到 N 個 realtime；session 不會因 token query 被分散；demo 保留低延遲。
-- 負面：Caddy 的 dynamic upstream 不做 active health check，依賴 Docker DNS refresh 與 passive retry；replica 重啟後最多約 5 秒才被新連線選到。
-- 負面：Redis 開啟時 p95 明顯較高；若產品要求 2-replica 也維持 150ms，需再優化 Redis extension 或改用其他跨節點方案。
+- 負面：Caddy 的 dynamic upstream 不做 active health check，依賴 Docker DNS refresh（1 秒）與 passive retry；replica 重啟後最多約 1 秒才被新連線選到。若要求更嚴格的健康檢查，應改用具 active health check 的專用 LB，而不是再拉長 refresh。
+- 正面：Redis extension 不是延遲瓶頸；Mac Mini 本機 30 clients 在 2 replica、Redis 開啟下 p95 85ms，跨節點同文件 49ms，仍在 150ms 內。
 - 驗收：10 個 WebSocket clients 全部 sticky 到同一 replica；殺掉該 replica 後全部重連到另一台，白板元素 11/11 保留。
