@@ -28,8 +28,8 @@ GARAGE_ADMIN_TOKEN=<openssl rand -hex 32>
 GARAGE_METRICS_TOKEN=<openssl rand -hex 32>
 S3_BUCKET=comclass
 S3_PUBLIC_ENDPOINT=https://comclass.goluck.uk
-S3_ACCESS_KEY_ID=<random>
-S3_SECRET_ACCESS_KEY=<openssl rand -hex 32>
+S3_ACCESS_KEY_ID=<Garage key ID, must start with GK>
+S3_SECRET_ACCESS_KEY=<matching Garage secret key>
 CORS_ORIGIN=https://comclass.goluck.uk
 ALLOW_REGISTRATION=false
 ```
@@ -50,11 +50,13 @@ docker compose \
 
 The `migrate` service applies every `packages/db/migrations/*.sql` file once and records it in `schema_migrations`; this works on an existing PostgreSQL volume, not only on first initdb. The API, realtime, and worker services wait for it to complete.
 
-After the stack is healthy, create the Garage bucket and import the S3 key once:
+After the stack is healthy, create the Garage single-node layout and bucket once:
 
 ```bash
 ./deploy/self-hosted/scripts/init-garage.sh deploy/self-hosted/.env
 ```
+
+`init-garage.sh` configures a single-node `dc1` layout when needed. The `S3_ACCESS_KEY_ID` must be a Garage key ID (`GK...`); create one with `docker exec <garage-container> /garage -c /etc/garage.toml key create comclass` and put its secret in `.env`.
 
 For a release update, first check out the intended commit, then run the same command.
 
