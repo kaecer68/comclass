@@ -68,6 +68,7 @@ export interface RealtimeDeps {
   logger?: boolean;
   roomLease?: RoomLease;
   whiteboardStore?: WhiteboardStateStore;
+  whiteboardRedisUrl?: string;
   authorizeWhiteboardDocument: WhiteboardAuthorizer;
 }
 
@@ -84,9 +85,17 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const whiteboardHocuspocus = createWhiteboardHocuspocus({
     jwtSecret: deps.jwtSecret,
     store: deps.whiteboardStore,
+    redisUrl: deps.whiteboardRedisUrl,
     authorizeDocument: deps.authorizeWhiteboardDocument,
     metrics: whiteboardMetrics,
   });
+  app.addHook('onClose', async () => {
+    whiteboardHocuspocus.flushPendingStores();
+    for (const extension of whiteboardHocuspocus.configuration.extensions) {
+      await extension.onDestroy?.({ instance: whiteboardHocuspocus });
+    }
+  });
+
   const actors = new Map<string, RoomActor>();
   const actorLoads = new Map<string, Promise<RoomActor>>();
   const connections = new Map<string, Set<Connection>>();

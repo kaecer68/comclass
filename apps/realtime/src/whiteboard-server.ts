@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Hocuspocus, type WebSocketLike } from '@hocuspocus/server';
+import { Redis } from '@hocuspocus/extension-redis';
 import type { FastifyRequest } from 'fastify';
 import { jwtVerify } from 'jose';
 import type { RawData, WebSocket } from 'ws';
@@ -66,11 +68,16 @@ export function createWhiteboardHocuspocus(deps: {
   store?: WhiteboardStateStore;
   authorizeDocument: WhiteboardAuthorizer;
   metrics?: WhiteboardMetrics;
+  redisUrl?: string;
 }): Hocuspocus<WhiteboardContext> {
   const store = deps.store ?? createMemoryWhiteboardStore();
   const metrics = deps.metrics ?? createWhiteboardMetrics();
+  const extensions = deps.redisUrl
+    ? [createWhiteboardRedisExtension(deps.redisUrl)]
+    : [];
 
   return new Hocuspocus<WhiteboardContext>({
+    extensions,
     async onAuthenticate({ token, documentName, connectionConfig }) {
       const verified = await jwtVerify(token, new TextEncoder().encode(deps.jwtSecret));
       const claims = WhiteboardClaimsSchema.parse(verified.payload);
@@ -132,6 +139,24 @@ export function createWhiteboardHocuspocus(deps: {
       if (!context?.anonAlias) return;
       sanitizeAwarenessStates(states, context.anonAlias);
     },
+  });
+}
+
+function createWhiteboardRedisExtension(redisUrl: string): Redis {
+  const parsed = new URL(redisUrl);
+  const options: { username?: string; password?: string; tls?: object } = {};
+  if (parsed.username) options.username = decodeURIComponent(parsed.username);
+  if (parsed.password) options.password = decodeURIComponent(parsed.password);
+  if (parsed.protocol === 'rediss:') options.tls = {};
+
+  return new Redis({
+    host: parsed.hostname || '127.0.0.1',
+    port: parsed.port ? Number(parsed.port) : 6379,
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+    identifier: `comclass-whiteboard-${randomUUID()}`,
+    prefix: 'comclass:whiteboard',
+    lockTimeout: 1_000,
+    awaitInitialSyncTimeout: 1_000,
   });
 }
 

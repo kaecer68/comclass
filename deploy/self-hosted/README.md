@@ -115,6 +115,10 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/docker-c
 
 A public browser smoke should log in as the seeded demo teacher, create a lesson, pair a projector, join two students, lock/unlock the screen, and submit quiz answers through `https://comclass.goluck.uk`. Public registration is disabled with `ALLOW_REGISTRATION=false`; use `demo@comclass.goluck.uk` / `Demo1234!` after `reset-demo.sh`.
 
+## Realtime scaling
+
+`apps/realtime` uses the same `REDIS_URL` for room events and Hocuspocus cross-replica whiteboard sync. Multiple realtime replicas therefore stay in sync through Redis; the client still uses `/ws/whiteboard/<sessionId>` so the ingress can pin one session to one pod with `upstream-hash-by: $uri`.
+
 ## Performance scope
 
 Run `tests/load/m1-room-120.js` against the local origin or an SSH tunnel to the host. A public Cloudflare path can exceed the 300ms p95 gate because of Internet and edge latency; public URL checks are for functional smoke, not the M1 latency gate.
