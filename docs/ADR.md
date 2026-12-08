@@ -197,7 +197,7 @@
 ### 決策
 1. **程式碼授權**：全倉採用 **`AGPL-3.0-only`**，根目錄放置標準 GNU AGPL v3 `LICENSE` 檔，每個套件 `package.json` 明確標註 `"license": "AGPL-3.0-only"`。
 2. **貢獻協議**：採用 **DCO（Developer Certificate of Origin 1.1）**，要求所有 commit 附 `Signed-off-by`，不要求 CLA（降低教師與開源社群貢獻門檻）。
-3. **相依套件授權白名單（CI 強制閘門）**：僅允許與 AGPL-3.0 相容之開源授權（MIT、BSD-2/3、Apache-2.0、ISC、MPL-2.0、LGPL-3.0、GPL-3.0、AGPL-3.0、Unlicense、CC0-1.0、Python-2.0）；Python-2.0 僅因 ESLint 9 的 `js-yaml` → `argparse` 開發期傳遞依賴而納入。CI 內建授權掃描檢查，發現 SSPL、BSL、專有商業 SDK（如 tldraw）直接阻斷合併。
+3. **相依套件授權白名單（CI 強制閘門）**：僅允許與 AGPL-3.0 相容之開源授權（MIT、MIT-0、BSD-2/3、Apache-2.0、ISC、MPL-2.0、LGPL-3.0、GPL-3.0、AGPL-3.0、Unlicense、CC0-1.0、Python-2.0）；Python-2.0 與 MIT-0 僅因開發期傳遞依賴（ESLint 的 `js-yaml` → `argparse`、jsdom 的 CSS 解析）而納入。CI 內建授權掃描檢查，發現 SSPL、BSL、專有商業 SDK（如 tldraw）直接阻斷合併。
 4. **教案內容授權（與程式分離）**：使用者建立並公開分享之教案可選 `CC BY 4.0`、`CC BY-SA 4.0`（預設）、`CC BY-NC-SA 4.0`；不提供 `ND`（因 Fork/Remix 為核心能力）。NC 授權之教案由系統層禁止加入任何付費課程包。
 5. **教育雲 OIDC 合規隔離**：SaaS 託管費與加值 AI 算力訂閱採獨立計費網域/結帳入口，核心教學平台功能對透過教育雲登入之師生維持無償開放，避免違反《教育體系身分認證服務管理規範》之無償條件（正式上線前向 `oidcservice@ms.edu.tw` 書面確認）。
 
