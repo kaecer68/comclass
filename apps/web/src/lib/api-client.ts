@@ -5,6 +5,11 @@ import type {
   JoinSessionResponse,
   PairProjectorResponse,
   SessionCreationResponse,
+  SessionGroupInput,
+  SessionGroupsResponse,
+  WhiteboardDocumentsResponse,
+  MediaAsset,
+  MediaUploadTicket,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -35,8 +40,12 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  authToken: string | null = getToken(),
+): Promise<T> {
+  const token = authToken;
   const response = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
@@ -115,6 +124,57 @@ export const apiClient = {
     return request<{ id: string; status: string }>(`/sessions/${sessionId}/end`, {
       method: 'POST',
     });
+  },
+
+  getWhiteboardDocuments(sessionId: string, authToken?: string | null) {
+    return request<WhiteboardDocumentsResponse>(
+      `/sessions/${sessionId}/whiteboards`,
+      {},
+      authToken,
+    );
+  },
+
+  replaceSessionGroups(
+    sessionId: string,
+    groups: SessionGroupInput[],
+    authToken?: string | null,
+  ) {
+    return request<SessionGroupsResponse>(
+      `/sessions/${sessionId}/groups`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ groups }),
+      },
+      authToken,
+    );
+  },
+
+  createMediaUpload(
+    input: {
+      sessionId: string;
+      fileName: string;
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+      sizeBytes: number;
+    },
+    authToken?: string | null,
+  ) {
+    return request<MediaUploadTicket>(
+      '/media/uploads',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  finalizeMedia(assetId: string, authToken?: string | null) {
+    return request<{ id: string; status: string }>(
+      `/media/${assetId}/finalize`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  getMediaAsset(assetId: string, authToken?: string | null) {
+    return request<MediaAsset>(`/media/${assetId}`, {}, authToken);
   },
 };
 

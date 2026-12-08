@@ -27,6 +27,13 @@ realtime:
     maxReplicas: 12
     targetCPUUtilizationPercentage: 65
 
+worker:
+  replicaCount: 1
+  image: ghcr.io/comclass/comclass-worker:0.1.0
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
 web:
   replicaCount: 2
   image: ghcr.io/comclass/comclass-web:0.1.0

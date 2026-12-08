@@ -1,4 +1,4 @@
-import { createDb } from '@comclass/db';
+import { authorizeWhiteboardDocument as dbAuthorizeWhiteboardDocument, createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { RedisEventBus } from './pubsub.js';
 import { RedisRoomLease } from './room-lease.js';
@@ -24,6 +24,17 @@ const app = buildRealtimeApp({
   readyCheck: createReadyCheck(db),
   roomLease,
   whiteboardStore: createDbWhiteboardStore(db),
+  authorizeWhiteboardDocument: (claims, documentName) =>
+    dbAuthorizeWhiteboardDocument(
+      db,
+      {
+        orgId: claims.orgId,
+        sessionId: claims.sessionId,
+        participantId: claims.participantId,
+        nodeRole: claims.nodeRole,
+      },
+      documentName,
+    ),
   logger: env.NODE_ENV === 'production',
 });
 

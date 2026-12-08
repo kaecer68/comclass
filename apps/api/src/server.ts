@@ -1,20 +1,31 @@
 import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { buildApiApp } from './app.js';
+import { createMediaService } from './modules/media/service.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
+const media = createMediaService({
+  endpoint: env.S3_PUBLIC_ENDPOINT ?? env.S3_ENDPOINT,
+  region: env.S3_REGION,
+  bucket: env.S3_BUCKET,
+  accessKeyId: env.S3_ACCESS_KEY_ID,
+  secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  redisUrl: env.REDIS_URL,
+});
 const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
+  media,
   logger: env.NODE_ENV === 'production',
 });
 
 async function shutdown(signal: string) {
   app.log.info({ signal }, '關閉 API 服務');
   await app.close();
+  await media.close();
   await pool.end();
   process.exit(0);
 }

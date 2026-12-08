@@ -25,6 +25,8 @@ import {
   createWhiteboardHocuspocus,
 } from './whiteboard-server.js';
 import type { WhiteboardStateStore } from './whiteboard-store.js';
+import type { WhiteboardAuthorizer } from './whiteboard-server.js';
+import { createWhiteboardMetrics } from './whiteboard-server.js';
 
 export { InMemoryEventBus, RedisEventBus } from './pubsub.js';
 export type { EventBus, RoomStateBroadcast } from './pubsub.js';
@@ -66,6 +68,7 @@ export interface RealtimeDeps {
   logger?: boolean;
   roomLease?: RoomLease;
   whiteboardStore?: WhiteboardStateStore;
+  authorizeWhiteboardDocument: WhiteboardAuthorizer;
 }
 
 interface Connection {
@@ -77,9 +80,12 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   const nodeId = randomUUID();
   const roomLease = deps.roomLease ?? new InMemoryRoomLease();
+  const whiteboardMetrics = createWhiteboardMetrics();
   const whiteboardHocuspocus = createWhiteboardHocuspocus({
     jwtSecret: deps.jwtSecret,
     store: deps.whiteboardStore,
+    authorizeDocument: deps.authorizeWhiteboardDocument,
+    metrics: whiteboardMetrics,
   });
   const actors = new Map<string, RoomActor>();
   const actorLoads = new Map<string, Promise<RoomActor>>();
@@ -92,6 +98,29 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   app.get('/readyz', async () => {
     await deps.readyCheck?.();
     return { status: 'ready' };
+  });
+  app.get('/metrics', async (_request, reply) => {
+    const lines = [
+      '# HELP comclass_whiteboard_documents Active Hocuspocus documents',
+      '# TYPE comclass_whiteboard_documents gauge',
+      `comclass_whiteboard_documents ${whiteboardHocuspocus.getDocumentsCount()}`,
+      '# HELP comclass_whiteboard_connections Active whiteboard connections',
+      '# TYPE comclass_whiteboard_connections gauge',
+      `comclass_whiteboard_connections ${whiteboardHocuspocus.getConnectionsCount()}`,
+      '# HELP comclass_whiteboard_loads_total Whiteboard document loads',
+      '# TYPE comclass_whiteboard_loads_total counter',
+      `comclass_whiteboard_loads_total ${whiteboardMetrics.loads}`,
+      '# HELP comclass_whiteboard_load_failures_total Whiteboard load failures',
+      '# TYPE comclass_whiteboard_load_failures_total counter',
+      `comclass_whiteboard_load_failures_total ${whiteboardMetrics.loadFailures}`,
+      '# HELP comclass_whiteboard_stores_total Whiteboard document stores',
+      '# TYPE comclass_whiteboard_stores_total counter',
+      `comclass_whiteboard_stores_total ${whiteboardMetrics.stores}`,
+      '# HELP comclass_whiteboard_store_failures_total Whiteboard store failures',
+      '# TYPE comclass_whiteboard_store_failures_total counter',
+      `comclass_whiteboard_store_failures_total ${whiteboardMetrics.storeFailures}`,
+    ];
+    return reply.type('text/plain').send(`${lines.join('\n')}\n`);
   });
 
   async function ensureActor(sessionId: string, orgId: string): Promise<RoomActor> {

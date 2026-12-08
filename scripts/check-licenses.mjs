@@ -5,7 +5,7 @@ import { execSync } from 'node:child_process';
 
 export const ALLOWED_LICENSES = new Set([
   'MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0',
-  'MPL-2.0', 'LGPL-3.0', 'LGPL-3.0-only', 'GPL-3.0', 'GPL-3.0-only',
+  'MPL-2.0', 'LGPL-3.0', 'LGPL-3.0-only', 'LGPL-3.0-or-later', 'GPL-3.0', 'GPL-3.0-only',
   'AGPL-3.0', 'AGPL-3.0-only', 'Unlicense', 'CC0-1.0', 'CC-BY-4.0', '0BSD', 'BlueOak-1.0.0',
   // ESLint 9 透過 js-yaml 間接帶入 argparse；Python-2.0 為 AGPL 相容的寬鬆授權。
   'Python-2.0',

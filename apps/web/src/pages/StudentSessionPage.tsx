@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { ProjectedRoomState } from '@comclass/contracts';
+import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
+import { findWhiteboardDocument, useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { SessionWsClient, loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 
@@ -17,9 +18,15 @@ export interface StudentSessionViewProps {
   state: ProjectedRoomState;
   onSendCommand: (type: string, payload: unknown, clientMutationId?: string) => void;
   whiteboardToken?: string;
+  whiteboards?: WhiteboardDocumentsResponse | null;
 }
 
-export function StudentSessionView({ state, onSendCommand, whiteboardToken }: StudentSessionViewProps) {
+export function StudentSessionView({
+  state,
+  onSendCommand,
+  whiteboardToken,
+  whiteboards = null,
+}: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
   );
@@ -168,19 +175,39 @@ export function StudentSessionView({ state, onSendCommand, whiteboardToken }: St
         {block?.type === 'whiteboard' ? (
           <GlassPanel className="rounded-3xl p-4">
             <h1 className="text-2xl font-bold">{block.title}</h1>
-            {whiteboardToken ? (
-              <div className="mt-4">
-                <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
-                  <WhiteboardPanel
-                    sessionId={state.sessionId}
-                    token={whiteboardToken}
-                    readOnly={state.screenLocked}
-                    compact
-                  />
-                </Suspense>
-              </div>
+            {whiteboardToken && whiteboards ? (
+              (() => {
+                const document = findWhiteboardDocument(
+                  whiteboards,
+                  block.id,
+                  block.payload.mode,
+                );
+                if (!document) {
+                  return (
+                    <p className="mt-3 text-text-secondary">
+                      {block.payload.mode === 'group' && !whiteboards.myGroupId
+                        ? '等待老師分組後即可進入小組白板。'
+                        : '找不到這個白板，請重新整理。'}
+                    </p>
+                  );
+                }
+                const self = state.participants.find((participant) => participant.isSelf);
+                return (
+                  <div className="mt-4">
+                    <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
+                      <WhiteboardPanel
+                        documentName={document.documentName}
+                        token={whiteboardToken}
+                        readOnly={state.screenLocked}
+                        compact
+                        userName={self?.anonAlias ?? '匿名學生'}
+                      />
+                    </Suspense>
+                  </div>
+                );
+              })()
             ) : (
-              <p className="mt-3 text-text-secondary">白板連線資訊遺失，請重新進班。</p>
+              <p className="mt-3 text-text-secondary">白板連線資訊載入中…</p>
             )}
           </GlassPanel>
         ) : null}
@@ -266,6 +293,12 @@ export function StudentSessionPage() {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
+  const whiteboardToken = id ? readStoredSessionToken(`comclass.student.${id}`) : undefined;
+  const whiteboards = useWhiteboardDocuments(
+    id ?? '',
+    whiteboardToken,
+    state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
+  );
 
   useEffect(() => {
     if (!id) return;
@@ -346,14 +379,11 @@ export function StudentSessionPage() {
     );
   }
 
-  const whiteboardToken = id
-    ? readStoredSessionToken(`comclass.student.${id}`)
-    : undefined;
-
   return (
     <StudentSessionView
       state={state}
       whiteboardToken={whiteboardToken}
+      whiteboards={whiteboards.data}
       onSendCommand={(type, payload, clientMutationId) =>
         client?.send(type, payload, clientMutationId)
       }

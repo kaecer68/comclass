@@ -33,6 +33,7 @@ function toProjectedParticipant(
     displayName,
     anonAlias: participant.anonAlias,
     role: participant.role,
+    groupId: participant.groupId ?? null,
     connected: participant.connected,
     handRaised: hideHand ? false : participant.handRaised,
     isSelf,
@@ -149,6 +150,7 @@ export function projectStateForRole(
     ...(submissions === undefined ? {} : { submissions }),
     ...(mySubmission === undefined ? {} : { mySubmission }),
     myHandRaised: viewer.handRaised,
+    myGroupId: viewer.groupId ?? null,
     lastCommandAtMs: state.lastCommandAtMs,
     ...(role === 'lead' || role === 'co_teacher' || role === 'projector'
       ? { joinCode: state.joinCode, pairingCode: state.pairingCode }

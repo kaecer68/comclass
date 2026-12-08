@@ -2,8 +2,10 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Button, GlassPanel, springTransition } from '@comclass/ui';
-import type { ProjectedRoomState } from '@comclass/contracts';
+import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
+import { findWhiteboardDocument, useWhiteboardDocuments } from '../lib/use-whiteboards.js';
+import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { SessionWsClient } from '../lib/ws-client.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 
@@ -18,9 +20,11 @@ import { useCountdown } from '../lib/use-countdown.js';
 export function ProjectorView({
   state,
   whiteboardToken,
+  whiteboards = null,
 }: {
   state: ProjectedRoomState;
   whiteboardToken?: string;
+  whiteboards?: WhiteboardDocumentsResponse | null;
 }) {
   const countdown = useCountdown(state.timer);
   const reducedMotion = useReducedMotion();
@@ -73,16 +77,38 @@ export function ProjectorView({
               </div>
             ) : block?.type === 'whiteboard' ? (
               <div className="h-[76vh] w-full text-left">
-                {whiteboardToken ? (
-                  <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
-                    <WhiteboardPanel
-                      sessionId={state.sessionId}
+                {whiteboardToken && whiteboards ? (
+                  block.payload.mode === 'class' ? (
+                    (() => {
+                      const document = findWhiteboardDocument(
+                        whiteboards,
+                        block.id,
+                        'class',
+                      );
+                      return document ? (
+                        <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
+                          <WhiteboardPanel
+                            documentName={document.documentName}
+                            token={whiteboardToken}
+                            readOnly
+                            userName="大屏"
+                          />
+                        </Suspense>
+                      ) : (
+                        <h1 className="text-[48px] font-bold">找不到白板</h1>
+                      );
+                    })()
+                  ) : (
+                    <WhiteboardGrid
+                      documents={whiteboards.documents.filter(
+                        (document) => document.blockId === block.id,
+                      )}
                       token={whiteboardToken}
-                      readOnly
+                      userName="大屏"
                     />
-                  </Suspense>
+                  )
                 ) : (
-                  <h1 className="text-[48px] font-bold">白板連線資訊遺失</h1>
+                  <h1 className="text-[48px] font-bold">白板連線資訊載入中…</h1>
                 )}
               </div>
             ) : block?.type === 'quiz' ? (
@@ -112,6 +138,14 @@ export function ProjectorPage() {
   const [code, setCode] = useState('');
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [busy, setBusy] = useState(false);
+  const whiteboardToken = id
+    ? readStoredSessionToken(`comclass.projector.${id}`)
+    : undefined;
+  const whiteboards = useWhiteboardDocuments(
+    id ?? '',
+    whiteboardToken,
+    state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
+  );
 
   useEffect(() => {
     if (!id) return;
@@ -176,7 +210,8 @@ export function ProjectorPage() {
   return (
     <ProjectorView
       state={state}
-      whiteboardToken={readStoredSessionToken(`comclass.projector.${id}`)}
+      whiteboardToken={whiteboardToken}
+      whiteboards={whiteboards.data}
     />
   );
 }

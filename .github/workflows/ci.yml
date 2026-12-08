@@ -53,6 +53,9 @@ jobs:
       - name: 授權白名單檢查
         run: pnpm check:licenses
 
+      - name: 部署 env contract
+        run: pnpm test:env-contract && pnpm check:env-contract
+
       - name: 型別檢查
         run: pnpm typecheck
 

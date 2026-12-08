@@ -1,0 +1,66 @@
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Queue } from 'bullmq';
+import { MEDIA_QUEUE } from './constants.js';
+
+export interface MediaService {
+  createUpload(input: {
+    orgId: string;
+    sessionId: string;
+    assetId: string;
+    mimeType: string;
+  }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
+  createDownload(key: string): Promise<string>;
+  enqueue(input: { orgId: string; assetId: string }): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function createMediaService(input: {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  redisUrl: string;
+}): MediaService {
+  const client = new S3Client({
+    endpoint: input.endpoint,
+    region: input.region,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: input.accessKeyId,
+      secretAccessKey: input.secretAccessKey,
+    },
+  });
+  const queue = new Queue(MEDIA_QUEUE, { connection: { url: input.redisUrl } });
+
+  return {
+    async createUpload({ orgId, sessionId, assetId, mimeType }) {
+      const key = `uploads/${orgId}/${sessionId}/${assetId}`;
+      const expiresInSeconds = 300;
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ContentType: mimeType,
+        }),
+        { expiresIn: expiresInSeconds },
+      );
+      return { key, uploadUrl, expiresInSeconds };
+    },
+    async createDownload(key) {
+      return getSignedUrl(
+        client,
+        new GetObjectCommand({ Bucket: input.bucket, Key: key }),
+        { expiresIn: 300 },
+      );
+    },
+    async enqueue({ orgId, assetId }) {
+      await queue.add('process', { orgId, assetId }, { removeOnComplete: true });
+    },
+    async close() {
+      await queue.close();
+    },
+  };
+}

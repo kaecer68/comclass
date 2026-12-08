@@ -27,6 +27,7 @@ GARAGE_RPC_SECRET=<openssl rand -hex 32>
 GARAGE_ADMIN_TOKEN=<openssl rand -hex 32>
 GARAGE_METRICS_TOKEN=<openssl rand -hex 32>
 S3_BUCKET=comclass
+S3_PUBLIC_ENDPOINT=https://comclass.goluck.uk
 S3_ACCESS_KEY_ID=<random>
 S3_SECRET_ACCESS_KEY=<openssl rand -hex 32>
 CORS_ORIGIN=https://comclass.goluck.uk
@@ -47,13 +48,28 @@ docker compose \
   up -d --build
 ```
 
+The `migrate` service applies every `packages/db/migrations/*.sql` file once and records it in `schema_migrations`; this works on an existing PostgreSQL volume, not only on first initdb. The API, realtime, and worker services wait for it to complete.
+
+After the stack is healthy, create the Garage bucket and import the S3 key once:
+
+```bash
+./deploy/self-hosted/scripts/init-garage.sh deploy/self-hosted/.env
+```
+
 For a release update, first check out the intended commit, then run the same command.
+
+## Media processing
+
+The `worker` service consumes `comclass-media` jobs from Redis. It downloads the original upload from Garage, re-encodes with `sharp`, strips EXIF, stores the processed object, and marks the `media_assets` row ready. Whiteboard image elements keep only the asset id in Y.Doc; binary image data stays in S3 and is hydrated into Excalidraw on demand.
+
+The browser reaches Garage through Caddy at `/$S3_BUCKET/*`; `S3_PUBLIC_ENDPOINT` must be the public origin (for example `https://comclass.goluck.uk`) while the worker keeps the internal `S3_ENDPOINT=http://garage:3900`.
 
 ## Verification
 
 ```bash
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS https://comclass.goluck.uk/healthz
+curl -fsS http://127.0.0.1:3002/metrics | head
 
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/docker-compose.yml ps
 ```
@@ -105,6 +121,8 @@ Demo teacher login after reset:
 ```text
 demo@comclass.goluck.uk / Demo1234!
 ```
+
+The seeded lesson contains class, group, and individual whiteboard blocks.
 
 ## Restore
 

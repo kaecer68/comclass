@@ -109,15 +109,16 @@ function makeMediaIntro(): LessonBlock {
   };
 }
 
-function makeWhiteboard(): LessonBlock {
+function makeWhiteboard(mode: 'class' | 'group' | 'individual' = 'class'): LessonBlock {
   return {
     id: uuidv7(),
     type: 'whiteboard',
     phase: 'in_class',
     order: 0,
-    title: '共筆白板',
+    title:
+      mode === 'group' ? '分組共筆白板' : mode === 'individual' ? '個人學習白板' : '共筆白板',
     curriculumCodes: [],
-    payload: { mode: 'class' },
+    payload: { mode },
   };
 }
 
@@ -198,6 +199,16 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     setBlocks((current) =>
       current.map((block) =>
         block.id === id ? { ...block, teacherOnlyNotes: notes } : block,
+      ),
+    );
+  }
+
+  function updateWhiteboardMode(id: string, mode: 'class' | 'group' | 'individual') {
+    setBlocks((current) =>
+      current.map((block) =>
+        block.id === id && block.type === 'whiteboard'
+          ? { ...block, payload: { ...block.payload, mode } }
+          : block,
       ),
     );
   }
@@ -324,8 +335,14 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             <Button variant="secondary" onClick={() => appendBlock(makeMediaIntro())}>
               新增前導影音
             </Button>
-            <Button variant="secondary" onClick={() => appendBlock(makeWhiteboard())}>
+            <Button variant="secondary" onClick={() => appendBlock(makeWhiteboard('class'))}>
               新增共筆白板
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeWhiteboard('group'))}>
+              新增分組白板
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeWhiteboard('individual'))}>
+              新增個人白板
             </Button>
             <Button variant="secondary" onClick={() => appendBlock(makeFieldMission())}>
               新增外景任務
@@ -389,6 +406,26 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   />
                 </label>
               </div>
+
+              {block.type === 'whiteboard' ? (
+                <label className="mt-3 grid max-w-xs gap-1 text-sm font-semibold">
+                  白板模式
+                  <select
+                    className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+                    value={block.payload.mode}
+                    onChange={(event) =>
+                      updateWhiteboardMode(
+                        block.id,
+                        event.target.value as 'class' | 'group' | 'individual',
+                      )
+                    }
+                  >
+                    <option value="class">全班共用</option>
+                    <option value="group">分組共用</option>
+                    <option value="individual">個人</option>
+                  </select>
+                </label>
+              ) : null}
 
               {block.type === 'quiz' ? (
                 <div className="mt-3 grid gap-3">

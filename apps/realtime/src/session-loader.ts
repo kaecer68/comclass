@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   quizSubmissions,
   sessionParticipants,
@@ -32,6 +32,7 @@ export function createSessionLoader(
             displayName: row.displayName,
             anonAlias: row.anonAlias,
             role: row.nodeRole,
+            groupId: row.groupId,
             inPhysicalRoom: row.inPhysicalRoom,
             connected: true,
             handRaised: false,
@@ -149,6 +150,22 @@ export function createEventPersister(
           objectId: input.event.objectId,
           payloadJson: input.event.payload,
         });
+
+        if (input.event.verb === 'assign_group') {
+          const participantId = input.event.payload.participantId;
+          const groupId = input.event.payload.groupId;
+          if (typeof participantId === 'string') {
+            await tx
+              .update(sessionParticipants)
+              .set({ groupId: typeof groupId === 'string' ? groupId : null })
+              .where(
+                and(
+                  eq(sessionParticipants.id, participantId),
+                  eq(sessionParticipants.sessionId, input.sessionId),
+                ),
+              );
+          }
+        }
       },
     );
   };

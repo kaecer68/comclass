@@ -81,6 +81,69 @@ export const CreateSessionSchema = z.object({
   lessonId: z.string().min(1),
 });
 
+export const SessionGroupInputSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  participantIds: z.array(z.string().min(1)).default([]),
+});
+
+export const ReplaceSessionGroupsSchema = z.object({
+  groups: z.array(SessionGroupInputSchema).max(12),
+});
+
+export const SessionGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  orderIndex: z.number().int().nonnegative(),
+  participantIds: z.array(z.string().min(1)),
+});
+
+export const SessionGroupsResponseSchema = z.object({
+  groups: z.array(SessionGroupSchema),
+});
+
+export const WhiteboardDocumentSchema = z.object({
+  blockId: z.string().min(1),
+  title: z.string().min(1),
+  mode: z.enum(['class', 'group', 'individual']),
+  scope: z.enum(['class', 'group', 'individual']),
+  scopeId: z.string(),
+  documentName: z.string().min(1),
+  readOnly: z.boolean(),
+  groupId: z.string().min(1).nullable().optional(),
+  groupName: z.string().min(1).optional(),
+});
+
+export const WhiteboardDocumentsResponseSchema = z.object({
+  sessionId: z.string().min(1),
+  documents: z.array(WhiteboardDocumentSchema),
+  myGroupId: z.string().min(1).nullable(),
+  groups: z.array(SessionGroupSchema),
+});
+
+export const CreateMediaUploadSchema = z.object({
+  sessionId: z.string().min(1),
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  sizeBytes: z.number().int().positive().max(15 * 1024 * 1024),
+});
+
+export const MediaUploadTicketSchema = z.object({
+  assetId: z.string().min(1),
+  uploadUrl: z.string().url(),
+  key: z.string().min(1),
+  expiresInSeconds: z.number().int().positive(),
+});
+
+export const MediaAssetSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(['pending', 'processing', 'ready', 'failed']),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+  url: z.string().url().nullable(),
+  exifStripped: z.boolean(),
+  coarseGps: z.record(z.number()).nullable(),
+});
+
 export const PairProjectorSchema = z.object({
   pairingCode: z.string().regex(/^[0-9]{6}$/, '配對碼必須是 6 位數字'),
 });
@@ -136,3 +199,12 @@ export type JoinSessionInput = z.infer<typeof JoinSessionSchema>;
 export type SessionCreationResponse = z.infer<typeof SessionCreationResponseSchema>;
 export type PairProjectorResponse = z.infer<typeof PairProjectorResponseSchema>;
 export type JoinSessionResponse = z.infer<typeof JoinSessionResponseSchema>;
+export type SessionGroupInput = z.infer<typeof SessionGroupInputSchema>;
+export type ReplaceSessionGroupsInput = z.infer<typeof ReplaceSessionGroupsSchema>;
+export type SessionGroup = z.infer<typeof SessionGroupSchema>;
+export type SessionGroupsResponse = z.infer<typeof SessionGroupsResponseSchema>;
+export type WhiteboardDocument = z.infer<typeof WhiteboardDocumentSchema>;
+export type WhiteboardDocumentsResponse = z.infer<typeof WhiteboardDocumentsResponseSchema>;
+export type CreateMediaUploadInput = z.infer<typeof CreateMediaUploadSchema>;
+export type MediaUploadTicket = z.infer<typeof MediaUploadTicketSchema>;
+export type MediaAsset = z.infer<typeof MediaAssetSchema>;

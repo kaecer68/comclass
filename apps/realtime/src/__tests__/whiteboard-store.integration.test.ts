@@ -6,6 +6,13 @@ import { createDbWhiteboardStore } from '../whiteboard-store.js';
 const ORG_ID = '0193f200-0000-7000-8000-000000000001';
 const OTHER_ORG_ID = '0193f200-0000-7000-8000-000000000002';
 const SESSION_ID = '0193f200-0000-7000-8000-000000000010';
+const BLOCK_ID = '0193f200-0000-7000-8000-000000000011';
+const KEY = {
+  sessionId: SESSION_ID,
+  blockId: BLOCK_ID,
+  scope: 'class' as const,
+  scopeId: '',
+};
 
 describe('db whiteboard store', () => {
   const dbUrl =
@@ -31,12 +38,12 @@ describe('db whiteboard store', () => {
   it('stores and loads a Yjs state for the owning tenant', async () => {
     const state = new Uint8Array([1, 3, 3, 7]);
 
-    await store.store({ orgId: ORG_ID, sessionId: SESSION_ID, state });
+    await store.store({ orgId: ORG_ID, ...KEY, state });
 
-    await expect(store.load({ orgId: ORG_ID, sessionId: SESSION_ID })).resolves.toEqual(state);
+    await expect(store.load({ orgId: ORG_ID, ...KEY })).resolves.toEqual(state);
   });
 
   it('does not expose a whiteboard state across tenants', async () => {
-    await expect(store.load({ orgId: OTHER_ORG_ID, sessionId: SESSION_ID })).resolves.toBeNull();
+    await expect(store.load({ orgId: OTHER_ORG_ID, ...KEY })).resolves.toBeNull();
   });
 });

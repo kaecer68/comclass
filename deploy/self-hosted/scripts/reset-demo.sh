@@ -20,6 +20,9 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
 BEGIN;
 
 TRUNCATE TABLE
+  media_assets,
+  session_groups,
+  whiteboard_documents,
   audit_logs,
   quiz_submissions,
   session_events,
@@ -117,6 +120,24 @@ VALUES (
         "title": "全班共筆水循環圖",
         "curriculumCodes": ["自-J-A1"],
         "payload": { "mode": "class" }
+      },
+      {
+        "id": "0193f100-0000-7000-8000-000000000104",
+        "type": "whiteboard",
+        "phase": "in_class",
+        "order": 3,
+        "title": "小組共筆白板",
+        "curriculumCodes": ["自-J-A1"],
+        "payload": { "mode": "group" }
+      },
+      {
+        "id": "0193f100-0000-7000-8000-000000000105",
+        "type": "whiteboard",
+        "phase": "in_class",
+        "order": 4,
+        "title": "我的學習筆記",
+        "curriculumCodes": ["自-J-A1"],
+        "payload": { "mode": "individual" }
       }
     ]
   }$ast$::jsonb,

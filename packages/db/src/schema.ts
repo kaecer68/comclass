@@ -1,9 +1,11 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -99,6 +101,7 @@ export const sessionParticipants = pgTable(
     nodeRole: text('node_role')
       .$type<'lead' | 'co_teacher' | 'projector' | 'student' | 'field' | 'observer'>()
       .notNull(),
+    groupId: uuid('group_id'),
     inPhysicalRoom: boolean('in_physical_room').notNull().default(false),
     isGuest: boolean('is_guest').notNull().default(false),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
@@ -164,13 +167,72 @@ export const auditLogs = pgTable(
   (table) => [index('audit_logs_org_idx').on(table.orgId)],
 );
 
+export const sessionGroups = pgTable(
+  'session_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull(),
+    orgId: uuid('org_id').notNull(),
+    name: text('name').notNull(),
+    orderIndex: integer('order_index').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('session_groups_session_name_uq').on(table.sessionId, table.name),
+    index('session_groups_org_idx').on(table.orgId),
+  ],
+);
+
 export const whiteboardDocuments = pgTable(
   'whiteboard_documents',
   {
     orgId: uuid('org_id').notNull(),
-    sessionId: uuid('session_id').primaryKey(),
+    sessionId: uuid('session_id').notNull(),
+    blockId: text('block_id').notNull(),
+    scope: text('scope')
+      .$type<'class' | 'group' | 'individual'>()
+      .notNull(),
+    scopeId: text('scope_id').notNull().default(''),
     stateBase64: text('state_base64').notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('whiteboard_documents_org_idx').on(table.orgId)],
+  (table) => [
+    primaryKey({
+      columns: [table.sessionId, table.blockId, table.scope, table.scopeId],
+      name: 'whiteboard_documents_document_uq',
+    }),
+    index('whiteboard_documents_org_idx').on(table.orgId),
+    index('whiteboard_documents_lookup_idx').on(
+      table.orgId,
+      table.sessionId,
+      table.blockId,
+    ),
+  ],
+);
+
+export const mediaAssets = pgTable(
+  'media_assets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    sessionId: uuid('session_id'),
+    uploaderParticipantId: uuid('uploader_participant_id'),
+    originalKey: text('original_key').notNull(),
+    s3Key: text('s3_key'),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    status: text('status')
+      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    exifStripped: boolean('exif_stripped').notNull().default(false),
+    coarseGpsJson: jsonb('coarse_gps_json').$type<Record<string, number> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('media_assets_org_idx').on(table.orgId),
+    index('media_assets_session_idx').on(table.sessionId),
+    index('media_assets_status_idx').on(table.status),
+  ],
 );

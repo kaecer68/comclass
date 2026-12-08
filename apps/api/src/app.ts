@@ -11,12 +11,16 @@ import { AppError } from './errors.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerLessonRoutes } from './modules/lessons/routes.js';
 import { registerSessionRoutes } from './modules/sessions/routes.js';
+import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
+import { registerMediaRoutes } from './modules/media/routes.js';
+import type { MediaService } from './modules/media/service.js';
 
 export interface ApiDeps {
   db: Database;
   jwtSecret: string;
   corsOrigin?: string | boolean;
   allowRegistration?: boolean;
+  media?: MediaService;
   logger?: boolean;
 }
 
@@ -36,6 +40,8 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerAuthRoutes(app, deps);
   registerLessonRoutes(app, deps);
   registerSessionRoutes(app, deps);
+  registerWhiteboardRoutes(app, deps);
+  registerMediaRoutes(app, deps);
 
   app.setNotFoundHandler((request, reply) => {
     return reply

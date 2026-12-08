@@ -32,6 +32,7 @@ const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
   'control.set_anonymous',
   'control.set_timer',
   'control.end_session',
+  'control.assign_group',
 ]);
 
 export class RoomActor {
@@ -150,6 +151,25 @@ export class RoomActor {
             payload: { submissionId: command.payload.submissionId },
           },
         };
+      case 'control.assign_group': {
+        const target = this.state.participants[command.payload.participantId];
+        if (!target || (target.role !== 'student' && target.role !== 'field')) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到可分配的學生' };
+        }
+        target.groupId = command.payload.groupId;
+        this.state.participants[target.participantId] = target;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'assign_group',
+            objectType: 'participant',
+            objectId: target.participantId,
+            payload: { participantId: target.participantId, groupId: command.payload.groupId },
+          },
+        };
+      }
       case 'control.end_session':
         this.state.status = 'ended';
         this.state.version += 1;
