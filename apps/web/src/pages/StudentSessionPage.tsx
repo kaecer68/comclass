@@ -1,0 +1,218 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, GlassPanel, useToast } from '@comclass/ui';
+import type { ProjectedRoomState } from '@comclass/contracts';
+import { apiClient, getErrorMessage } from '../lib/api-client.js';
+import { SessionWsClient, loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
+
+export interface StudentSessionViewProps {
+  state: ProjectedRoomState;
+  onSendCommand: (type: string, payload: unknown, clientMutationId?: string) => void;
+}
+
+export function StudentSessionView({ state, onSendCommand }: StudentSessionViewProps) {
+  const [answers, setAnswers] = useState<Record<string, unknown>>(
+    () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
+  );
+  const block = state.activeBlock;
+
+  function updateAnswer(questionId: string, value: unknown) {
+    const next = { ...answers, [questionId]: value };
+    setAnswers(next);
+    saveDraftSilently(state.sessionId, state.activeBlockId, next);
+  }
+
+  function submit() {
+    onSendCommand(
+      'student.submit_quiz',
+      { blockId: state.activeBlockId, answers },
+      uuidv7(),
+    );
+  }
+
+  return (
+    <main className="relative min-h-screen bg-surface-canvas p-4 pb-28 text-text-primary">
+      <GlassPanel className="rounded-2xl p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold">{state.activeBlock?.title ?? '等待課堂'}</span>
+          <span className="text-sm text-text-secondary">同步版本 {state.version}</span>
+        </div>
+      </GlassPanel>
+
+      <section className="mx-auto mt-4 max-w-3xl">
+        {block?.type === 'presentation' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-3xl font-bold">{block.payload.slides[0]?.title}</h1>
+            <p className="mt-3 whitespace-pre-wrap text-lg text-text-secondary">
+              {block.payload.slides[0]?.markdown}
+            </p>
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'quiz' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <div className="mt-4 grid gap-4">
+              {block.payload.questions.map((question) => (
+                <div key={question.id} className="rounded-2xl bg-surface-panel p-4">
+                  <p className="text-lg font-semibold">{question.prompt}</p>
+                  {question.kind === 'single_choice' ? (
+                    <div className="mt-3 grid gap-2">
+                      {question.options.map((option, index) => (
+                        <label
+                          key={`${question.id}-${index}`}
+                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-surface-elevated px-3"
+                        >
+                          <input
+                            type="radio"
+                            name={question.id}
+                            checked={answers[question.id] === index}
+                            onChange={() => updateAnswer(question.id, index)}
+                          />
+                          <span>{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                  {question.kind === 'short_text' ? (
+                    <textarea
+                      className="mt-3 min-h-24 w-full rounded-xl border border-border-subtle bg-surface-elevated p-3"
+                      value={String(answers[question.id] ?? '')}
+                      onChange={(event) => updateAnswer(question.id, event.target.value)}
+                      placeholder="請輸入答案"
+                    />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <Button className="mt-4 w-full" onClick={submit}>
+              送出答案
+            </Button>
+          </GlassPanel>
+        ) : null}
+      </section>
+
+      {state.screenLocked ? (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">
+          <GlassPanel className="max-w-xl rounded-3xl p-8 text-center">
+            <h2 className="text-3xl font-bold">請專心看大屏（Eyes on Me）</h2>
+            <p className="mt-3 text-lg text-text-secondary">你的草稿已保留，解除鎖屏後可繼續作答。</p>
+          </GlassPanel>
+        </div>
+      ) : null}
+
+      <Button
+        className="fixed bottom-4 right-4 z-40 rounded-full px-6"
+        variant={state.myHandRaised ? 'lock' : 'primary'}
+        onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
+      >
+        {state.myHandRaised ? '取消舉手' : '舉手求助'}
+      </Button>
+    </main>
+  );
+}
+
+interface StoredStudent {
+  sessionId: string;
+  token: string;
+}
+
+export function StudentSessionPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [joinCode, setJoinCode] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [inPhysicalRoom, setInPhysicalRoom] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<ProjectedRoomState | null>(null);
+  const [client, setClient] = useState<SessionWsClient | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    const raw = sessionStorage.getItem(`comclass.student.${id}`);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as StoredStudent;
+    const ws = new SessionWsClient({
+      sessionId: id,
+      token: stored.token,
+      onState: setState,
+    });
+    setClient(ws);
+    ws.connect();
+    return () => ws.close();
+  }, [id]);
+
+  async function join() {
+    setBusy(true);
+    try {
+      const result = await apiClient.joinSession({ joinCode, displayName, inPhysicalRoom });
+      sessionStorage.setItem(
+        `comclass.student.${result.sessionId}`,
+        JSON.stringify({ sessionId: result.sessionId, token: result.wsToken }),
+      );
+      navigate(`/sessions/${result.sessionId}/student`);
+    } catch (error) {
+      toast.show({ title: '進班失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!id) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-surface-canvas p-4">
+        <GlassPanel className="w-full max-w-lg rounded-3xl p-6">
+          <h1 className="text-3xl font-bold">學生進班</h1>
+          <label className="mt-5 grid gap-1 text-sm font-semibold">
+            進班碼
+            <input
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-4 text-2xl tracking-[0.3em]"
+              value={joinCode}
+              onChange={(event) =>
+                setJoinCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+              }
+            />
+          </label>
+          <label className="mt-3 grid gap-1 text-sm font-semibold">
+            姓名或暱稱
+            <input
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="可留空以匿名進班"
+            />
+          </label>
+          <label className="mt-3 flex min-h-12 items-center gap-3 rounded-xl bg-surface-panel px-3">
+            <input
+              type="checkbox"
+              checked={inPhysicalRoom}
+              onChange={(event) => setInPhysicalRoom(event.target.checked)}
+            />
+            我在教室內（使用大屏音訊）
+          </label>
+          <Button className="mt-4 w-full" disabled={busy || joinCode.length !== 6} onClick={() => void join()}>
+            進班
+          </Button>
+        </GlassPanel>
+      </main>
+    );
+  }
+
+  if (!state) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-surface-canvas p-6">
+        <GlassPanel className="rounded-2xl p-6">正在進入課堂…</GlassPanel>
+      </main>
+    );
+  }
+
+  return (
+    <StudentSessionView
+      state={state}
+      onSendCommand={(type, payload, clientMutationId) =>
+        client?.send(type, payload, clientMutationId)
+      }
+    />
+  );
+}
