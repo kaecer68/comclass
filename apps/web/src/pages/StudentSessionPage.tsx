@@ -4,6 +4,7 @@ import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { SessionWsClient, loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
+import { useCountdown } from '../lib/use-countdown.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
@@ -15,6 +16,11 @@ export function StudentSessionView({ state, onSendCommand }: StudentSessionViewP
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
   );
   const block = state.activeBlock;
+  const countdown = useCountdown(state.timer);
+
+  useEffect(() => {
+    setAnswers(loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {});
+  }, [state.sessionId, state.activeBlockId]);
 
   function updateAnswer(questionId: string, value: unknown) {
     const next = { ...answers, [questionId]: value };
@@ -35,7 +41,10 @@ export function StudentSessionView({ state, onSendCommand }: StudentSessionViewP
       <GlassPanel className="rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-bold">{state.activeBlock?.title ?? '等待課堂'}</span>
-          <span className="text-sm text-text-secondary">同步版本 {state.version}</span>
+          <div className="flex items-center gap-3 text-sm text-text-secondary">
+            {countdown ? <span>倒數 {countdown}</span> : null}
+            <span>同步版本 {state.version}</span>
+          </div>
         </div>
       </GlassPanel>
 

@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, GlassPanel } from '@comclass/ui';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Button, GlassPanel, springTransition } from '@comclass/ui';
 import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { SessionWsClient } from '../lib/ws-client.js';
 import { useToast } from '@comclass/ui';
+import { useCountdown } from '../lib/use-countdown.js';
 
 export function ProjectorView({ state }: { state: ProjectedRoomState }) {
+  const countdown = useCountdown(state.timer);
+  const reducedMotion = useReducedMotion();
   const block = state.activeBlock;
+  const contentKey =
+    state.projectorView === 'spotlight' && state.spotlight
+      ? `spotlight-${state.spotlight.submissionId}`
+      : `block-${block?.id ?? 'empty'}`;
   const spotlightAnswers = state.spotlight
     ? Object.entries(state.spotlight.answers)
         .map(([key, value]) => `${key}：${String(value)}`)
@@ -19,7 +27,7 @@ export function ProjectorView({ state }: { state: ProjectedRoomState }) {
       <GlassPanel className="flex flex-wrap items-center justify-between gap-4 rounded-none p-4">
         <span className="text-[32px] font-bold">{block?.title ?? '等待課堂開始'}</span>
         <div className="flex flex-wrap items-center gap-6 text-[32px] font-semibold">
-          {state.timer ? <span>計時中</span> : null}
+          {countdown ? <span>倒數 {countdown}</span> : null}
           {state.joinCode ? <span>進班碼 {state.joinCode}</span> : null}
           {state.observerCount > 0 ? (
             <span>本課有 {state.observerCount} 位觀課者</span>
@@ -28,26 +36,38 @@ export function ProjectorView({ state }: { state: ProjectedRoomState }) {
       </GlassPanel>
 
       <main className="mx-auto grid min-h-[80vh] max-w-[1600px] place-items-center p-8 text-center">
-        {state.projectorView === 'spotlight' && state.spotlight ? (
-          <div className="grid gap-6">
-            <p className="text-[48px] font-bold">{state.spotlight.authorLabel}</p>
-            <p className="text-[32px] text-text-secondary">{spotlightAnswers}</p>
-          </div>
-        ) : block?.type === 'presentation' ? (
-          <div className="grid max-w-5xl gap-6">
-            <h1 className="text-[48px] font-bold">{block.payload.slides[0]?.title}</h1>
-            <p className="whitespace-pre-wrap text-[32px] leading-relaxed">
-              {block.payload.slides[0]?.markdown}
-            </p>
-          </div>
-        ) : block?.type === 'quiz' ? (
-          <div className="grid gap-6">
-            <h1 className="text-[48px] font-bold">{block.title}</h1>
-            <p className="text-[32px]">{block.payload.questions[0]?.prompt}</p>
-          </div>
-        ) : (
-          <h1 className="text-[48px] font-bold">{block?.title ?? '準備中'}</h1>
-        )}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={contentKey}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={springTransition(Boolean(reducedMotion))}
+            className="grid w-full place-items-center gap-6"
+            data-testid="projector-slide"
+          >
+            {state.projectorView === 'spotlight' && state.spotlight ? (
+              <div className="grid gap-6">
+                <p className="text-[48px] font-bold">{state.spotlight.authorLabel}</p>
+                <p className="text-[32px] text-text-secondary">{spotlightAnswers}</p>
+              </div>
+            ) : block?.type === 'presentation' ? (
+              <div className="grid max-w-5xl gap-6">
+                <h1 className="text-[48px] font-bold">{block.payload.slides[0]?.title}</h1>
+                <p className="whitespace-pre-wrap text-[32px] leading-relaxed">
+                  {block.payload.slides[0]?.markdown}
+                </p>
+              </div>
+            ) : block?.type === 'quiz' ? (
+              <div className="grid gap-6">
+                <h1 className="text-[48px] font-bold">{block.title}</h1>
+                <p className="text-[32px]">{block.payload.questions[0]?.prompt}</p>
+              </div>
+            ) : (
+              <h1 className="text-[48px] font-bold">{block?.title ?? '準備中'}</h1>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
   );

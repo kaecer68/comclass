@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { ToastProvider } from '@comclass/ui';
 import { LeadConsoleView } from '../pages/LeadConsolePage.js';
 import { ProjectorView } from '../pages/ProjectorPage.js';
@@ -76,6 +76,8 @@ describe('Three core classroom views', () => {
       </ToastProvider>,
     );
     expect(screen.getByText('配對碼 654321')).toBeInTheDocument();
+    expect(screen.getByText('測驗統計')).toBeInTheDocument();
+    expect(screen.getByLabelText('100°C 1 票')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '全域鎖屏' }));
     expect(sendCmd).toHaveBeenCalledWith('control.set_lock', { locked: true });
     fireEvent.keyDown(window, { key: 'ArrowRight' });
@@ -109,6 +111,36 @@ describe('Three core classroom views', () => {
     expect(screen.getByText('本課有 1 位觀課者')).toBeInTheDocument();
   });
 
+  it('ProjectorView renders a live countdown from the room timer', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+    const state: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'projector',
+      status: 'live',
+      version: 2,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: { endsAtMs: Date.now() + 61_000, running: true },
+      observerCount: 0,
+      participants: [],
+    };
+
+    render(
+      <ToastProvider>
+        <ProjectorView state={state} />
+      </ToastProvider>,
+    );
+    expect(screen.getByText('倒數 01:01')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText('倒數 01:00')).toBeInTheDocument();
+  });
+
   it('StudentSessionView blocks interaction when screenLocked is true and renders >=48px raise hand', () => {
     const sendCmd = vi.fn();
     const state: ProjectedRoomState = {
@@ -135,5 +167,68 @@ describe('Three core classroom views', () => {
     );
     expect(screen.getByText(/專心看大屏/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '舉手求助' }).className).toContain('min-h-12');
+  });
+
+  it('StudentSessionView does not carry answers into a different active block', () => {
+    const sendCmd = vi.fn();
+    const firstState: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'student',
+      status: 'live',
+      version: 1,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: null,
+      observerCount: 0,
+      participants: [],
+      myHandRaised: false,
+    };
+    const secondState: ProjectedRoomState = {
+      ...firstState,
+      version: 2,
+      activeBlockId: 'b2',
+      activeBlock: {
+        ...baseBlock,
+        id: 'b2',
+        title: '第二題檢核',
+        payload: {
+          ...baseBlock.payload,
+          questions: [
+            {
+              ...baseBlock.payload.questions[0]!,
+              id: 'q2',
+              prompt: '水的化學式是什麼？',
+              options: ['H2O', 'CO2'],
+              correctIndex: 0,
+            },
+          ],
+        },
+      },
+    };
+
+    const { rerender } = render(
+      <ToastProvider>
+        <StudentSessionView state={firstState} onSendCommand={sendCmd} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByLabelText('100°C'));
+
+    rerender(
+      <ToastProvider>
+        <StudentSessionView state={secondState} onSendCommand={sendCmd} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '送出答案' }));
+
+    expect(sendCmd).toHaveBeenCalledWith(
+      'student.submit_quiz',
+      { blockId: 'b2', answers: {} },
+      expect.any(String),
+    );
   });
 });
