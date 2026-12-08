@@ -131,6 +131,74 @@ export function StudentSessionView({ state, onSendCommand }: StudentSessionViewP
             </div>
           </GlassPanel>
         ) : null}
+
+        {block?.type === 'media_intro' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            {block.payload.mediaUrl ? (
+              <a
+                className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
+                href={block.payload.mediaUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                開啟影音
+              </a>
+            ) : null}
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'whiteboard' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <p className="mt-3 text-text-secondary">共筆白板將於 M2 開放協作繪圖。</p>
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'field_mission' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.instructions}</p>
+            <p className="mt-2 text-sm text-text-secondary">
+              允許素材：{block.payload.allowedMedia.join('、')}
+            </p>
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'external_embed' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <a
+              className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
+              href={block.payload.fallbackLink ?? block.payload.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              開啟外部資源
+            </a>
+          </GlassPanel>
+        ) : null}
+
+        {block?.type === 'reflection' ? (
+          <GlassPanel className="rounded-3xl p-6">
+            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <div className="mt-4 grid gap-3">
+              {block.payload.prompts.map((prompt, index) => (
+                <label key={prompt} className="grid gap-1 text-sm font-semibold">
+                  反思題目 {index + 1}
+                  <textarea
+                    className="min-h-24 rounded-xl border border-border-subtle bg-surface-elevated p-3 text-base font-normal"
+                    placeholder={prompt}
+                    value={String(answers[`reflection-${index}`] ?? '')}
+                    onChange={(event) =>
+                      updateAnswer(`reflection-${index}`, event.target.value)
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </GlassPanel>
+        ) : null}
       </section>
 
       {state.screenLocked ? (

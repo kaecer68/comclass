@@ -93,6 +93,65 @@ function makeReflection(): LessonBlock {
   };
 }
 
+function makeMediaIntro(): LessonBlock {
+  return {
+    id: uuidv7(),
+    type: 'media_intro',
+    phase: 'pre_class',
+    order: 0,
+    title: '前導影音',
+    curriculumCodes: [],
+    payload: {
+      mediaUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+      provider: 'youtube',
+      checkpoints: [],
+    },
+  };
+}
+
+function makeWhiteboard(): LessonBlock {
+  return {
+    id: uuidv7(),
+    type: 'whiteboard',
+    phase: 'in_class',
+    order: 0,
+    title: '共筆白板',
+    curriculumCodes: [],
+    payload: { mode: 'class' },
+  };
+}
+
+function makeFieldMission(): LessonBlock {
+  return {
+    id: uuidv7(),
+    type: 'field_mission',
+    phase: 'in_class',
+    order: 0,
+    title: '外景任務',
+    curriculumCodes: [],
+    payload: {
+      instructions: '請完成外景採集任務',
+      requireGps: false,
+      allowedMedia: ['image'],
+    },
+  };
+}
+
+function makeExternalEmbed(): LessonBlock {
+  return {
+    id: uuidv7(),
+    type: 'external_embed',
+    phase: 'in_class',
+    order: 0,
+    title: '外部嵌入',
+    curriculumCodes: [],
+    payload: {
+      url: 'https://phet.colorado.edu/',
+      fallbackLink: 'https://phet.colorado.edu/',
+    },
+  };
+}
+
 export interface LessonEditorPageProps {
   onCreateAndLaunch?: (input: CreateLessonInput) => void | Promise<void>;
 }
@@ -261,6 +320,18 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             </Button>
             <Button variant="secondary" onClick={() => appendBlock(makeReflection())}>
               新增反思總結
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeMediaIntro())}>
+              新增前導影音
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeWhiteboard())}>
+              新增共筆白板
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeFieldMission())}>
+              新增外景任務
+            </Button>
+            <Button variant="secondary" onClick={() => appendBlock(makeExternalEmbed())}>
+              新增外部嵌入
             </Button>
           </div>
         </div>
