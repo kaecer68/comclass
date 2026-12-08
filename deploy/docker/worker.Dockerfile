@@ -9,12 +9,12 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @comclass/worker build
-RUN pnpm --filter @comclass/worker deploy --prod --legacy --offline /prod/worker
+RUN pnpm prune --prod
 
 FROM node:22-alpine AS runtime
 RUN apk add --no-cache libstdc++
 ENV NODE_ENV=production
-WORKDIR /prod/worker
-COPY --from=build --chown=node:node /prod/worker /prod/worker
+WORKDIR /app/apps/worker
+COPY --from=build --chown=node:node /app /app
 USER node
 CMD ["node", "dist/index.js"]
