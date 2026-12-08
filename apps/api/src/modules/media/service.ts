@@ -27,6 +27,8 @@ export function createMediaService(input: {
     endpoint: input.endpoint,
     region: input.region,
     forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: {
       accessKeyId: input.accessKeyId,
       secretAccessKey: input.secretAccessKey,
