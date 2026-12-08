@@ -136,6 +136,16 @@ ssh <host> "cd ~/workspace/comclass && BASE_URL=http://127.0.0.1:8080 WS_URL=ws:
 
 The expected final line is `FAILOVER_PASS ... sizes=11,11,...`.
 
+To measure cross-node Yjs propagation directly, bypass Caddy and pass the two container IPs:
+
+```bash
+WS_URLS=ws://<replica-1-ip>:3002,ws://<replica-2-ip>:3002 \
+BASE_URL=http://127.0.0.1:8080 CLIENTS=30 ROUNDS=5 \
+node tests/load/m2-whiteboard-cross-node.mjs
+```
+
+This verifies the Redis extension itself; normal traffic stays sticky to one replica.
+
 ## Performance scope
 
 Run `tests/load/m1-room-120.js` against the local origin or an SSH tunnel to the host. A public Cloudflare path can exceed the 300ms p95 gate because of Internet and edge latency; public URL checks are for functional smoke, not the M1 latency gate.
