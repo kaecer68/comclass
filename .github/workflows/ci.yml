@@ -114,8 +114,8 @@ jobs:
             psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
           done
 
-      - name: 安裝 Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      - name: 安裝 Playwright Chromium 與 WebKit
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: 4-terminal E2E 與 FCP
         run: pnpm exec playwright test tests/e2e

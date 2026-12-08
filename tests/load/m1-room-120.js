@@ -23,7 +23,8 @@ export const options = {
   },
 };
 
-const broadcastLatency = new Trend('ws_broadcast_p95_ms', true);
+const studentBroadcastLatency = new Trend('ws_broadcast_p95_ms', true);
+const leadSelfLatency = new Trend('lead_self_latency_ms', true);
 
 function post(path, payload, token) {
   const headers = { 'content-type': 'application/json' };
@@ -113,7 +114,12 @@ export default function (data) {
         ) {
           return;
         }
-        broadcastLatency.add(Date.now() - message.state.lastCommandAtMs);
+        const latency = Date.now() - message.state.lastCommandAtMs;
+        if (isLead) {
+          leadSelfLatency.add(latency);
+        } else {
+          studentBroadcastLatency.add(latency);
+        }
         receivedBroadcasts.add(message.state.lastCommandAtMs);
       });
       socket.on('error', (error) => {

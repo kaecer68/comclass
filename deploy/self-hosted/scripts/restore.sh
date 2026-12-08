@@ -13,8 +13,8 @@ if [[ -z "$PG_DUMP" || -z "$GARAGE_ARCHIVE" ]]; then
   exit 2
 fi
 
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "Env file not found: $ENV_FILE" >&2
+if [[ ! -f "$ENV_FILE" || ! -f "$BACKUP_DIR/$PG_DUMP" || ! -f "$BACKUP_DIR/$GARAGE_ARCHIVE" ]]; then
+  echo "Env file or backup artifact not found" >&2
   exit 2
 fi
 
@@ -22,11 +22,32 @@ set -a
 source "$ENV_FILE"
 set +a
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
-  pg_restore -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" \
-  --clean --if-exists --no-owner < "$BACKUP_DIR/$PG_DUMP"
+compose() {
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T garage \
-  tar -xzf - -C /var/lib/garage < "$BACKUP_DIR/$GARAGE_ARCHIVE"
+compose stop api realtime web caddy
+compose up -d postgres garage
 
+compose exec -T postgres dropdb -U "${POSTGRES_ADMIN_USER:-comclass_admin}" --if-exists "${POSTGRES_DB:-comclass}"
+compose exec -T postgres createdb -U "${POSTGRES_ADMIN_USER:-comclass_admin}" "${POSTGRES_DB:-comclass}"
+compose exec -T postgres pg_restore -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" --no-owner \
+  < "$BACKUP_DIR/$PG_DUMP"
+
+GARAGE_CONTAINER="$(compose ps -q garage)"
+if [[ -z "$GARAGE_CONTAINER" ]]; then
+  compose up -d garage
+  GARAGE_CONTAINER="$(compose ps -q garage)"
+fi
+
+compose stop garage
+docker run --rm \
+  --volumes-from "$GARAGE_CONTAINER" \
+  -e "GARAGE_ARCHIVE=$GARAGE_ARCHIVE" \
+  -v "$BACKUP_DIR":/backup:ro \
+  alpine:3.20 \
+  sh -c 'rm -rf /var/lib/garage/data /var/lib/garage/meta && mkdir -p /var/lib/garage/data /var/lib/garage/meta && tar -xzf "/backup/$GARAGE_ARCHIVE" -C /var/lib/garage'
+compose start garage
+
+compose up -d
 printf 'Restore completed from: %s\n' "$BACKUP_DIR"

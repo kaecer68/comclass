@@ -20,6 +20,10 @@ import {
   RoomLeaseUnavailableError,
   type RoomLease,
 } from './room-lease.js';
+import {
+  attachWhiteboardSocket,
+  createWhiteboardHocuspocus,
+} from './whiteboard-server.js';
 
 export { InMemoryEventBus, RedisEventBus } from './pubsub.js';
 export type { EventBus, RoomStateBroadcast } from './pubsub.js';
@@ -71,6 +75,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   const nodeId = randomUUID();
   const roomLease = deps.roomLease ?? new InMemoryRoomLease();
+  const whiteboardHocuspocus = createWhiteboardHocuspocus({ jwtSecret: deps.jwtSecret });
   const actors = new Map<string, RoomActor>();
   const actorLoads = new Map<string, Promise<RoomActor>>();
   const connections = new Map<string, Set<Connection>>();
@@ -179,6 +184,14 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
 
   app.register(async (scope) => {
     await scope.register(websocket);
+    scope.get(
+      '/ws/whiteboard/:sessionId',
+      { websocket: true },
+      (socket, request) => {
+        attachWhiteboardSocket(whiteboardHocuspocus, socket, request);
+      },
+    );
+
     scope.get(
       '/ws/sessions/:sessionId',
       { websocket: true },
