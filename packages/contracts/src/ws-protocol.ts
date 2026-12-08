@@ -1,0 +1,252 @@
+import { z } from 'zod';
+import { ApiErrorBodySchema } from './errors.js';
+import { LessonBlockSchema, LessonPhaseSchema, LessonBlockTypeSchema } from './lesson-ast.js';
+
+export const NodeRoleSchema = z.enum([
+  'lead',
+  'co_teacher',
+  'projector',
+  'student',
+  'field',
+  'observer',
+]);
+
+export const SessionStatusSchema = z.enum([
+  'scheduled',
+  'pre_class',
+  'live',
+  'paused',
+  'ended',
+]);
+
+export const ProjectorViewSchema = z.enum([
+  'block',
+  'spotlight',
+  'field_stream',
+  'field_map',
+]);
+
+export const RoomTimerSchema = z.object({
+  endsAtMs: z.number().nonnegative(),
+  running: z.boolean(),
+});
+
+export const InternalParticipantSchema = z.object({
+  participantId: z.string().min(1),
+  userId: z.string().nullable(),
+  displayName: z.string().min(1),
+  anonAlias: z.string().min(1),
+  role: NodeRoleSchema,
+  inPhysicalRoom: z.boolean(),
+  connected: z.boolean(),
+  handRaised: z.boolean(),
+  lastSeenAtMs: z.number().nonnegative(),
+});
+
+export const InternalSubmissionSchema = z.object({
+  submissionId: z.string().min(1),
+  blockId: z.string().min(1),
+  participantId: z.string().min(1),
+  answers: z.record(z.unknown()),
+  submittedAtMs: z.number().nonnegative(),
+});
+
+export type NodeRole = z.infer<typeof NodeRoleSchema>;
+export type SessionStatus = z.infer<typeof SessionStatusSchema>;
+export type ProjectorView = z.infer<typeof ProjectorViewSchema>;
+export type RoomTimer = z.infer<typeof RoomTimerSchema>;
+export type InternalParticipant = z.infer<typeof InternalParticipantSchema>;
+export type InternalSubmission = z.infer<typeof InternalSubmissionSchema>;
+
+export interface InternalRoomState {
+  sessionId: string;
+  orgId: string;
+  status: SessionStatus;
+  version: number;
+  activeBlockId: string;
+  blocks: z.infer<typeof LessonBlockSchema>[];
+  screenLocked: boolean;
+  projectorAnonymous: boolean;
+  projectorView: ProjectorView;
+  spotlightSubmissionId: string | null;
+  timer: RoomTimer | null;
+  pairingCode: string;
+  joinCode: string;
+  observerCount: number;
+  participants: Record<string, InternalParticipant>;
+  submissionsByBlock: Record<string, Record<string, InternalSubmission>>;
+  seenMutationIds: Record<string, number>;
+}
+
+export const BlocksSummaryItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  type: LessonBlockTypeSchema,
+  phase: LessonPhaseSchema,
+  order: z.number().int().nonnegative(),
+});
+
+export const ProjectedParticipantSchema = z.object({
+  participantId: z.string().min(1),
+  displayName: z.string().min(1),
+  anonAlias: z.string().min(1),
+  role: NodeRoleSchema,
+  connected: z.boolean(),
+  handRaised: z.boolean(),
+  isSelf: z.boolean().optional(),
+});
+
+export const ProjectedSubmissionSchema = z.object({
+  submissionId: z.string().min(1),
+  blockId: z.string().min(1),
+  participantId: z.string().min(1),
+  authorLabel: z.string().min(1),
+  answers: z.record(z.unknown()),
+});
+
+export const SpotlightSchema = z.object({
+  submissionId: z.string().min(1),
+  authorLabel: z.string().min(1),
+  answers: z.record(z.unknown()),
+});
+
+export const ProjectedRoomStateSchema = z.object({
+  sessionId: z.string().min(1),
+  viewerRole: NodeRoleSchema,
+  status: SessionStatusSchema,
+  version: z.number().int().nonnegative(),
+  activeBlockId: z.string().min(1),
+  activeBlock: LessonBlockSchema.nullable().optional(),
+  blocksSummary: z.array(BlocksSummaryItemSchema),
+  screenLocked: z.boolean(),
+  projectorAnonymous: z.boolean(),
+  projectorView: ProjectorViewSchema,
+  spotlight: SpotlightSchema.nullable(),
+  timer: RoomTimerSchema.nullable(),
+  observerCount: z.number().int().nonnegative(),
+  participants: z.array(ProjectedParticipantSchema),
+  submissions: z.array(ProjectedSubmissionSchema).optional(),
+  mySubmission: ProjectedSubmissionSchema.optional(),
+  myHandRaised: z.boolean().optional(),
+  joinCode: z.string().optional(),
+  pairingCode: z.string().optional(),
+});
+
+export type ProjectedParticipant = z.infer<typeof ProjectedParticipantSchema>;
+export type ProjectedSubmission = z.infer<typeof ProjectedSubmissionSchema>;
+export type Spotlight = z.infer<typeof SpotlightSchema>;
+export type ProjectedRoomState = z.infer<typeof ProjectedRoomStateSchema>;
+
+const requestBase = {
+  requestId: z.string().min(1),
+  clientMutationId: z.string().min(1).optional(),
+};
+
+const HeartbeatCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('session.heartbeat'),
+  payload: z.object({}).optional(),
+});
+
+const ResyncCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('state.resync'),
+  payload: z.object({ lastVersion: z.number().int().nonnegative().optional() }).optional(),
+});
+
+const GotoBlockCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.goto_block'),
+  payload: z.object({ blockId: z.string().min(1) }),
+});
+
+const SetLockCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_lock'),
+  payload: z.object({ locked: z.boolean() }),
+});
+
+const SetAnonymousCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_anonymous'),
+  payload: z.object({ anonymous: z.boolean() }),
+});
+
+const SetTimerCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_timer'),
+  payload: z.object({
+    endsAtMs: z.number().nonnegative().nullable().optional(),
+    durationSeconds: z.number().positive().optional(),
+    running: z.boolean().default(true),
+  }),
+});
+
+const SpotlightCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.spotlight'),
+  payload: z.object({ submissionId: z.string().min(1).nullable() }),
+});
+
+const EndSessionCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.end_session'),
+  payload: z.object({}).optional(),
+});
+
+const SubmitQuizCommandSchema = z.object({
+  requestId: z.string().min(1),
+  type: z.literal('student.submit_quiz'),
+  clientMutationId: z.string().min(1),
+  payload: z.object({
+    blockId: z.string().min(1),
+    answers: z.record(z.unknown()),
+  }),
+});
+
+const ToggleHandCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('student.toggle_hand'),
+  payload: z.object({ raised: z.boolean().optional() }).optional(),
+});
+
+export const WsClientCommandSchema = z.discriminatedUnion('type', [
+  HeartbeatCommandSchema,
+  ResyncCommandSchema,
+  GotoBlockCommandSchema,
+  SetLockCommandSchema,
+  SetAnonymousCommandSchema,
+  SetTimerCommandSchema,
+  SpotlightCommandSchema,
+  EndSessionCommandSchema,
+  SubmitQuizCommandSchema,
+  ToggleHandCommandSchema,
+]);
+
+export type WsClientCommand = z.infer<typeof WsClientCommandSchema>;
+
+export const WsAckEventSchema = z.discriminatedUnion('ok', [
+  z.object({
+    type: z.literal('ack'),
+    requestId: z.string().min(1),
+    ok: z.literal(true),
+    version: z.number().int().nonnegative(),
+    deduplicated: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('ack'),
+    requestId: z.string().min(1),
+    ok: z.literal(false),
+    error: ApiErrorBodySchema,
+  }),
+]);
+
+export const WsServerEventSchema = z.union([
+  z.object({
+    type: z.literal('state.snapshot'),
+    state: ProjectedRoomStateSchema,
+  }),
+  WsAckEventSchema,
+]);
+
+export type WsServerEvent = z.infer<typeof WsServerEventSchema>;

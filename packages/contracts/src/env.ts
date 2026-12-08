@@ -1,0 +1,29 @@
+import { z } from 'zod';
+
+export const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32),
+  S3_ENDPOINT: z.string().min(1),
+  S3_REGION: z.string().min(1),
+  S3_BUCKET: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  CORS_ORIGIN: z.string().min(1),
+  PORT: z.coerce.number().int().positive().default(3001),
+  REALTIME_PORT: z.coerce.number().int().positive().default(3002),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function parseEnv(raw: Record<string, string | undefined>): Env {
+  const result = EnvSchema.safeParse(raw);
+  if (!result.success) {
+    const fields = result.error.issues
+      .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`環境變數驗證失敗：${fields}`);
+  }
+  return result.data;
+}
