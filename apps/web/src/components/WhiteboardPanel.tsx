@@ -95,6 +95,14 @@ export function WhiteboardPanel({
     });
     provider.awareness?.setLocalStateField('user', { name: userName });
     providerRef.current = provider;
+    const debugEnabled = new URLSearchParams(window.location.search).has('whiteboardDebug');
+    if (debugEnabled) {
+      (
+        window as unknown as {
+          __comclassWhiteboard?: { document: Y.Doc; provider: HocuspocusProvider };
+        }
+      ).__comclassWhiteboard = { document, provider };
+    }
 
     const syncFromDocument = () => {
       const elements = readWhiteboardState(document).elements as OrderedExcalidrawElement[];
@@ -115,6 +123,13 @@ export function WhiteboardPanel({
       document.getArray('order').unobserve(syncFromDocument);
       provider.destroy();
       document.destroy();
+      if (debugEnabled) {
+        delete (
+          window as unknown as {
+            __comclassWhiteboard?: { document: Y.Doc; provider: HocuspocusProvider };
+          }
+        ).__comclassWhiteboard;
+      }
       providerRef.current = null;
       apiRef.current = null;
       lastSignatureRef.current = '';

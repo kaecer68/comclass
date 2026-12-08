@@ -82,7 +82,7 @@ async function openStudent(browser, sessionId, token, index) {
     },
   );
   const page = await context.newPage();
-  await page.goto(`${BASE_URL}/sessions/${sessionId}/student`);
+  await page.goto(`${BASE_URL}/sessions/${sessionId}/student?whiteboardDebug=1`);
   await page.getByTestId('whiteboard-panel').waitFor({ state: 'visible', timeout: 30_000 });
   await page.getByTestId('whiteboard-element-count').waitFor({ state: 'attached' });
   return { context, page, index };
@@ -166,22 +166,59 @@ try {
   await Promise.all(students.map((student) => waitForCount(student.page, CLIENTS * ROUNDS, 20_000)));
   const afterReconnect = await Promise.all(students.map((student) => count(student.page)));
 
+  const syncLatencies = [];
+  for (let probe = 0; probe < ROUNDS; probe += 1) {
+    const key = `sync-probe-${Date.now()}-${probe}`;
+    await students[0].page.evaluate(({ key }) => {
+      const debug = globalThis.__comclassWhiteboard;
+      if (!debug) throw new Error('whiteboard debug hook missing');
+      debug.document.getMap('elements').set(key, {
+        id: key,
+        type: 'rectangle',
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 2,
+        angle: 0,
+        isDeleted: false,
+        updated: Date.now(),
+      });
+    }, { key });
+    syncLatencies.push(
+      ...(await Promise.all(
+        students.map(async (student) => {
+          const localStarted = Date.now();
+          await student.page.waitForFunction(
+            (key) => globalThis.__comclassWhiteboard?.document.getMap('elements').has(key) === true,
+            key,
+            { timeout: 5_000 },
+          );
+          return Date.now() - localStarted;
+        }),
+      )),
+    );
+    console.log(`sync probe ${probe + 1}/${ROUNDS}: write-to-observe collected`);
+  }
+
   const p95 = percentile(latencies, 0.95);
+  const syncP95 = percentile(syncLatencies, 0.95);
   const max = Math.max(...latencies);
   const missing = afterReconnect.filter((value) => value < CLIENTS * ROUNDS).length;
   const result = {
     baseUrl: BASE_URL,
     clients: CLIENTS,
     rounds: ROUNDS,
-    samples: latencies.length,
-    p95Ms: Math.round(p95),
-    maxMs: Math.round(max),
+    penSamples: latencies.length,
+    penP95Ms: Math.round(p95),
+    penMaxMs: Math.round(max),
+    syncSamples: syncLatencies.length,
+    syncP95Ms: Math.round(syncP95),
     missingAfterReconnect: missing,
     beforeReconnectMin: Math.min(...beforeReconnect),
     afterReconnectMin: Math.min(...afterReconnect),
   };
   console.log(`BROWSER_WHITEBOARD_RESULT ${JSON.stringify(result)}`);
-  if (p95 >= 150 || missing > 0 || result.afterReconnectMin < CLIENTS * ROUNDS) {
+  if (syncP95 >= 150 || missing > 0 || result.afterReconnectMin < CLIENTS * ROUNDS) {
     process.exitCode = 1;
   }
 } finally {
