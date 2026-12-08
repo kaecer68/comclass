@@ -68,7 +68,7 @@ function waitForSync(provider, timeoutMs = 15_000) {
 async function createClient(index, tokens, documentName) {
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
-    url: `${WS_URL}/ws/whiteboard`,
+    url: `${WS_URL}/ws/whiteboard/${documentName.split(':')[1]}`,
     WebSocketPolyfill: WebSocket,
     name: documentName,
     token: tokens[index],
