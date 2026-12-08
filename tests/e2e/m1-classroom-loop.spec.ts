@@ -26,6 +26,10 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
   await teacher.getByRole('textbox', { name: '題目 1', exact: true }).fill('水在常壓幾度沸騰？');
   await teacher.getByLabel('題目 1 選項 1').fill('50°C');
   await teacher.getByLabel('題目 1 選項 2').fill('100°C');
+  await teacher.getByRole('button', { name: '新增簡答題' }).click();
+  await teacher
+    .getByRole('textbox', { name: '題目 2', exact: true })
+    .fill('請寫下你觀察到的現象');
   await teacher.getByLabel('教師備註（不傳送給大屏／學生）').first().fill('機密教師備註');
   await teacher.getByRole('button', { name: '儲存並開課' }).click();
   await expect(teacher).toHaveURL(/\/sessions\/[^/]+\/lead$/);
@@ -72,11 +76,13 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
 
   await studentBCtx.setOffline(true);
   await studentB.getByLabel('50°C').check();
-  await expect(studentB.getByLabel('50°C')).toBeChecked();
+  await studentB.getByPlaceholder('請輸入答案').fill('水氣遇冷凝結成小水滴');
+  await expect(studentB.getByPlaceholder('請輸入答案')).toHaveValue('水氣遇冷凝結成小水滴');
   await studentBCtx.setOffline(false);
   await studentB.waitForTimeout(4500);
   await studentB.reload();
   await expect(studentB.getByLabel('50°C')).toBeChecked();
+  await expect(studentB.getByPlaceholder('請輸入答案')).toHaveValue('水氣遇冷凝結成小水滴');
   await studentB.getByRole('button', { name: '送出答案' }).click();
   await expect(teacher.getByText('李小華').first()).toBeVisible();
 

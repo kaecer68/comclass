@@ -1,6 +1,7 @@
 import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { RedisEventBus } from './pubsub.js';
+import { RedisRoomLease } from './room-lease.js';
 import {
   createEventPersister,
   createReadyCheck,
@@ -12,6 +13,7 @@ import { buildRealtimeApp } from './ws-gateway.js';
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
 const eventBus = new RedisEventBus(env.REDIS_URL);
+const roomLease = new RedisRoomLease(env.REDIS_URL);
 const app = buildRealtimeApp({
   jwtSecret: env.JWT_SECRET,
   eventBus,
@@ -19,6 +21,7 @@ const app = buildRealtimeApp({
   persistEvent: createEventPersister(db),
   persistSubmission: createSubmissionPersister(db),
   readyCheck: createReadyCheck(db),
+  roomLease,
   logger: env.NODE_ENV === 'production',
 });
 

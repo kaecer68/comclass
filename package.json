@@ -14,7 +14,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",
     "test": "turbo run test",
-    "test:e2e": "playwright test tests/e2e/m1-classroom-loop.spec.ts",
+    "test:e2e": "playwright test tests/e2e",
     "test:load": "k6 run tests/load/m1-room-120.js",
     "check:licenses": "node scripts/check-licenses.mjs",
     "test:licenses": "node --test scripts/check-licenses.test.mjs"
