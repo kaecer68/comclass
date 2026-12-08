@@ -8,6 +8,7 @@ import {
   createSessionLoader,
   createSubmissionPersister,
 } from './session-loader.js';
+import { createDbWhiteboardStore } from './whiteboard-store.js';
 import { buildRealtimeApp } from './ws-gateway.js';
 
 const env = parseEnv(process.env);
@@ -22,6 +23,7 @@ const app = buildRealtimeApp({
   persistSubmission: createSubmissionPersister(db),
   readyCheck: createReadyCheck(db),
   roomLease,
+  whiteboardStore: createDbWhiteboardStore(db),
   logger: env.NODE_ENV === 'production',
 });
 

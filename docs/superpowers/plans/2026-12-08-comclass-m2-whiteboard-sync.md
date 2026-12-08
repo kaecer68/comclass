@@ -94,13 +94,13 @@ git commit -s -m "feat(whiteboard): add yjs whiteboard sync adapter"
 **Interfaces:**
 - Consumes: `getWhiteboardAccess`, `Hocuspocus`, existing JWT session token claims
 - Produces:
-  - `GET /ws/whiteboard/:sessionId`
-  - Observer connections run with Hocuspocus `connectionConfig.readOnly = true`
-  - Whiteboard Y.Doc states persist in realtime-process memory for the current process lifetime
+  - `GET /ws/whiteboard`
+  - Observer and projector connections run with Hocuspocus `connectionConfig.readOnly = true`
+  - Whiteboard Y.Doc states load/store through an injectable `WhiteboardStateStore`
 
 - [x] **Step 1: Write failing whiteboard auth policy tests**
 - [x] **Step 2: Implement `getWhiteboardAccess`**
 - [x] **Step 3: Implement Hocuspocus auth/store/load adapter and Fastify WebSocket attach helper**
-- [x] **Step 4: Mount `/ws/whiteboard/:sessionId` in `buildRealtimeApp`**
+- [x] **Step 4: Mount `/ws/whiteboard` in `buildRealtimeApp`**
 - [x] **Step 5: Run realtime tests, typecheck, repo gates, and Playwright smoke**
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**

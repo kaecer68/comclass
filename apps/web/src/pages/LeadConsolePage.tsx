@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type { ProjectedRoomState, ProjectedSubmission, QuizBlock } from '@comclass/contracts';
 import { SessionWsClient } from '../lib/ws-client.js';
+import { readStoredSessionToken } from '../lib/stored-session.js';
+
+const WhiteboardPanel = lazy(() =>
+  import('../components/WhiteboardPanel.js').then((module) => ({
+    default: module.WhiteboardPanel,
+  })),
+);
 import { apiClient } from '../lib/api-client.js';
 import { useCountdown } from '../lib/use-countdown.js';
 
@@ -10,6 +17,7 @@ export interface LeadConsoleViewProps {
   state: ProjectedRoomState;
   onSendCommand: (type: string, payload: unknown) => void;
   onEndSession?: () => void;
+  whiteboardToken?: string;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -93,7 +101,12 @@ function QuizStatistics({
   );
 }
 
-export function LeadConsoleView({ state, onSendCommand, onEndSession }: LeadConsoleViewProps) {
+export function LeadConsoleView({
+  state,
+  onSendCommand,
+  onEndSession,
+  whiteboardToken,
+}: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
 
   useEffect(() => {
@@ -218,6 +231,21 @@ export function LeadConsoleView({ state, onSendCommand, onEndSession }: LeadCons
                   ))}
                 </div>
               ) : null}
+              {state.activeBlock.type === 'whiteboard' ? (
+                <div className="mt-4 rounded-2xl bg-surface-elevated p-3">
+                  {whiteboardToken ? (
+                    <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
+                      <WhiteboardPanel
+                        sessionId={state.sessionId}
+                        token={whiteboardToken}
+                        compact
+                      />
+                    </Suspense>
+                  ) : (
+                    <p className="p-4 text-text-secondary">白板連線資訊遺失，請重新開課。</p>
+                  )}
+                </div>
+              ) : null}
               {state.activeBlock.type === 'quiz' ? (
                 <div className="mt-3 grid gap-2">
                   {state.activeBlock.payload.questions.map((question) => (
@@ -337,6 +365,7 @@ export function LeadConsolePage() {
   return (
     <LeadConsoleView
       state={state}
+      whiteboardToken={readStoredSessionToken(`comclass.lead.${id}`)}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {
         void apiClient.endSession(id).finally(() => client?.close());

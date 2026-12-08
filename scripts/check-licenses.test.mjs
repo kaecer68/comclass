@@ -12,6 +12,9 @@ describe('validateLicenseList', () => {
       { name: 'argparse', license: 'Python-2.0' },
       { name: '@csstools/color-helpers', license: 'MIT-0' },
       { name: 'caniuse-lite', license: 'CC-BY-4.0' },
+      { name: 'dompurify', license: '(MPL-2.0 OR Apache-2.0)' },
+      { name: 'pako', license: '(MIT AND Zlib)' },
+      { name: 'khroma', license: 'Unknown' },
     ]);
     assert.equal(ok.violations.length, 0);
 

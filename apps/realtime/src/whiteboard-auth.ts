@@ -21,6 +21,6 @@ export function getWhiteboardAccess(input: WhiteboardAccessInput): WhiteboardAcc
   const allowed = input.documentName === input.sessionId;
   return {
     allowed,
-    readOnly: !allowed || input.nodeRole === 'observer',
+    readOnly: !allowed || input.nodeRole === 'observer' || input.nodeRole === 'projector',
   };
 }

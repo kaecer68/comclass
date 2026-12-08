@@ -5,6 +5,10 @@ import type { RawData, WebSocket } from 'ws';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { getWhiteboardAccess } from './whiteboard-auth.js';
+import {
+  createMemoryWhiteboardStore,
+  type WhiteboardStateStore,
+} from './whiteboard-store.js';
 
 const WhiteboardClaimsSchema = z.object({
   sub: z.string().min(1),
@@ -21,8 +25,11 @@ export interface WhiteboardContext {
   nodeRole: z.infer<typeof WhiteboardClaimsSchema>['nodeRole'];
 }
 
-export function createWhiteboardHocuspocus(deps: { jwtSecret: string }): Hocuspocus<WhiteboardContext> {
-  const states = new Map<string, Uint8Array>();
+export function createWhiteboardHocuspocus(deps: {
+  jwtSecret: string;
+  store?: WhiteboardStateStore;
+}): Hocuspocus<WhiteboardContext> {
+  const store = deps.store ?? createMemoryWhiteboardStore();
 
   return new Hocuspocus<WhiteboardContext>({
     async onAuthenticate({ token, documentName, connectionConfig }) {
@@ -46,14 +53,18 @@ export function createWhiteboardHocuspocus(deps: { jwtSecret: string }): Hocuspo
         nodeRole: claims.nodeRole,
       };
     },
-    async onLoadDocument({ documentName, document }) {
-      const state = states.get(documentName);
+    async onLoadDocument({ documentName, document, context }) {
+      const state = await store.load({ orgId: context.orgId, sessionId: documentName });
       if (state) {
         Y.applyUpdate(document, state);
       }
     },
-    async onStoreDocument({ documentName, document }) {
-      states.set(documentName, Y.encodeStateAsUpdate(document));
+    async onStoreDocument({ documentName, document, lastContext }) {
+      await store.store({
+        orgId: lastContext.orgId,
+        sessionId: documentName,
+        state: Y.encodeStateAsUpdate(document),
+      });
     },
   });
 }

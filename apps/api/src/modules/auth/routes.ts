@@ -30,11 +30,18 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-export function registerAuthRoutes(app: FastifyInstance, deps: { db: Database; jwtSecret: string }) {
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  deps: { db: Database; jwtSecret: string; allowRegistration?: boolean },
+) {
   app.post(
     '/api/v1/auth/register',
     { schema: { body: RegisterSchema } },
     async (request, reply) => {
+      if (deps.allowRegistration === false) {
+        throw new AppError('FORBIDDEN', '目前未開放公開註冊', 403);
+      }
+
       const body = request.body as RegisterInput;
       const orgId = randomUUID();
       const userId = randomUUID();

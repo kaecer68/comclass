@@ -8,6 +8,7 @@ const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
   corsOrigin: env.CORS_ORIGIN,
+  allowRegistration: env.ALLOW_REGISTRATION,
   logger: env.NODE_ENV === 'production',
 });
 
