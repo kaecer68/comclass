@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ENV_FILE="${1:-$ROOT_DIR/deploy/self-hosted/.env}"
+COMPOSE_FILE="$ROOT_DIR/deploy/self-hosted/docker-compose.yml"
+
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "Env file not found: $ENV_FILE" >&2
+  exit 2
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+  export PATH="$HOME/.orbstack/bin:$PATH"
+fi
+if ! command -v docker >/dev/null 2>&1; then
+  echo "docker is required (OrbStack users: add ~/.orbstack/bin to PATH)" >&2
+  exit 2
+fi
+
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
+API_IMAGE="${API_IMAGE:-comclass-api:latest}"
+REALTIME_IMAGE="${REALTIME_IMAGE:-comclass-realtime:latest}"
+WORKER_IMAGE="${WORKER_IMAGE:-comclass-worker:latest}"
+WEB_IMAGE="${WEB_IMAGE:-comclass-web:latest}"
+
+cd "$ROOT_DIR"
+docker build -f deploy/docker/api.Dockerfile -t "$API_IMAGE" .
+docker build -f deploy/docker/realtime.Dockerfile -t "$REALTIME_IMAGE" .
+docker build -f deploy/docker/worker.Dockerfile -t "$WORKER_IMAGE" .
+docker build -f deploy/docker/web.Dockerfile -t "$WEB_IMAGE" .
+
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build
+printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s\n' \
+  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"

@@ -79,6 +79,15 @@ Set the four image variables in `.env`, log in to GHCR when the packages are pri
 
 The script refuses to run unless `API_IMAGE`, `REALTIME_IMAGE`, `WORKER_IMAGE`, and `WEB_IMAGE` are all set. It runs `docker compose pull` followed by `docker compose up -d --no-build`.
 
+If the GHCR packages stay private, build the four images on the host instead. This is the path used by the Mac Mini demo host:
+
+```bash
+PATH="$HOME/.orbstack/bin:$PATH" \
+  ./deploy/self-hosted/scripts/deploy-local.sh deploy/self-hosted/.env
+```
+
+It builds `comclass-api`, `comclass-realtime`, `comclass-worker`, and `comclass-web` from the checked-out commit, then runs `docker compose up -d --no-build`; the `migrate` service applies new migrations before the app services start.
+
 ## Media processing
 
 The `worker` service consumes `comclass-media` jobs from Redis. It downloads the original upload from Garage, re-encodes with `sharp`, strips EXIF, stores the processed object, and marks the `media_assets` row ready. Whiteboard image elements keep only the asset id in Y.Doc; binary image data stays in S3 and is hydrated into Excalidraw on demand.
@@ -104,7 +113,7 @@ curl -fsS http://127.0.0.1:3002/metrics | head
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/docker-compose.yml ps
 ```
 
-A public browser smoke should register a teacher, create a lesson, pair a projector, join two students, lock/unlock the screen, and submit quiz answers through `https://comclass.goluck.uk`.
+A public browser smoke should log in as the seeded demo teacher, create a lesson, pair a projector, join two students, lock/unlock the screen, and submit quiz answers through `https://comclass.goluck.uk`. Public registration is disabled with `ALLOW_REGISTRATION=false`; use `demo@comclass.goluck.uk` / `Demo1234!` after `reset-demo.sh`.
 
 ## Performance scope
 
