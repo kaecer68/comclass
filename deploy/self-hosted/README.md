@@ -60,6 +60,25 @@ After the stack is healthy, create the Garage single-node layout and bucket once
 
 For a release update, first check out the intended commit, then run the same command.
 
+## Pull-based image deploy
+
+`.github/workflows/images.yml` builds `linux/arm64` images and pushes them to GHCR on every push to `main`:
+
+```text
+ghcr.io/<owner>/comclass-api:main
+ghcr.io/<owner>/comclass-realtime:main
+ghcr.io/<owner>/comclass-worker:main
+ghcr.io/<owner>/comclass-web:main
+```
+
+Set the four image variables in `.env`, log in to GHCR when the packages are private, then deploy without building on the host:
+
+```bash
+./deploy/self-hosted/scripts/deploy-pull.sh deploy/self-hosted/.env
+```
+
+The script refuses to run unless `API_IMAGE`, `REALTIME_IMAGE`, `WORKER_IMAGE`, and `WEB_IMAGE` are all set. It runs `docker compose pull` followed by `docker compose up -d --no-build`.
+
 ## Media processing
 
 The `worker` service consumes `comclass-media` jobs from Redis. It downloads the original upload from Garage, re-encodes with `sharp`, strips EXIF, stores the processed object, and marks the `media_assets` row ready. Whiteboard image elements keep only the asset id in Y.Doc; binary image data stays in S3 and is hydrated into Excalidraw on demand.

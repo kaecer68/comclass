@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ENV_FILE="${1:-$ROOT_DIR/deploy/self-hosted/.env}"
+COMPOSE_FILE="$ROOT_DIR/deploy/self-hosted/docker-compose.yml"
+
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
+for variable in API_IMAGE REALTIME_IMAGE WORKER_IMAGE WEB_IMAGE; do
+  if [[ -z "${!variable:-}" ]]; then
+    echo "$variable must be set for pull-based deployment" >&2
+    exit 1
+  fi
+done
+
+compose() {
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
+
+compose pull
+compose up -d --no-build
+printf 'Pull-based deployment complete: api=%s realtime=%s worker=%s web=%s\n' \
+  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE"

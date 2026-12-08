@@ -64,6 +64,7 @@ services:
         condition: service_healthy
 
   api:
+    image: ${API_IMAGE:-comclass-api:latest}
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
@@ -98,6 +99,7 @@ services:
       retries: 20
 
   realtime:
+    image: ${REALTIME_IMAGE:-comclass-realtime:latest}
     build:
       context: ../..
       dockerfile: deploy/docker/realtime.Dockerfile
@@ -128,6 +130,7 @@ services:
       retries: 20
 
   worker:
+    image: ${WORKER_IMAGE:-comclass-worker:latest}
     build:
       context: ../..
       dockerfile: deploy/docker/worker.Dockerfile
@@ -154,6 +157,7 @@ services:
         condition: service_completed_successfully
 
   web:
+    image: ${WEB_IMAGE:-comclass-web:latest}
     build:
       context: ../..
       dockerfile: deploy/docker/web.Dockerfile
