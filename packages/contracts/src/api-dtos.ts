@@ -130,6 +130,7 @@ export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 export type ContentLicense = z.infer<typeof ContentLicenseSchema>;
 export type CreateLessonInput = z.infer<typeof CreateLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof UpdateLessonSchema>;
+export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
 export type PairProjectorInput = z.infer<typeof PairProjectorSchema>;
 export type JoinSessionInput = z.infer<typeof JoinSessionSchema>;
 export type SessionCreationResponse = z.infer<typeof SessionCreationResponseSchema>;

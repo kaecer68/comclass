@@ -10,6 +10,7 @@ import { createApiError } from '@comclass/contracts';
 import { AppError } from './errors.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerLessonRoutes } from './modules/lessons/routes.js';
+import { registerSessionRoutes } from './modules/sessions/routes.js';
 
 export interface ApiDeps {
   db: Database;
@@ -33,6 +34,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
 
   registerAuthRoutes(app, deps);
   registerLessonRoutes(app, deps);
+  registerSessionRoutes(app, deps);
 
   app.setNotFoundHandler((request, reply) => {
     return reply
