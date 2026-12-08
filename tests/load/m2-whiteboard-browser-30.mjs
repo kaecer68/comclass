@@ -85,6 +85,9 @@ async function openStudent(browser, sessionId, token, index) {
   await page.goto(`${BASE_URL}/sessions/${sessionId}/student?whiteboardDebug=1`);
   await page.getByTestId('whiteboard-panel').waitFor({ state: 'visible', timeout: 30_000 });
   await page.getByTestId('whiteboard-element-count').waitFor({ state: 'attached' });
+  await page.waitForFunction(() => Boolean(globalThis.__comclassWhiteboard), null, {
+    timeout: 10_000,
+  });
   return { context, page, index };
 }
 
@@ -166,30 +169,34 @@ try {
   await Promise.all(students.map((student) => waitForCount(student.page, CLIENTS * ROUNDS, 20_000)));
   const afterReconnect = await Promise.all(students.map((student) => count(student.page)));
 
+  const hooks = await Promise.all(
+    students.map((student) =>
+      student.page.evaluate(() => Boolean(globalThis.__comclassWhiteboard)),
+    ),
+  );
+  console.log(`debug hooks: ${hooks.filter(Boolean).length}/${CLIENTS}`);
   const syncLatencies = [];
   for (let probe = 0; probe < ROUNDS; probe += 1) {
     const key = `sync-probe-${Date.now()}-${probe}`;
-    await students[0].page.evaluate(({ key }) => {
+    const senderProbe = await students[0].page.evaluate(({ key }) => {
       const debug = globalThis.__comclassWhiteboard;
       if (!debug) throw new Error('whiteboard debug hook missing');
-      debug.document.getMap('elements').set(key, {
-        id: key,
-        type: 'rectangle',
-        x: 1,
-        y: 1,
-        width: 2,
-        height: 2,
-        angle: 0,
-        isDeleted: false,
-        updated: Date.now(),
-      });
+      debug.addProbe(key);
+      return { size: debug.document.getMap('elements').size };
     }, { key });
+    console.log(`probe ${probe + 1} sender map: ${JSON.stringify(senderProbe)}`);
     syncLatencies.push(
       ...(await Promise.all(
         students.map(async (student) => {
           const localStarted = Date.now();
           await student.page.waitForFunction(
-            (key) => globalThis.__comclassWhiteboard?.document.getMap('elements').has(key) === true,
+            (key) => {
+              const debug = globalThis.__comclassWhiteboard;
+              if (!debug) return false;
+              return [...debug.document.getMap('elements').values()].some(
+                (element) => element?.customData?.probeKey === key,
+              );
+            },
             key,
             { timeout: 5_000 },
           );
