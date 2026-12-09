@@ -150,8 +150,12 @@ export class FieldSyncEngine {
       let chunkSize = 512 * 1024;
       let sent0 = row.sentBytes;
       if (assetId) {
+        // 伺服器為準：暫存被清空／重來時由伺服器進度重新起送
         const status = await this.options.http.status({ assetId });
-        sent0 = Math.max(sent0, status.receivedBytes);
+        sent0 = status.receivedBytes;
+        if (sent0 !== row.sentBytes) {
+          await this.db.pendingCaptures.update(row.id, { sentBytes: sent0 });
+        }
       }
       if (!assetId) {
         const init = await this.options.http.init({

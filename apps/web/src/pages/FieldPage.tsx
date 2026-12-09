@@ -25,19 +25,27 @@ export function FieldPage() {
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
-    const token = getToken();
-    if (!token) return;
-    let active = true;
-    // 離線重開時先以本機快取 wsToken 復活外景端（outbox 續傳不受影響）
+    // 離線冷重開（sessionStorage 已清空）：先以本機快取 wsToken 復活外景端與 outbox 續傳
     const cachedRaw = localStorage.getItem(`comclass.field.${sessionId}`);
+    let cachedToken: string | null = null;
     if (cachedRaw) {
       try {
         const cached = JSON.parse(cachedRaw) as { sessionId: string; token: string };
-        if (cached.token) setWsToken(cached.token);
+        if (cached.token) {
+          cachedToken = cached.token;
+          setWsToken(cached.token);
+        }
       } catch {
         localStorage.removeItem(`comclass.field.${sessionId}`);
       }
     }
+    const token = getToken();
+    if (!token) {
+      // 無登入憑證：僅能以快取 wsToken 續傳既有 outbox
+      if (cachedToken) setWsToken(cachedToken);
+      return;
+    }
+    let active = true;
     const enter = () =>
       void apiClient
         .enterSessionAsField(sessionId, token)
@@ -75,7 +83,7 @@ export function FieldPage() {
       },
       status: (input) => apiClient.getFieldUploadStatus(input.assetId, wsToken),
     };
-    const engine = new FieldSyncEngine({ http, authToken: () => getToken(), logger: (m) => console.warn(m) });
+    const engine = new FieldSyncEngine({ http, authToken: () => wsToken, logger: (m) => console.warn(m) });
     engineRef.current = engine;
     engine.start();
     engine.counter.subscribe((stats) => {
@@ -107,7 +115,7 @@ export function FieldPage() {
       sessionId,
       kind,
       blob: file,
-      mimeType: file.type,
+      mimeType: file.type.split(';')[0]!.trim().toLowerCase() || (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
       caption: null,
       lat: location?.lat ?? null,
       lng: location?.lng ?? null,
@@ -155,7 +163,7 @@ export function FieldPage() {
             sessionId,
             kind: 'voice',
             blob,
-            mimeType: blob.type,
+            mimeType: blob.type.split(';')[0]!.trim().toLowerCase() || 'audio/webm',
             caption: null,
             lat: gpsEnabled ? (lastLocation?.lat ?? null) : null,
             lng: gpsEnabled ? (lastLocation?.lng ?? null) : null,
