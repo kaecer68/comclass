@@ -1,6 +1,14 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { createDb, withTenantContext, organizations, lessons } from '../index.js';
+import {
+  createDb,
+  withTenantContext,
+  organizations,
+  users,
+  lessons,
+  courses,
+  parentStudentLinks,
+} from '../index.js';
 
 const ORG_A = '0193f000-0000-7000-8000-000000000101';
 const ORG_B = '0193f000-0000-7000-8000-000000000202';
@@ -21,6 +29,24 @@ describe('PostgreSQL RLS multi-tenant isolation', () => {
         { id: ORG_B, slug: 'school-b', name: '學校B', plan: 'free_edu', settingsJson: {} },
       ])
       .onConflictDoNothing();
+
+    for (const [orgId, userId] of [
+      [ORG_A, USER_A],
+      [ORG_B, USER_B],
+    ] as const) {
+      await withTenantContext(db, { orgId, userId }, async (tx) => {
+        await tx
+          .insert(users)
+          .values({
+            id: userId,
+            orgId,
+            email: `${userId}@rls.test`,
+            displayName: orgId === ORG_A ? '學校A教師' : '學校B教師',
+            role: 'teacher',
+          })
+          .onConflictDoNothing();
+      });
+    }
   });
 
   afterAll(async () => {
@@ -50,6 +76,9 @@ describe('PostgreSQL RLS multi-tenant isolation', () => {
       'whiteboard_documents',
       'session_groups',
       'media_assets',
+      'courses',
+      'course_enrollments',
+      'parent_student_links',
     ]) {
       expect(tables, table).toContain(table);
     }
@@ -93,5 +122,72 @@ describe('PostgreSQL RLS multi-tenant isolation', () => {
       return tx.select().from(lessons).where(eq(lessons.id, lessonId));
     });
     expect(seenByA[0]?.title).toBe('校A機密教案');
+  });
+
+  it('prevents Org B from reading or modifying Org A courses and parent links', async () => {
+    const courseId = '0193f000-0000-7000-8000-000000009101';
+    const linkId = '0193f000-0000-7000-8000-000000009102';
+    await withTenantContext(db, { orgId: ORG_A, userId: USER_A }, async (tx) => {
+      await tx
+        .insert(courses)
+        .values({
+          id: courseId,
+          orgId: ORG_A,
+          name: '校A自然班',
+          subject: '自然',
+          gradeBand: '國中',
+          academicTerm: '115上',
+          enrollCode: 'RLSA01',
+          createdBy: USER_A,
+        })
+        .onConflictDoNothing();
+      await tx
+        .insert(parentStudentLinks)
+        .values({
+          id: linkId,
+          orgId: ORG_A,
+          parentUserId: USER_A,
+          studentUserId: USER_A,
+          status: 'approved',
+          approvedBy: USER_A,
+          approvedAt: new Date(),
+        })
+        .onConflictDoNothing();
+    });
+
+    const result = await withTenantContext(
+      db,
+      { orgId: ORG_B, userId: USER_B },
+      async (tx) => {
+        await tx.update(courses).set({ name: '越權改班名' }).where(eq(courses.id, courseId));
+        await tx
+          .update(parentStudentLinks)
+          .set({ status: 'revoked' })
+          .where(eq(parentStudentLinks.id, linkId));
+        const seenCourses = await tx.select().from(courses).where(eq(courses.id, courseId));
+        const seenLinks = await tx
+          .select()
+          .from(parentStudentLinks)
+          .where(eq(parentStudentLinks.id, linkId));
+        return { seenCourses, seenLinks };
+      },
+    );
+    expect(result.seenCourses).toHaveLength(0);
+    expect(result.seenLinks).toHaveLength(0);
+
+    const intact = await withTenantContext(
+      db,
+      { orgId: ORG_A, userId: USER_A },
+      async (tx) => {
+        const courseRows = await tx.select().from(courses).where(eq(courses.id, courseId));
+        const linkRows = await tx
+          .select()
+          .from(parentStudentLinks)
+          .where(eq(parentStudentLinks.id, linkId));
+        return { course: courseRows[0], link: linkRows[0] };
+      },
+    );
+    expect(intact.course?.name).toBe('校A自然班');
+    expect(intact.link?.status).toBe('approved');
   });
 });

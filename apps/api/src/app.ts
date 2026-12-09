@@ -14,7 +14,10 @@ import { registerSessionRoutes } from './modules/sessions/routes.js';
 import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
+import { registerCourseRoutes } from './modules/courses/routes.js';
+import { registerParentRoutes } from './modules/parents/routes.js';
 import type { MediaService } from './modules/media/service.js';
+import type { ExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
@@ -24,6 +27,7 @@ export interface ApiDeps {
   allowRegistration?: boolean;
   oidc?: OidcService;
   media?: MediaService;
+  publishExternalSignal?: ExternalSignalPublisher['publish'];
   logger?: boolean;
 }
 
@@ -46,6 +50,8 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerWhiteboardRoutes(app, deps);
   registerMediaRoutes(app, deps);
   registerAdminRoutes(app, deps);
+  registerCourseRoutes(app, deps);
+  registerParentRoutes(app, deps);
 
   app.setNotFoundHandler((request, reply) => {
     return reply

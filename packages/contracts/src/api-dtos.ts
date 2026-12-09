@@ -18,6 +18,8 @@ export const UserRoleSchema = z.enum([
   'parent',
 ]);
 
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
 export const EmailSchema = z.string().email();
 export const OrgSlugSchema = z
   .string()
@@ -126,12 +128,111 @@ export const AdminOrgListSchema = z.object({
   orgs: z.array(AdminOrgSchema),
 });
 
+export const AuthMeResponseSchema = z.object({
+  user: AuthUserSchema,
+  org: AdminOrgSchema,
+});
+
+
 export const UpdateUserRoleSchema = z.object({
   role: z.enum(['org_admin', 'teacher', 'student', 'parent']),
 });
 
+
+export const CourseRoleSchema = z.enum(['teacher', 'co_teacher', 'student']);
+export type CourseRole = z.infer<typeof CourseRoleSchema>;
+
+export const CreateCourseSchema = z.object({
+  name: z.string().trim().min(1),
+  subject: z.string().trim().min(1),
+  gradeBand: z.string().trim().min(1),
+  academicTerm: z.string().trim().min(1),
+});
+
+export const UpdateCourseSchema = CreateCourseSchema.partial();
+
+export const CourseMemberSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+  // 學生視角下其他同學的 Email 會被遮蔽為 null
+  email: z.string().min(1).nullable(),
+  courseRole: CourseRoleSchema,
+  enrolledAt: z.string(),
+});
+
+export const AddCourseMemberSchema = z.object({
+  userId: z.string().uuid(),
+  courseRole: CourseRoleSchema.default('student'),
+});
+
+export const EnrollByCodeSchema = z.object({
+  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/, '班級代碼必須是 6 位大寫英數'),
+});
+
+export const CourseSchema = z.object({
+  id: z.string().min(1),
+  orgId: z.string().min(1),
+  name: z.string().min(1),
+  subject: z.string().min(1),
+  gradeBand: z.string().min(1),
+  academicTerm: z.string().min(1),
+  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/).nullable(),
+  createdBy: z.string().min(1),
+  archivedAt: z.string().nullable(),
+  memberCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const EnrollCourseResponseSchema = CourseSchema.extend({
+  courseRole: CourseRoleSchema,
+});
+
+export const CourseDetailSchema = CourseSchema.extend({
+  members: z.array(CourseMemberSchema),
+});
+
+export const ParentLinkStatusSchema = z.enum(['pending', 'approved', 'revoked']);
+export type ParentLinkStatus = z.infer<typeof ParentLinkStatusSchema>;
+
+export const ParentLinkSchema = z.object({
+  id: z.string().min(1),
+  orgId: z.string().min(1),
+  parentUserId: z.string().min(1),
+  parentDisplayName: z.string().min(1),
+  parentEmail: z.string().min(1),
+  studentUserId: z.string().min(1),
+  // 家長自行申請且尚未核准時，後端會遮蔽學生姓名與 Email（防枚舉）
+  studentDisplayName: z.string().min(1).nullable(),
+  studentEmail: z.string().min(1).nullable(),
+  status: ParentLinkStatusSchema,
+  approvedBy: z.string().nullable(),
+  approvedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+// 家長自行申請時 parent 參照由登入身分決定（後端強制為本人），故僅要求學生參照；
+// 管理員代申請時後端會要求提供 parentUserId 或 parentEmail
+export const CreateParentLinkSchema = z
+  .object({
+    parentUserId: z.string().uuid().optional(),
+    parentEmail: EmailSchema.optional(),
+    studentUserId: z.string().uuid().optional(),
+    studentEmail: EmailSchema.optional(),
+  })
+  .refine((value) => Boolean(value.studentUserId || value.studentEmail), {
+    message: '請提供學生使用者 ID 或電子郵件',
+    path: ['studentUserId'],
+  });
+
+export const ReviewParentLinkSchema = z.object({
+  status: z.enum(['approved', 'revoked']),
+});
+
 export const CreateSessionSchema = z.object({
   lessonId: z.string().min(1),
+  courseId: z.string().uuid().optional(),
+  scheduledAt: z.string().datetime().optional(),
   startMode: z.enum(['live', 'pre_class', 'scheduled']).default('live'),
 });
 
@@ -293,6 +394,56 @@ export const JoinSessionResponseSchema = z.object({
   wsToken: z.string().min(1),
 });
 
+
+export const UpdateSessionStatusSchema = z.object({
+  status: z.enum(['pre_class', 'live', 'paused', 'ended']),
+});
+
+export const SessionListItemSchema = z.object({
+  id: z.string().min(1),
+  lessonId: z.string().min(1),
+  lessonTitle: z.string().min(1),
+  courseId: z.string().min(1).nullable(),
+  courseName: z.string().min(1).nullable(),
+  status: SessionStatusSchema,
+  joinCode: z.string().min(1),
+  activeBlockId: z.string().nullable().optional(),
+  scheduledAt: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const EnterSessionResponseSchema = z.object({
+  sessionId: z.string().min(1),
+  participantId: z.string().min(1),
+  nodeRole: NodeRoleSchema,
+  wsToken: z.string().min(1),
+  status: SessionStatusSchema,
+  activeBlockId: z.string().nullable(),
+  anonAlias: z.string().min(1),
+  displayName: z.string().min(1),
+});
+
+export const ParentChildSummarySchema = z.object({
+  studentUserId: z.string().min(1),
+  displayName: z.string().min(1),
+  courses: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      subject: z.string().min(1),
+      gradeBand: z.string().min(1),
+      academicTerm: z.string().min(1),
+    }),
+  ),
+  recentSessions: z.array(SessionListItemSchema),
+});
+
+export const ParentOverviewSchema = z.object({
+  children: z.array(ParentChildSummarySchema),
+});
+
 export const SessionSummarySchema = z.object({
   id: z.string().min(1),
   lessonId: z.string().min(1),
@@ -303,10 +454,37 @@ export const SessionSummarySchema = z.object({
   endedAt: z.string().nullable(),
 });
 
+
+export type EnrollByCodeInput = z.infer<typeof EnrollByCodeSchema>;
+export type AddCourseMemberInput = z.infer<typeof AddCourseMemberSchema>;
+
+export const SessionListQuerySchema = z.object({
+  courseId: z.string().uuid().optional(),
+  status: SessionStatusSchema.optional(),
+});
+export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
+
+export type Course = z.infer<typeof CourseSchema>;
+export type CourseMember = z.infer<typeof CourseMemberSchema>;
+export type CreateCourseInput = z.infer<typeof CreateCourseSchema>;
+export type UpdateCourseInput = z.infer<typeof UpdateCourseSchema>;
+export type EnrollCourseResponse = z.infer<typeof EnrollCourseResponseSchema>;
+export type CourseDetail = z.infer<typeof CourseDetailSchema>;
+export type ParentLink = z.infer<typeof ParentLinkSchema>;
+export type CreateParentLinkInput = z.infer<typeof CreateParentLinkSchema>;
+export type ReviewParentLinkInput = z.infer<typeof ReviewParentLinkSchema>;
+export type ParentChildSummary = z.infer<typeof ParentChildSummarySchema>;
+export type ParentOverview = z.infer<typeof ParentOverviewSchema>;
+export type SessionListItem = z.infer<typeof SessionListItemSchema>;
+export type UpdateSessionStatusInput = z.infer<typeof UpdateSessionStatusSchema>;
+export type EnterSessionResponse = z.infer<typeof EnterSessionResponseSchema>;
+export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
+
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 export type ContentLicense = z.infer<typeof ContentLicenseSchema>;
+export type Lesson = z.infer<typeof LessonSchema>;
 export type CreateLessonInput = z.infer<typeof CreateLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof UpdateLessonSchema>;
 export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;

@@ -13,11 +13,13 @@ flowchart LR
   M0["M0 治理與雙軌底座"] --> M1["M1 單教室即時中控 MVP"]
   M1 --> M2["M2 協作白板與分組九宮格"]
   M1 --> M3["M3 OIDC 認證與課前課後"]
+  M3 --> M3_5["M3.5 多角色介面與班級骨幹"]
   M2 --> M4["M4 外景採集與離線同步"]
-  M3 --> M5["M5 AI 教案工坊與社群 Fork"]
-  M3 --> M6["M6 蘇格拉底 AI 助教與評測"]
+  M3_5 --> M5["M5 AI 教案工坊與社群 Fork"]
+  M3_5 --> M6["M6 蘇格拉底 AI 助教與評測"]
   M2 --> M7["M7 OMO 音視訊與公開觀課"]
   M6 --> M8["M8 歷程草稿與家長報告"]
+  M3_5 --> M8
   M4 --> M8
   M5 --> M9["M9 開放連接器與激勵"]
   M8 --> M9
@@ -35,6 +37,7 @@ flowchart LR
 | **M1：單教室即時中控 MVP** | 手動積木教案編輯器（8 種積木結構與核心互動）→ 6 碼大屏配對 → 學生匿名/實名進班 → 階段推播、鎖屏（Eyes on Me）、計時器、匿名開關、測驗（單選/多選/簡答）、舉手、單一作品匿名廣播 → 斷線重連冪等恢復 | • Playwright 4-Context E2E（教師+大屏+2 學生）全閉環通過<br>• 大屏/觀察者投影單元測試 0 個資洩漏<br>• k6 120 連線單房壓測：`control.goto_block` 廣播延遲 **p95 < 300ms**、0 筆遺失<br>• iPad/桌面冷快取 FCP < 2s |
 | **M2：協作白板與九宮格** | Excalidraw + Yjs + Hocuspocus 技術 Spike（驗證 30 人同畫布與元素排序）、`packages/whiteboard-sync`、圖片外置 S3 + `apps/worker` `sharp` EXIF 清除、異質分組白板與教師九宮格縮圖即時監看 | • 30 人同畫布並發繪圖無元素覆蓋與卡頓<br>• Yjs 筆跡同步 **p95 < 150ms**<br>• 上傳圖片 100% 清除 EXIF，Y.Doc 內 0 筆 Base64<br>• 觀察者白板連線 `readOnly = true` 且 Awareness 僅顯示 `anonAlias` |
 | **M3：標準 OIDC 與課前課後** | Google / Microsoft / 通用 OIDC（含本地 `dex` 模擬器與教育雲接線預備）、四層多租戶管理介面、`pre_class` 課前預習與「課前學情雷達」、`post_class` 課後唯讀回放模式、匿名訪客 30 天到期自動清除排程 | • OIDC 登入與校本 RLS 隔離整合測試通過<br>• 課前作答自動彙整教師端學情雷達<br>• 課後房間鎖定唯讀並可完整回放板書/作答<br>• 過期匿名資料定期清理任務驗證通過 |
+| **M3.5：多角色架構與班級骨幹** | `courses`、`course_enrollments`、`parent_student_links`（強制 RLS）與 `sessions.course_id/scheduled_at`；`GET /api/v1/auth/me`、班級名冊、`POST /api/v1/sessions/:id/enter`；`/` 公共門面、`/login` 依角色分流、`RoleShell` 與學校／教師／學生／家長四大工作台；線上部署同步 | • 3 張新表 100% 通過強制 RLS 跨租戶阻斷測試<br>• 班級與親子 API 越權測試通過（未核准親子 0 洩漏）<br>• 前端通過 `minimax-m4` 審查並由 `minimax-m3.1-flash` 實作，0 ESLint 違規與熱區 `>= 48px`<br>• Playwright 跨角色分流 E2E 全過；`https://comclass.goluck.uk/` 同步上線 |
 | **M4：外景採集與離線引擎** | `packages/offline-sync`（Dexie outbox + tus 512KB 分片續傳 + 前景機會式同步）、PWA 主畫面引導 + `navigator.storage.persist()`、`pendingCount > 0` 防登出護欄、外景強光單手視圖（拍照/15–30s 短影音/語音轉文字/粗略 GPS）、大屏瀑布流與共享地圖、教室↔外景雙向任務指令 | • iOS Safari 飛航模式斷網 5 分鐘拍攝 5 筆素材後復網，前景自動續傳 5/5 筆 0 遺失<br>• 照片 EXIF 全數清除、GPS 僅存小數點後 3 位<br>• 教室端指令可即時推播至外景端頂部任務卡 |
 | **M5：AI 教案工坊與社群 Fork** | 舊教案匯入（PPTX/DOCX 經 LibreOffice headless + PDF/多模態 AI 切片轉積木）、108 課綱領綱 `pgvector` RAG 檢索、三階差異化鷹架生成、CC 授權選擇（BY / BY-SA / BY-NC-SA）與 Fork/Remix 溯源樹、防灌水開課計量與簽章版《數位教案共創與影響力證明》 | • 10 份不同學科舊檔匯入測試：**>= 80% 積木無需結構修改**<br>• 20 個跨領域主題課綱對齊：**Top-3 建議教師認可率 >= 70%**<br>• Fork 強制相容性驗證與 NC 不可進入付費包阻斷測試通過 |
 | **M6：蘇格拉底 AI 助教與治理** | Vercel AI SDK Task Registry（分級模型路由 + 適用年齡門檻）、BYOK AES-256-GCM 信封加密、Prompt Injection 前置防護與兒少內容過濾、學生互動端蘇格拉底 AI 助教（附課後同指標延伸練習生成） | • 標準評測集 >= 200 題（含 PRD 30 題誘導題）：**總洩答率 < 5%，且 30 題核心誘導題 0 洩漏**<br>• BYOK API 回傳永不含明文金鑰<br>• 小學學段帳號無法路由至未核准模型 |

@@ -19,6 +19,7 @@ export interface StudentSessionViewProps {
   onSendCommand: (type: string, payload: unknown, clientMutationId?: string) => void;
   whiteboardToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
+  onBackToWorkspace?: () => void;
 }
 
 export function StudentSessionView({
@@ -26,6 +27,7 @@ export function StudentSessionView({
   onSendCommand,
   whiteboardToken,
   whiteboards = null,
+  onBackToWorkspace,
 }: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
@@ -57,6 +59,11 @@ export function StudentSessionView({
       <GlassPanel className="rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-bold">{state.activeBlock?.title ?? '等待課堂'}</span>
+          {onBackToWorkspace ? (
+            <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
+              返回學生工作台
+            </Button>
+          ) : null}
           <div className="flex items-center gap-3 text-sm text-text-secondary">
             {countdown ? <span>倒數 {countdown}</span> : null}
             <span>同步版本 {state.version}</span>
@@ -395,6 +402,7 @@ export function StudentSessionPage() {
       state={state}
       whiteboardToken={whiteboardToken}
       whiteboards={whiteboards.data}
+      onBackToWorkspace={() => navigate('/student')}
       onSendCommand={(type, payload, clientMutationId) =>
         client?.send(type, payload, clientMutationId)
       }

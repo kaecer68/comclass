@@ -33,23 +33,15 @@ describe('tenant administration overview and role changes', () => {
     const orgId = reg.json().user.orgId as string;
     const adminId = reg.json().user.id as string;
 
-    const denied = await app.inject({
+    // M3.5-fix：新機構創始人即為 org_admin，可直接進入 /school 管理
+    const founderOverview = await app.inject({
       method: 'GET',
       url: '/api/v1/admin/overview',
       headers: { authorization: `Bearer ${reg.json().token}` },
     });
-    expect(denied.statusCode).toBe(403);
-
-    await withTenantContext(db, { orgId, userId: adminId }, async (tx) => {
-      await tx.update(users).set({ role: 'org_admin' }).where(eq(users.id, adminId));
-    });
-    const login = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: { email: `admin-${stamp}@edu.tw`, password: 'Password123!' },
-    });
-    expect(login.statusCode).toBe(200);
-    const adminToken = login.json().token as string;
+    expect(founderOverview.statusCode).toBe(200);
+    expect(founderOverview.json().viewerRole).toBe('org_admin');
+    const adminToken = reg.json().token as string;
 
     const targetId = randomUUID();
     await withTenantContext(db, { orgId, userId: adminId }, async (tx) => {

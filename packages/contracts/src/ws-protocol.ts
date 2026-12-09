@@ -24,6 +24,19 @@ export const SessionStatusSchema = z.enum([
   'ended',
 ]);
 
+/**
+ * REST PATCH /sessions/:id/status 成功後，API 透過 Redis 廣播給 realtime 的外部訊號。
+ * 持有房間 lease 的 realtime 節點收到後套用相同狀態機並持久化 session.status_changed 事件。
+ */
+export const SESSION_EXTERNAL_CHANNEL_PREFIX = 'comclass:session-external:';
+
+export const SessionExternalSignalSchema = z.object({
+  sessionId: z.string().min(1),
+  status: SessionStatusSchema,
+  nonce: z.string().min(1),
+});
+export type SessionExternalSignal = z.infer<typeof SessionExternalSignalSchema>;
+
 export const ProjectorViewSchema = z.enum([
   'block',
   'spotlight',

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  courseEnrollments,
+  courses,
   lessons,
   quizSubmissions,
   sessionParticipants,
@@ -9,24 +11,32 @@ import {
   users,
   withTenantContext,
 } from '@comclass/db';
-import type { Database } from '@comclass/db';
+import type { Database, TenantTransaction } from '@comclass/db';
 import {
   CreateSessionSchema,
+  EnterSessionResponseSchema,
   JoinSessionSchema,
   PairProjectorSchema,
   PreClassSummarySchema,
+  SessionListItemSchema,
+  SessionListQuerySchema,
+  UpdateSessionStatusSchema,
   createApiError,
 } from '@comclass/contracts';
 import type {
   CreateSessionInput,
+  EnterSessionResponse,
   JoinSessionResponse,
   PairProjectorInput,
   PairProjectorResponse,
   SessionCreationResponse,
+  SessionListItem,
+  UpdateSessionStatusInput,
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireSessionScope, requireTeacher } from '../auth/guard.js';
+import { requireAuth, requireTeacher } from '../auth/guard.js';
+import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
 import { summarizePreClass } from './pre-class-summary.js';
@@ -37,7 +47,14 @@ const PAIRING_TTL_MS = 10 * 60 * 1000;
 
 export function registerSessionRoutes(
   app: FastifyInstance,
-  deps: { db: Database; jwtSecret: string },
+  deps: {
+    db: Database;
+    jwtSecret: string;
+    publishExternalSignal?: (signal: {
+      sessionId: string;
+      status: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+    }) => Promise<void>;
+  },
 ) {
   app.post(
     '/api/v1/sessions',
@@ -61,6 +78,34 @@ export function registerSessionRoutes(
               const lesson = lessonRows[0];
               if (!lesson) throw new AppError('NOT_FOUND', '找不到教案', 404);
 
+              const courseRows = body.courseId
+                ? await tx.select().from(courses).where(eq(courses.id, body.courseId))
+                : [];
+              const course = courseRows[0];
+              if (body.courseId && !course) {
+                throw new AppError('NOT_FOUND', '找不到班級', 404);
+              }
+              if (
+                course &&
+                auth.role !== 'org_admin' &&
+                auth.role !== 'super_admin' &&
+                course.createdBy !== auth.sub
+              ) {
+                const memberRows = await tx
+                  .select()
+                  .from(courseEnrollments)
+                  .where(
+                    and(
+                      eq(courseEnrollments.courseId, course.id),
+                      eq(courseEnrollments.userId, auth.sub),
+                    ),
+                  );
+                const memberRole = memberRows[0]?.courseRole;
+                if (memberRole !== 'teacher' && memberRole !== 'co_teacher') {
+                  throw new AppError('FORBIDDEN', '您不是這個班級的教師', 403);
+                }
+              }
+
               const userRows = await tx
                 .select({ displayName: users.displayName })
                 .from(users)
@@ -83,6 +128,8 @@ export function registerSessionRoutes(
                 id: sessionId,
                 orgId: auth.orgId,
                 lessonId: lesson.id,
+                courseId: course?.id ?? null,
+                scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null,
                 lessonSnapshotJson: snapshot,
                 leadTeacherId: auth.sub,
                 status,
@@ -285,6 +332,330 @@ export function registerSessionRoutes(
     },
   );
 
+  app.get('/api/v1/sessions', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const query = SessionListQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂查詢參數錯誤', request.id));
+    }
+
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .orderBy(desc(sessions.createdAt));
+        const lessonRows = await tx
+          .select({ id: lessons.id, title: lessons.title })
+          .from(lessons);
+        const courseRows = await tx
+          .select({ id: courses.id, name: courses.name })
+          .from(courses);
+        const enrollmentRows = await tx
+          .select({
+            courseId: courseEnrollments.courseId,
+            courseRole: courseEnrollments.courseRole,
+          })
+          .from(courseEnrollments)
+          .where(eq(courseEnrollments.userId, auth.sub));
+        return { sessionRows, lessonRows, courseRows, enrollmentRows };
+      },
+    );
+
+    const lessonMap = new Map(result.lessonRows.map((lesson) => [lesson.id, lesson.title]));
+    const courseMap = new Map(result.courseRows.map((course) => [course.id, course.name]));
+    const teacherCourseIds = new Set(
+      result.enrollmentRows
+        .filter((entry) => entry.courseRole !== 'student')
+        .map((entry) => entry.courseId),
+    );
+    const studentCourseIds = new Set(
+      result.enrollmentRows
+        .filter((entry) => entry.courseRole === 'student')
+        .map((entry) => entry.courseId),
+    );
+
+    let visible = result.sessionRows;
+    if (auth.role === 'teacher') {
+      visible = visible.filter(
+        (session) =>
+          session.leadTeacherId === auth.sub ||
+          (session.courseId !== null && teacherCourseIds.has(session.courseId)),
+      );
+    } else if (auth.role === 'student') {
+      visible = visible.filter(
+        (session) =>
+          session.status !== 'scheduled' &&
+          session.courseId !== null &&
+          studentCourseIds.has(session.courseId),
+      );
+    } else if (auth.role === 'parent') {
+      visible = [];
+    }
+    if (query.data.courseId) {
+      visible = visible.filter((session) => session.courseId === query.data.courseId);
+    }
+    if (query.data.status) {
+      visible = visible.filter((session) => session.status === query.data.status);
+    }
+
+    const items: SessionListItem[] = visible.map((session) => ({
+      id: session.id,
+      lessonId: session.lessonId,
+      lessonTitle: lessonMap.get(session.lessonId) ?? '未命名教案',
+      courseId: session.courseId,
+      courseName: session.courseId ? courseMap.get(session.courseId) ?? null : null,
+      status: session.status,
+      joinCode: session.joinCode,
+      activeBlockId: session.activeBlockId,
+      scheduledAt: session.scheduledAt?.toISOString() ?? null,
+      startedAt: session.startedAt?.toISOString() ?? null,
+      endedAt: session.endedAt?.toISOString() ?? null,
+      createdAt: session.createdAt.toISOString(),
+    }));
+    return reply.send(SessionListItemSchema.array().parse(items));
+  });
+
+  app.post('/api/v1/sessions/:id/enter', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+    }
+
+    const entered = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+
+        const userRows = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, auth.sub));
+        const user = userRows[0];
+        if (!user) throw new AppError('NOT_FOUND', '找不到使用者', 404);
+
+        let nodeRole: 'lead' | 'student';
+        let displayName = user.displayName;
+        let anonAlias = '';
+        let participantId = '';
+        // 先取課堂級鎖再查既有參與者，避免連點產生重複列（partial unique index 為第二道防線）
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${session.id}, 0))`,
+        );
+        const existingRows = await tx
+          .select()
+          .from(sessionParticipants)
+          .where(
+            and(
+              eq(sessionParticipants.sessionId, session.id),
+              eq(sessionParticipants.userId, auth.sub),
+            ),
+          );
+        let participant = existingRows[0];
+
+        if (auth.role === 'teacher' || auth.role === 'org_admin' || auth.role === 'super_admin') {
+          if (!(await canManageSession(tx, auth, session))) {
+            throw new AppError('FORBIDDEN', '您無權進入這個課堂', 403);
+          }
+          nodeRole = 'lead';
+          if (!participant) {
+            const insertedRows = await tx
+              .insert(sessionParticipants)
+              .values({
+                sessionId: session.id,
+                orgId: auth.orgId,
+                userId: auth.sub,
+                displayName,
+                anonAlias: 'T-01',
+                nodeRole: 'lead',
+                inPhysicalRoom: true,
+                isGuest: false,
+              })
+              .returning();
+            participant = insertedRows[0];
+          }
+          if (!participant) throw new AppError('INTERNAL_ERROR', '無法建立課堂參與者', 500);
+          participantId = participant.id;
+          anonAlias = participant.anonAlias;
+          displayName = participant.displayName;
+        } else if (auth.role === 'student') {
+          if (session.status === 'scheduled') {
+            throw new AppError('FORBIDDEN', '課堂尚未開放，請等候教師開課', 403);
+          }
+          if (!session.courseId) {
+            throw new AppError('FORBIDDEN', '此課堂需使用 6 碼進班碼', 403);
+          }
+          const enrollmentRows = await tx
+            .select()
+            .from(courseEnrollments)
+            .where(
+              and(
+                eq(courseEnrollments.courseId, session.courseId),
+                eq(courseEnrollments.userId, auth.sub),
+                eq(courseEnrollments.courseRole, 'student'),
+              ),
+            );
+          if (!enrollmentRows[0]) {
+            throw new AppError('FORBIDDEN', '您不在這個課堂的班級名冊', 403);
+          }
+          nodeRole = 'student';
+          if (!participant) {
+            const totals = await tx
+              .select({ value: count() })
+              .from(sessionParticipants)
+              .where(
+                and(
+                  eq(sessionParticipants.sessionId, session.id),
+                  eq(sessionParticipants.nodeRole, 'student'),
+                ),
+              );
+            const insertedRows = await tx
+              .insert(sessionParticipants)
+              .values({
+                sessionId: session.id,
+                orgId: auth.orgId,
+                userId: auth.sub,
+                displayName,
+                anonAlias: studentAlias(Number(totals[0]?.value ?? 0) + 1),
+                nodeRole: 'student',
+                inPhysicalRoom: true,
+                isGuest: false,
+              })
+              .returning();
+            participant = insertedRows[0];
+          }
+          if (!participant) throw new AppError('INTERNAL_ERROR', '無法建立課堂參與者', 500);
+          participantId = participant.id;
+          anonAlias = participant.anonAlias;
+          displayName = participant.displayName;
+        } else {
+          throw new AppError('FORBIDDEN', '此角色不可進入課堂', 403);
+        }
+
+        return {
+          sessionId: session.id,
+          participantId,
+          nodeRole,
+          status: session.status,
+          activeBlockId: session.activeBlockId,
+          anonAlias,
+          displayName,
+        };
+      },
+    );
+
+    const wsToken = await signToken(
+      {
+        sub: auth.sub,
+        orgId: auth.orgId,
+        role: auth.role,
+        sessionId: entered.sessionId,
+        participantId: entered.participantId,
+        nodeRole: entered.nodeRole,
+        displayName: entered.displayName,
+        anonAlias: entered.anonAlias,
+        inPhysicalRoom: true,
+      },
+      deps.jwtSecret,
+    );
+    const response: EnterSessionResponse = {
+      ...entered,
+      wsToken,
+    };
+    return reply.send(EnterSessionResponseSchema.parse(response));
+  });
+
+  app.patch(
+    '/api/v1/sessions/:id/status',
+    { schema: { body: UpdateSessionStatusSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = SessionParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply
+          .status(400)
+          .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+      }
+      const body = request.body as UpdateSessionStatusInput;
+      const updated = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const sessionRows = await tx
+            .select()
+            .from(sessions)
+            .where(eq(sessions.id, params.data.id));
+          const session = sessionRows[0];
+          if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+          if (!(await canManageSession(tx, auth, session))) {
+            throw new AppError('FORBIDDEN', '僅課堂教師可切換狀態', 403);
+          }
+          if (session.status === 'ended' && body.status !== 'ended') {
+            throw new AppError('CONFLICT', '課堂已結束，不可重新開始', 409);
+          }
+
+          const blocks = session.lessonSnapshotJson.blocks;
+          const firstInClass = blocks.find((block) => block.phase === 'in_class')?.id ?? null;
+          const firstPreClass = blocks.find((block) => block.phase === 'pre_class')?.id ?? null;
+          const set: Partial<typeof sessions.$inferInsert> = {
+            status: body.status,
+          };
+          if (body.status === 'live') {
+            if (!session.activeBlockId || !blocks.some((block) => block.id === session.activeBlockId && block.phase === 'in_class')) {
+              set.activeBlockId = firstInClass;
+            }
+            if (!session.startedAt) set.startedAt = new Date();
+          } else if (body.status === 'pre_class' && !session.activeBlockId) {
+            set.activeBlockId = firstPreClass;
+          } else if (body.status === 'ended') {
+            set.endedAt = new Date();
+          }
+
+          const rows = await tx
+            .update(sessions)
+            .set(set)
+            .where(eq(sessions.id, session.id))
+            .returning({
+              id: sessions.id,
+              status: sessions.status,
+              activeBlockId: sessions.activeBlockId,
+              startedAt: sessions.startedAt,
+              endedAt: sessions.endedAt,
+            });
+          const row = rows[0];
+          if (!row) throw new AppError('INTERNAL_ERROR', '更新課堂狀態失敗', 500);
+          return {
+            id: row.id,
+            status: row.status,
+            activeBlockId: row.activeBlockId,
+            startedAt: row.startedAt?.toISOString() ?? null,
+            endedAt: row.endedAt?.toISOString() ?? null,
+          };
+        },
+      );
+      // 通知線上房間的 realtime 節點同步狀態（fire-and-forget，不阻斷 REST 回應）
+      if (deps.publishExternalSignal) {
+        deps
+          .publishExternalSignal({ sessionId: updated.id, status: updated.status })
+          .catch(() => undefined);
+      }
+      return reply.send(updated);
+    },
+  );
+
   app.get('/api/v1/sessions/:id/pre-class-summary', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
@@ -294,7 +665,10 @@ export function registerSessionRoutes(
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    requireSessionScope(auth, params.data.id);
+    // wsToken（內含 sessionId claim）必須與目標課堂一致；一般登入 JWT 改以課堂管理權限驗證
+    if (auth.sessionId && auth.sessionId !== params.data.id) {
+      throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
+    }
 
     const summary = await withTenantContext(
       deps.db,
@@ -306,6 +680,9 @@ export function registerSessionRoutes(
           .where(eq(sessions.id, params.data.id));
         const session = sessionRows[0];
         if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        if (!(await canManageSession(tx, auth, session))) {
+          throw new AppError('FORBIDDEN', '僅課堂教師可查看課前學情', 403);
+        }
         const participants = await tx
           .select({ id: sessionParticipants.id, nodeRole: sessionParticipants.nodeRole })
           .from(sessionParticipants)
@@ -355,6 +732,27 @@ export function registerSessionRoutes(
     if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到課堂', request.id));
     return reply.send(row);
   });
+}
+
+async function canManageSession(
+  tx: TenantTransaction,
+  auth: AuthClaims,
+  session: typeof sessions.$inferSelect,
+): Promise<boolean> {
+  if (auth.role === 'org_admin' || auth.role === 'super_admin') return true;
+  if (session.leadTeacherId === auth.sub) return true;
+  if (!session.courseId) return false;
+  const rows = await tx
+    .select()
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.courseId, session.courseId),
+        eq(courseEnrollments.userId, auth.sub),
+      ),
+    );
+  const role = rows[0]?.courseRole;
+  return role === 'teacher' || role === 'co_teacher';
 }
 
 function isUniqueViolation(error: unknown): boolean {

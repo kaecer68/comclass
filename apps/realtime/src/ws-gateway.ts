@@ -20,6 +20,7 @@ import {
   RoomLeaseUnavailableError,
   type RoomLease,
 } from './room-lease.js';
+import { subscribeExternalSignals } from './external-signal.js';
 import {
   attachWhiteboardSocket,
   createWhiteboardHocuspocus,
@@ -48,13 +49,15 @@ const WsClaimsSchema = z.object({
 export interface RealtimeDeps {
   jwtSecret: string;
   eventBus: EventBus;
+  /** 訂閱 REST 狀態切換外部訊號的 Redis URL；未設定時停用（測試用記憶體模式） */
+  externalSignalUrl?: string;
   loadInitialSession: (sessionId: string, orgId: string) => Promise<InternalRoomState>;
   persistEvent: (input: {
     sessionId: string;
     orgId: string;
     event: RoomEvent;
     version: number;
-    actorParticipantId: string;
+    actorParticipantId: string | null;
   }) => Promise<void>;
   persistSubmission?: (input: {
     sessionId: string;
@@ -151,7 +154,45 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           actor.replaceState(message.state);
           broadcast(sessionId);
         });
-        unsubscribers.set(sessionId, unsubscribe);
+        let unsubscribeExternal: (() => Promise<void>) | null = null;
+        if (deps.externalSignalUrl) {
+          unsubscribeExternal = await subscribeExternalSignals(
+            deps.externalSignalUrl,
+            sessionId,
+            (signal) => {
+              // 與 WS 指令共用序列化管線，保證事件持久化與跨節點同步一致
+              enqueueSessionCommand(sessionId, async () => {
+                const result = actor.applyExternalStatus(signal.status);
+                if (!result.ok || !result.state) return;
+                if (result.event) {
+                  try {
+                    await deps.persistEvent({
+                      sessionId,
+                      orgId: orgId,
+                      event: result.event,
+                      version: result.version,
+                      actorParticipantId: null,
+                    });
+                  } catch {
+                    return;
+                  }
+                }
+                actor.replaceState(result.state);
+                rebindViewers(sessionId, result.state);
+                broadcast(sessionId);
+                await deps.eventBus.publish({
+                  sessionId,
+                  originNodeId: nodeId,
+                  state: actor.getState(),
+                });
+              });
+            },
+          );
+        }
+        unsubscribers.set(sessionId, async () => {
+          await unsubscribe();
+          if (unsubscribeExternal) await unsubscribeExternal();
+        });
         const renewal = setInterval(() => {
           void renewLease(sessionId);
         }, LEASE_RENEW_MS);

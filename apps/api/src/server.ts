@@ -3,6 +3,7 @@ import { parseEnv } from '@comclass/contracts';
 import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
 import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
+import { createExternalSignalPublisher } from './modules/sessions/external-signal.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -15,9 +16,11 @@ const media = createMediaService({
   secretAccessKey: env.S3_SECRET_ACCESS_KEY,
   redisUrl: env.REDIS_URL,
 });
+const externalSignals = createExternalSignalPublisher(env.REDIS_URL);
 const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
+  publishExternalSignal: externalSignals.publish,
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,
@@ -29,6 +32,7 @@ async function shutdown(signal: string) {
   app.log.info({ signal }, '關閉 API 服務');
   await app.close();
   await media.close();
+  await externalSignals.close();
   await pool.end();
   process.exit(0);
 }

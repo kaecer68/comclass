@@ -1,15 +1,31 @@
 import type {
   AdminOrg,
   AdminOverview,
+  AuthMeResponse,
   AuthResponse,
+  Course,
+  CourseDetail,
+  CourseMember,
+  CreateCourseInput,
   CreateLessonInput,
+  CreateParentLinkInput,
+  CreateSessionInput,
+  EnrollCourseResponse,
+  EnterSessionResponse,
   JoinSessionInput,
   JoinSessionResponse,
+  Lesson,
+  ParentLink,
+  ParentOverview,
   PairProjectorResponse,
   PreClassSummary,
+  ReviewParentLinkInput,
   SessionCreationResponse,
   SessionGroupInput,
   SessionGroupsResponse,
+  SessionListItem,
+  UpdateCourseInput,
+  UpdateLessonInput,
   WhiteboardDocumentsResponse,
   MediaAsset,
   MediaUploadTicket,
@@ -95,6 +111,147 @@ export const apiClient = {
     });
   },
 
+  getMe(authToken?: string | null) {
+    return request<AuthMeResponse>('/auth/me', {}, authToken);
+  },
+
+  listLessons(authToken?: string | null) {
+    return request<Lesson[]>('/lessons', {}, authToken);
+  },
+
+  getLesson(id: string, authToken?: string | null) {
+    return request<Lesson>(`/lessons/${id}`, {}, authToken);
+  },
+
+  updateLesson(id: string, input: UpdateLessonInput, authToken?: string | null) {
+    return request<Lesson>(
+      `/lessons/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  duplicateLesson(id: string, authToken?: string | null) {
+    return request<Lesson>(`/lessons/${id}/duplicate`, { method: 'POST' }, authToken);
+  },
+
+  listCourses(authToken?: string | null) {
+    return request<Course[]>('/courses', {}, authToken);
+  },
+
+  createCourse(input: CreateCourseInput, authToken?: string | null) {
+    return request<Course>(
+      '/courses',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  getCourse(id: string, authToken?: string | null) {
+    return request<CourseDetail>(`/courses/${id}`, {}, authToken);
+  },
+
+  updateCourse(id: string, input: UpdateCourseInput, authToken?: string | null) {
+    return request<Course>(
+      `/courses/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  enrollCourseByCode(enrollCode: string, authToken?: string | null) {
+    return request<EnrollCourseResponse>(
+      '/courses/enroll-by-code',
+      { method: 'POST', body: JSON.stringify({ enrollCode }) },
+      authToken,
+    );
+  },
+
+  lookupCourseMember(courseId: string, email: string, authToken?: string | null) {
+    return request<{ id: string; displayName: string; role: string }>(
+      `/courses/${courseId}/member-lookup?email=${encodeURIComponent(email)}`,
+      {},
+      authToken,
+    );
+  },
+
+  addCourseMember(
+    courseId: string,
+    input: { userId: string; courseRole?: 'teacher' | 'co_teacher' | 'student' },
+    authToken?: string | null,
+  ) {
+    return request<CourseMember>(
+      `/courses/${courseId}/members`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  removeCourseMember(courseId: string, userId: string, authToken?: string | null) {
+    return request<void>(
+      `/courses/${courseId}/members/${userId}`,
+      { method: 'DELETE' },
+      authToken,
+    );
+  },
+
+  listSessions(
+    filters: { courseId?: string; status?: string } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (filters.courseId) query.set('courseId', filters.courseId);
+    if (filters.status) query.set('status', filters.status);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<SessionListItem[]>(`/sessions${suffix}`, {}, authToken);
+  },
+
+  enterSession(sessionId: string, authToken?: string | null) {
+    return request<EnterSessionResponse>(
+      `/sessions/${sessionId}/enter`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  updateSessionStatus(sessionId: string, status: string, authToken?: string | null) {
+    return request<{
+      id: string;
+      status: string;
+      activeBlockId: string | null;
+      startedAt: string | null;
+      endedAt: string | null;
+    }>(
+      `/sessions/${sessionId}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      authToken,
+    );
+  },
+
+  listParentLinks(authToken?: string | null) {
+    return request<ParentLink[]>('/parent-links', {}, authToken);
+  },
+
+  createParentLink(input: CreateParentLinkInput, authToken?: string | null) {
+    return request<ParentLink>(
+      '/parent-links',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  reviewParentLink(id: string, input: ReviewParentLinkInput, authToken?: string | null) {
+    return request<ParentLink>(
+      `/parent-links/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  getParentOverview(authToken?: string | null) {
+    return request<ParentOverview>('/parent/overview', {}, authToken);
+  },
+
   createLesson(input: CreateLessonInput) {
     return request<{ id: string; title: string }>('/lessons', {
       method: 'POST',
@@ -102,10 +259,11 @@ export const apiClient = {
     });
   },
 
-  createSession(lessonId: string) {
+  createSession(input: string | CreateSessionInput) {
+    const payload = typeof input === 'string' ? { lessonId: input } : input;
     return request<SessionCreationResponse>('/sessions', {
       method: 'POST',
-      body: JSON.stringify({ lessonId }),
+      body: JSON.stringify(payload),
     });
   },
 

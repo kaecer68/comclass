@@ -269,7 +269,7 @@ export interface InternalRoomState {
 1. **`organizations`** `[M1]`：`id`, `slug`, `name`, `plan` (`self_hosted` | `free_edu` | `hosted_ai`), `settings_json`, `created_at`
 2. **`users`** `[M1]`：`id`, `org_id`, `email`, `password_hash` (自架/開發模式用, nullable), `display_name`, `role` (`super_admin` | `org_admin` | `teacher` | `student` | `parent`), `oidc_provider`, `oidc_sub`, `created_at`
 3. **`lessons`** `[M1]`：`id`, `org_id`, `author_id`, `title`, `subject`, `grade_band`, `ast_json` (JSONB), `version`, `visibility` (`private` | `org_plc` | `public`), `content_license` (`cc_by` | `cc_by_sa` | `cc_by_nc_sa` | `all_rights_reserved`), `forked_from_id`, `created_at`, `updated_at`
-4. **`sessions`** `[M1]`：`id`, `org_id`, `lesson_id`, `lesson_snapshot_json` (JSONB，開課即凍結), `lead_teacher_id`, `status`, `join_code`, `pairing_code`, `pairing_expires_at`, `active_block_id`, `started_at`, `ended_at`
+4. **`sessions`** `[M1]` `[M3.5]`: `id`, `org_id`, `lesson_id`, `course_id` (nullable FK `[M3.5]`), `scheduled_at` (nullable timestamptz `[M3.5]`), `lesson_snapshot_json` (JSONB，開課即凍結), `lead_teacher_id`, `status`, `join_code`, `pairing_code`, `pairing_expires_at`, `active_block_id`, `started_at`, `ended_at`
 5. **`session_participants`** `[M1]`：`id`, `session_id`, `org_id`, `user_id` (nullable for guest), `display_name`, `anon_alias` (`S-01` 等，建立時生成), `node_role`, `in_physical_room` (boolean), `is_guest`, `expires_at`（匿名訪客預設 +30 天）, `joined_at`
 6. **`session_events`** `[M1]`（append-only Event Log / xAPI 形狀）：`id`, `session_id`, `org_id`, `version`, `actor_participant_id`, `verb`, `object_type`, `object_id`, `payload_json`, `created_at`
 7. **`quiz_submissions`** `[M1]`：`id`, `session_id`, `org_id`, `block_id`, `participant_id`, `answers_json`, `client_mutation_id` (UNIQUE 冪等鍵), `submitted_at`
@@ -280,6 +280,9 @@ export interface InternalRoomState {
 12. **`curriculum_embeddings`** `[M5]`：`id`, `code`, `stage`, `domain`, `description`, `embedding` (`vector(1536)`)
 13. **`ai_artifacts`** `[M6/M8]`（評語、家長報告、歷程草稿）：`id`, `org_id`, `session_id`, `student_user_id`, `artifact_type`, `status` (`draft` | `teacher_approved` | `published`), `content_json`, `approved_by`, `approved_at`
 14. **`org_api_keys`** `[M6]`（BYOK 信封加密）：`id`, `org_id`, `provider`, `encrypted_dek`, `ciphertext`, `iv`, `auth_tag`, `created_by`, `revoked_at`
+15. **`courses`** `[M3.5]`（班級／課程骨幹）：`id`, `org_id`, `name`, `subject`, `grade_band`, `academic_term`, `enroll_code` (`org_id + enroll_code` 唯一), `created_by`, `archived_at`, `created_at`, `updated_at`
+16. **`course_enrollments`** `[M3.5]`（班級師生名冊）：`id`, `org_id`, `course_id`, `user_id`, `course_role` (`teacher` | `co_teacher` | `student`), `enrolled_at`
+17. **`parent_student_links`** `[M3.5]`（親子綁定與機構核准）：`id`, `org_id`, `parent_user_id`, `student_user_id`, `status` (`pending` | `approved` | `revoked`), `approved_by`, `approved_at`, `created_at`
 
 ### 5.2 Row-Level Security（RLS）強制機制
 
@@ -346,6 +349,21 @@ export interface InternalRoomState {
 4. **錯誤回饋**：
    - 後端統一回傳標準 JSON 錯誤結構：`{ error: { code: string, message: string, details?: unknown, requestId: string } }`。
    - 前端統一透過 `ToastProvider` 呈現操作回饋與可恢復錯誤（斷線重連中、權限不足、儲存成功）。
+
+### 7.1 多角色資訊架構與路由分流（Role Gateway & App Shell，`[M3.5]`）
+
+為避免所有使用者被導向單一編輯器，前端採「**公共分流門面 + 四大角色工作台（App Shell）+ 無干擾即時課堂終端**」三層路由架構：
+
+1. **公共門面與統一登入分流**：
+   - `/`（`LandingPage`）：角色導向首頁，提供教師／學校登入、學生進班（6 碼快進或實名登入）、教室大屏配對、家長登入四大入口。
+   - `/login`（`LoginPage`）：統一登入與 OIDC 回跳後，透過 `GET /api/v1/auth/me` 取得機構與角色並自動導流：`super_admin` / `org_admin` → `/school`、`teacher` → `/teacher`、`student` → `/student`、`parent` → `/parent`。
+2. **四大角色工作台（共用 `RoleShell` 與 `RoleGuard` 路由守門）**：
+   - **學校端 `/school/*`**：`/school`（機構總覽）、`/school/courses`（開班與指派師生）、`/school/users`（人員／角色／親子綁定核准）、`/school/portfolios`（全校課堂與歷程治理總覽）。
+   - **教師端 `/teacher/*`**：`/teacher`（今日排課與進行中課堂）、`/teacher/courses`（我的班級與學生名冊）、`/teacher/lessons`（教案庫管理）、`/teacher/lessons/new` 與 `/teacher/lessons/:id/edit`（積木備課工坊）、`/teacher/sessions`（課堂管理與一鍵開課）、`/teacher/students`（班級學情與課前雷達）。
+   - **學生端 `/student/*`**：`/student`（今日課堂一鍵簽到進入）、`/student/courses`（我的班級與輸入班級碼加入）、`/student/pre-class`（翻轉學習待預習清單）、`/student/review`（課後唯讀回放清單）、`/student/portfolio`（個人學習足跡）。
+   - **家長端 `/parent/*`**：`/parent`（已核准孩子切換器與近期上課摘要）、`/parent/reports`（教師核准報告區；未經核准草稿 0 洩漏）。
+3. **無干擾即時課堂終端與相容轉導**：
+   - `/sessions/:id/lead`、`/projector`、`/sessions/:id/projector`、`/join`、`/sessions/:id/student` 維持無側邊欄全螢幕專注模式，僅在頂部補充「返回對應工作台」按鈕；舊路徑 `/admin` → `/school`、`/lessons/new` → `/teacher/lessons/new` 保留相容轉導。
 
 ---
 

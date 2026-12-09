@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   ProjectedRoomState,
@@ -29,6 +29,7 @@ export interface LeadConsoleViewProps {
   whiteboards?: WhiteboardDocumentsResponse | null;
   onReloadWhiteboards?: () => void;
   preClassSummary?: PreClassSummary | null;
+  onBackToWorkspace?: () => void;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -191,6 +192,7 @@ export function LeadConsoleView({
   whiteboards = null,
   onReloadWhiteboards,
   preClassSummary = null,
+  onBackToWorkspace,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
 
@@ -228,6 +230,11 @@ export function LeadConsoleView({
       <GlassPanel className="sticky top-3 z-20 rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
+            {onBackToWorkspace ? (
+              <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
+                返回教師工作台
+              </Button>
+            ) : null}
             <Button
               variant={state.screenLocked ? 'lock' : 'primary'}
               disabled={readOnly}
@@ -595,6 +602,7 @@ interface StoredLeadSession {
 
 export function LeadConsolePage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
@@ -654,6 +662,7 @@ export function LeadConsolePage() {
       whiteboards={whiteboards.data}
       onReloadWhiteboards={whiteboards.reload}
       preClassSummary={preClassSummary}
+      onBackToWorkspace={() => navigate('/teacher')}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {
         client?.send('control.end_session', {});
