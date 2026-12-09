@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createDb, withTenantContext, organizations, lessons } from '../index.js';
 
 const ORG_A = '0193f000-0000-7000-8000-000000000101';
@@ -25,6 +25,42 @@ describe('PostgreSQL RLS multi-tenant isolation', () => {
 
   afterAll(async () => {
     await pool.end();
+  });
+
+  it('forces RLS on every tenant table and keeps the app role non-superuser', async () => {
+    const tables = (
+      await db.execute<{ relname: string }>(sql`
+        SELECT c.relname
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND c.relkind = 'r'
+          AND c.relrowsecurity
+          AND c.relforcerowsecurity
+      `)
+    ).rows.map((row) => row.relname);
+    for (const table of [
+      'users',
+      'lessons',
+      'sessions',
+      'session_participants',
+      'session_events',
+      'quiz_submissions',
+      'audit_logs',
+      'whiteboard_documents',
+      'session_groups',
+      'media_assets',
+    ]) {
+      expect(tables, table).toContain(table);
+    }
+
+    const role = (
+      await db.execute<{ rolsuper: boolean; rolbypassrls: boolean }>(sql`
+        SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'comclass_app'
+      `)
+    ).rows[0];
+    expect(role?.rolsuper).toBe(false);
+    expect(role?.rolbypassrls).toBe(false);
   });
 
   it('prevents Org B from reading or updating Org A lessons', async () => {
