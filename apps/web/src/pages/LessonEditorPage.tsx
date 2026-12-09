@@ -169,6 +169,10 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('自然');
   const [gradeBand, setGradeBand] = useState('國中');
+  const [visibility, setVisibility] = useState<'private' | 'org_plc' | 'public'>('private');
+  const [contentLicense, setContentLicense] = useState<
+    'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved'
+  >('cc_by_sa');
   const [blocks, setBlocks] = useState<LessonBlock[]>([]);
   const [launching, setLaunching] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -196,6 +200,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           setTitle(lesson.title);
           setSubject(lesson.subject);
           setGradeBand(lesson.gradeBand);
+          setVisibility(lesson.visibility);
+          setContentLicense(lesson.contentLicense);
           setBlocks(lesson.ast.blocks as LessonBlock[]);
           // 從教案列表「開課」進入（?launch=1）：停留在編輯器並提示老師確認班級與模式，
           // 避免載入瞬間就以「未選班級 + live」直接跳走開課
@@ -282,8 +288,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       title: title.trim(),
       subject,
       gradeBand,
-      visibility: 'private',
-      contentLicense: 'cc_by_sa',
+      visibility,
+      contentLicense,
       ast: { schemaVersion: 1, blocks: blocks.map((block, order) => ({ ...block, order })) },
     };
   }
@@ -402,6 +408,41 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
               <option>國小</option>
               <option>國中</option>
               <option>高中</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">
+            公開範圍
+            <select
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+              value={visibility}
+              onChange={(event) =>
+                setVisibility(event.target.value as 'private' | 'org_plc' | 'public')
+              }
+            >
+              <option value="private">僅自己</option>
+              <option value="org_plc">機構內共享</option>
+              <option value="public">公開（社群可衍生）</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">
+            授權條款
+            <select
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+              value={contentLicense}
+              onChange={(event) =>
+                setContentLicense(
+                  event.target.value as
+                    | 'cc_by'
+                    | 'cc_by_sa'
+                    | 'cc_by_nc_sa'
+                    | 'all_rights_reserved',
+                )
+              }
+            >
+              <option value="cc_by_sa">CC BY-SA（相同方式分享）</option>
+              <option value="cc_by">CC BY（姓名標示）</option>
+              <option value="cc_by_nc_sa">CC BY-NC-SA（非商業）</option>
+              <option value="all_rights_reserved">保留所有權利</option>
             </select>
           </label>
           <label className="grid gap-1 text-sm font-semibold">

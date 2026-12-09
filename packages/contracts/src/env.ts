@@ -56,6 +56,22 @@ export const EnvSchema = z.object({
   OIDC_DEX_CLIENT_ID: z.string().default('comclass'),
   OIDC_DEX_CLIENT_SECRET: z.string().optional(),
   OIDC_DEX_ISSUER: z.string().default('http://127.0.0.1:5556/dex'),
+  AI_BASE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  AI_API_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LLM_MODEL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  VISION_MODEL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   EMBEDDING_BASE_URL: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().url().optional(),

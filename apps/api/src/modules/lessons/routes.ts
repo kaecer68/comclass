@@ -82,7 +82,12 @@ export function registerLessonRoutes(
     const rows = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
-      async (tx) => tx.select().from(lessons).orderBy(lessons.createdAt),
+      async (tx) =>
+        tx
+          .select()
+          .from(lessons)
+          .where(eq(lessons.orgId, auth.orgId))
+          .orderBy(lessons.createdAt),
     );
     return reply.send(rows.map(toLessonDto));
   });
@@ -99,7 +104,11 @@ export function registerLessonRoutes(
     const rows = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
-      async (tx) => tx.select().from(lessons).where(eq(lessons.id, params.data.id)),
+      async (tx) =>
+        tx
+          .select()
+          .from(lessons)
+          .where(and(eq(lessons.id, params.data.id), eq(lessons.orgId, auth.orgId))),
     );
     const row = rows[0];
     if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到教案', request.id));
@@ -122,8 +131,40 @@ export function registerLessonRoutes(
       const rows = await withTenantContext(
         deps.db,
         { orgId: auth.orgId, userId: auth.sub },
-        async (tx) =>
-          tx
+        async (tx) => {
+          const currentRows = await tx
+            .select()
+            .from(lessons)
+            .where(and(eq(lessons.id, params.data.id), eq(lessons.authorId, auth.sub)));
+          const current = currentRows[0];
+          if (!current) return [];
+          // 衍生教案的授權條款不可放寬（與 /fork 同一授權鏈）
+          if (body.contentLicense !== undefined && body.contentLicense !== current.contentLicense) {
+            if (current.forkedFromId) {
+              const parentRows = await tx
+                .select({ contentLicense: lessons.contentLicense })
+                .from(lessons)
+                .where(eq(lessons.id, current.forkedFromId));
+              const parent = parentRows[0];
+              if (!parent) {
+                throw new AppError('FORBIDDEN', '無法驗證衍生來源的授權，禁止變更授權條款', 403);
+              }
+              const requested = body.contentLicense;
+              if (parent.contentLicense === 'cc_by_sa' && requested !== 'cc_by_sa') {
+                throw new AppError('FORBIDDEN', '此衍生教案的授權不允許放寬', 403);
+              }
+              if (parent.contentLicense === 'cc_by_nc_sa' && requested !== 'cc_by_nc_sa') {
+                throw new AppError('FORBIDDEN', '此衍生教案的授權不允許放寬', 403);
+              }
+              if (parent.contentLicense === 'cc_by' && requested === 'all_rights_reserved') {
+                throw new AppError('FORBIDDEN', '此衍生教案的授權不允許轉為保留所有權利', 403);
+              }
+              if (parent.contentLicense === 'all_rights_reserved') {
+                throw new AppError('FORBIDDEN', '此衍生教案的授權不允許變更', 403);
+              }
+            }
+          }
+          return tx
             .update(lessons)
             .set({
               ...(body.title === undefined ? {} : { title: body.title }),
@@ -137,7 +178,8 @@ export function registerLessonRoutes(
               updatedAt: new Date(),
             })
             .where(and(eq(lessons.id, params.data.id), eq(lessons.authorId, auth.sub)))
-            .returning(),
+            .returning();
+        },
       );
       const row = rows[0];
       if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到教案', request.id));
@@ -161,7 +203,7 @@ export function registerLessonRoutes(
         const sourceRows = await tx
           .select()
           .from(lessons)
-          .where(eq(lessons.id, params.data.id));
+          .where(and(eq(lessons.id, params.data.id), eq(lessons.orgId, auth.orgId)));
         const source = sourceRows[0];
         if (!source) return null;
         return tx

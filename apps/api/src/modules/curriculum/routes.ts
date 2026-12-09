@@ -5,7 +5,7 @@ import {
   CurriculumSearchResponseSchema,
   createApiError,
 } from '@comclass/contracts';
-import type { CurriculumSearchQuery } from '@comclass/contracts';
+import type { CurriculumSearchQuery, CurriculumSearchResponse } from '@comclass/contracts';
 import type { Database } from '@comclass/db';
 import { requireAuth, requireTeacher } from '../auth/guard.js';
 import type { EmbeddingClient } from '../ai/embeddings.js';
@@ -31,24 +31,27 @@ export function registerCurriculumRoutes(
       const literal = toVectorLiteral(vector);
       const rows = await deps.db.execute(sql`
         SELECT id, code, subject, stage, domain, text,
-               1 - (embedding <=> ${sql.raw(`'${literal}'::vector`)}) AS score
+               1 - (embedding <=> ${literal}::vector) AS score
         FROM curriculum_standards
         WHERE embedding IS NOT NULL
           ${query.subject ? sql`AND subject = ${query.subject}` : sql``}
           ${query.stage ? sql`AND stage = ${query.stage}` : sql``}
-        ORDER BY embedding <=> ${sql.raw(`'${literal}'::vector`)}
+        ORDER BY embedding <=> ${literal}::vector
         LIMIT ${query.limit}
       `);
-      return reply.send(
-        CurriculumSearchResponseSchema.parse({
-          query: query.q,
-          mode: 'vector',
-          results: mapRows(rows),
-        }),
-      );
+      const results = mapRows(rows);
+      if (results.length > 0) {
+        return reply.send(
+          CurriculumSearchResponseSchema.parse({
+            query: query.q,
+            mode: 'vector',
+            results,
+          }),
+        );
+      }
+      // 向量查空（語料未灌向量／維度不符）→ 自動降級詞彙模式
     }
 
-    // 降級：pg_trgm 詞彙相似度（開發／測試無 embeddings 端點）
     const rows = await deps.db.execute(sql`
       SELECT id, code, subject, stage, domain, text,
              similarity(text, ${query.q}) AS score
@@ -63,13 +66,12 @@ export function registerCurriculumRoutes(
       ORDER BY score DESC, code
       LIMIT ${query.limit}
     `);
-    return reply.send(
-      CurriculumSearchResponseSchema.parse({
-        query: query.q,
-        mode: 'lexical',
-        results: mapRows(rows),
-      }),
-    );
+    const response: CurriculumSearchResponse = {
+      query: query.q,
+      mode: 'lexical',
+      results: mapRows(rows),
+    };
+    return reply.send(CurriculumSearchResponseSchema.parse(response));
   });
 }
 
