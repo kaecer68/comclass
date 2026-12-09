@@ -292,7 +292,7 @@
    - `pre_class`：只選第一個 `phase = 'pre_class'` 積木；沒有就不露出積木。
    - `live`：只選第一個 `phase = 'in_class'` 積木；沒有就等教師手動切換。
 2. 新增兩個 lead-only WS 指令：`control.open_pre_class`（`scheduled → pre_class`）與 `control.start_session`（`scheduled/pre_class → live`）。`control.end_session` 為 `→ ended`。
-3. RoomActor 在 `status === 'ended'` 時拒絕所有變更指令（heartbeat/resync 除外），只保留唯讀狀態。學生提交測驗另檢查積木 phase：`pre_class` 僅收課前積木，`live/paused` 僅收課中積木；`scheduled` 不受理。
+3. RoomActor 在 `status === 'ended'` 時拒絕所有變更指令（heartbeat/resync 除外），只保留唯讀狀態；唯一例外是 lead 的 `control.goto_block`，用來在課後回放時切換積木，讓學生跟著看過去內容。學生提交測驗另檢查積木 phase：`pre_class` 僅收課前積木，`live/paused` 僅收課中積木；`scheduled` 不受理。
 4. `createEventPersister` 在寫入 `open_pre_class`、`start_session`、`end_session` 事件後，同步更新 `sessions.status`、`started_at`、`ended_at`。Session loader 也由事件重放狀態與 active block，DB 與事件兩邊一致。
 5. 瀏覽器「下課」改送 WS `control.end_session`，不再呼叫只更新 DB 的 REST `/end`；REST `/end` 保留給外部清理腳本，不廣播給已連線房間（已知限制，若日後需要即時 API 下課，應走 Redis 控制通道而不是直接更新 DB）。
 6. Worker 每小時維護新增 `cleanupExpiredGuests`：依 org RLS 刪除 `is_guest = true` 且 `expires_at <= now` 的參與者，先刪除其 `quiz_submissions`，避免匿名作答留存。

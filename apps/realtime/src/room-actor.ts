@@ -71,11 +71,15 @@ export class RoomActor {
     }
 
     if (this.state.status === 'ended') {
-      return {
-        ok: false,
-        errorCode: 'FORBIDDEN',
-        message: '課堂已結束，僅供唯讀回放',
-      };
+      const replayNavigation =
+        command.type === 'control.goto_block' && viewer.role === 'lead';
+      if (!replayNavigation) {
+        return {
+          ok: false,
+          errorCode: 'FORBIDDEN',
+          message: '課堂已結束，僅供唯讀回放',
+        };
+      }
     }
 
     if (TEACHER_ONLY.has(command.type) && viewer.role !== 'lead') {

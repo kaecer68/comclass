@@ -284,12 +284,21 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
       payload: {},
     });
     expect(ended.ok).toBe(true);
+    const replayGoto = actor.applyCommand(lead, {
+      type: 'control.goto_block',
+      requestId: 'r-post-goto',
+      payload: { blockId: 'b2' },
+    });
+    expect(replayGoto.ok).toBe(true);
+    expect(actor.getState().status).toBe('ended');
+    expect(actor.getState().activeBlockId).toBe('b2');
+
     for (const command of [
       { type: 'student.submit_quiz' as const, requestId: 'r-post-submit', clientMutationId: 'mut-post', payload: { blockId: 'b1', answers: { q1: 0 } } },
       { type: 'student.toggle_hand' as const, requestId: 'r-post-hand', payload: { raised: true } },
-      { type: 'control.goto_block' as const, requestId: 'r-post-goto', payload: { blockId: 'b2' } },
+      { type: 'control.goto_block' as const, requestId: 'r-post-student-goto', payload: { blockId: 'b1' } },
     ]) {
-      const result = actor.applyCommand(lead, command);
+      const result = actor.applyCommand(student, command);
       expect(result.ok).toBe(false);
     }
   });
