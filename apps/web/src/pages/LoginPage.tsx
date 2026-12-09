@@ -9,8 +9,21 @@ export interface OidcProviderSummary {
 }
 
 export function extractOidcToken(hash: string): string | null {
-  const value = new URLSearchParams(hash.replace(/^#/, '')).get('oidc_token');
-  return value && value.length > 0 ? value : null;
+  return extractOidcFragment(hash).token;
+}
+
+export function extractOidcFragment(hash: string): { token: string | null; returnTo: string } {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const token = params.get('oidc_token');
+  const rawReturnTo = params.get('returnTo') ?? '/lessons/new';
+  const returnTo =
+    rawReturnTo.startsWith('/') &&
+    !rawReturnTo.startsWith('//') &&
+    !rawReturnTo.includes('\\') &&
+    ![...rawReturnTo].some((char) => char.charCodeAt(0) < 32)
+      ? rawReturnTo
+      : '/lessons/new';
+  return { token: token && token.length > 0 ? token : null, returnTo };
 }
 
 export function LoginPage() {
@@ -26,11 +39,11 @@ export function LoginPage() {
   const [providers, setProviders] = useState<OidcProviderSummary[]>([]);
 
   useEffect(() => {
-    const token = extractOidcToken(window.location.hash);
-    if (token) {
-      setToken(token);
+    const fragment = extractOidcFragment(window.location.hash);
+    if (fragment.token) {
+      setToken(fragment.token);
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-      navigate('/lessons/new', { replace: true });
+      navigate(fragment.returnTo, { replace: true });
     }
   }, [navigate]);
 

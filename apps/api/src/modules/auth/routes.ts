@@ -157,7 +157,10 @@ export function registerAuthRoutes(
     providers: deps.oidc?.listProviders() ?? [],
   }));
 
-  app.get('/api/v1/auth/oidc/:provider/start', async (request, reply) => {
+  app.get(
+    '/api/v1/auth/oidc/:provider/start',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
     const params = request.params as { provider: string };
     const query = request.query as { returnTo?: string };
     const service = deps.oidc;
@@ -187,9 +190,13 @@ export function registerAuthRoutes(
       .header('cache-control', 'no-store')
       .header('set-cookie', serializeStateCookie(stateToken, { secure }))
       .redirect(authorizationUrl);
-  });
+    },
+  );
 
-  app.get('/api/v1/auth/oidc/:provider/callback', async (request, reply) => {
+  app.get(
+    '/api/v1/auth/oidc/:provider/callback',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
     const params = request.params as { provider: string };
     const query = request.query as { code?: string; state?: string; error?: string };
     const service = deps.oidc;
@@ -224,7 +231,9 @@ export function registerAuthRoutes(
       deps.jwtSecret,
     );
     const webUrl = new URL('/login', service.config.redirectBaseUrl);
-    webUrl.hash = `oidc_token=${encodeURIComponent(token)}`;
+    webUrl.hash = `oidc_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(
+      safeReturnTo(state.returnTo),
+    )}`;
     return reply
       .header('cache-control', 'no-store')
       .header('referrer-policy', 'no-referrer')
@@ -233,7 +242,8 @@ export function registerAuthRoutes(
         serializeStateCookie('', { secure: isSecureRequest(request), clear: true }),
       )
       .redirect(webUrl.toString());
-  });
+    },
+  );
 }
 
 function isSecureRequest(request: { protocol?: string; headers: Record<string, unknown> }): boolean {

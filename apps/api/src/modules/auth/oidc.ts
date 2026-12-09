@@ -319,14 +319,30 @@ export class OidcService {
     if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
       throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 subject', 401);
     }
-    if (typeof payload.email !== 'string' || payload.email.length === 0) {
+    const rawEmail =
+      typeof payload.email === 'string'
+        ? payload.email
+        : typeof payload.preferred_username === 'string'
+          ? payload.preferred_username
+          : '';
+    if (rawEmail.length === 0) {
       throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 email', 401);
     }
-    const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+    const issuer = typeof payload.iss === 'string' ? payload.iss : '';
+    const tenantId = typeof payload.tid === 'string' ? payload.tid : '';
+    const microsoftIssuerValid =
+      provider.id === 'microsoft' &&
+      /^(https:\/\/login\.microsoftonline\.com\/[^/]+\/v2\.0|https:\/\/sts\.windows\.net\/[^/]+\/)$/.test(
+        issuer,
+      );
+    const emailVerified =
+      payload.email_verified === true ||
+      payload.email_verified === 'true' ||
+      (microsoftIssuerValid && tenantId.length > 0);
     if (!emailVerified) {
       throw new AppError('FORBIDDEN', 'OIDC email 尚未驗證', 403);
     }
-    const email = payload.email.trim().toLowerCase();
+    const email = rawEmail.trim().toLowerCase();
     const domain = email.split('@')[1] ?? '';
     if (!this.runtime.allowedEmailDomains.includes(domain)) {
       throw new AppError('FORBIDDEN', '此 email 網域不在允許清單', 403);

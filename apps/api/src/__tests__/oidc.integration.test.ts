@@ -160,8 +160,9 @@ describe('OIDC authorization code flow', () => {
     expect(response.statusCode).toBe(302);
     const location = response.headers.location as string;
     expect(location).toMatch(/^http:\/\/127\.0\.0\.1:3000\/login#oidc_token=/);
-    const token = decodeURIComponent(location.split('#oidc_token=')[1]!);
-    const claims = await verifyToken(token, SECRET);
+    const token = new URLSearchParams(location.split('#')[1] ?? '').get('oidc_token');
+    expect(token).toBeTruthy();
+    const claims = await verifyToken(token!, SECRET);
     expect(claims.role).toBe('student');
 
     const rows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
