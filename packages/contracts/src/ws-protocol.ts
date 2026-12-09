@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { ApiErrorBodySchema } from './errors.js';
-import { LessonBlockSchema, LessonPhaseSchema, LessonBlockTypeSchema } from './lesson-ast.js';
+import {
+  LessonBlockSchema,
+  LessonPhaseSchema,
+  LessonBlockTypeSchema,
+  ProjectedLessonBlockSchema,
+} from './lesson-ast.js';
 
 export const NodeRoleSchema = z.enum([
   'lead',
@@ -119,7 +124,7 @@ export const ProjectedRoomStateSchema = z.object({
   status: SessionStatusSchema,
   version: z.number().int().nonnegative(),
   activeBlockId: z.string().min(1),
-  activeBlock: LessonBlockSchema.nullable().optional(),
+  activeBlock: ProjectedLessonBlockSchema.nullable().optional(),
   blocksSummary: z.array(BlocksSummaryItemSchema),
   screenLocked: z.boolean(),
   projectorAnonymous: z.boolean(),

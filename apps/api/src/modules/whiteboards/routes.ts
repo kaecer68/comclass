@@ -17,7 +17,7 @@ import {
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { requireAuth } from '../auth/guard.js';
+import { requireAuth, requireSessionScope } from '../auth/guard.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -59,6 +59,7 @@ export function registerWhiteboardRoutes(
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
+    requireSessionScope(auth, params.data.id);
     const groups = await listGroups(deps.db, auth.orgId, params.data.id);
     return reply.send({ groups });
   });

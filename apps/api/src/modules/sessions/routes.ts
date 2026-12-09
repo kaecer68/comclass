@@ -24,7 +24,7 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth } from '../auth/guard.js';
+import { requireAuth, requireTeacher } from '../auth/guard.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
 
@@ -41,6 +41,7 @@ export function registerSessionRoutes(
     { schema: { body: CreateSessionSchema } },
     async (request, reply) => {
       const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
       const body = request.body as CreateSessionInput;
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -170,7 +171,7 @@ export function registerSessionRoutes(
         {
           sub: `projector-${participantId}`,
           orgId: session.org_id,
-          role: 'teacher',
+          role: 'projector',
           sessionId: session.session_id,
           participantId,
           nodeRole: 'projector',
@@ -266,6 +267,7 @@ export function registerSessionRoutes(
 
   app.post('/api/v1/sessions/:id/end', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
     const params = SessionParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply

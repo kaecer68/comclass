@@ -102,6 +102,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   const unsubscribers = new Map<string, () => Promise<void>>();
   const leaseRenewals = new Map<string, ReturnType<typeof setInterval>>();
   const leaseFailures = new Map<string, number>();
+  const commandQueues = new Map<string, Promise<void>>();
 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => {
@@ -166,6 +167,22 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       return await load;
     } finally {
       actorLoads.delete(sessionId);
+    }
+  }
+
+  function enqueueSessionCommand(sessionId: string, task: () => Promise<void>): void {
+    const previous = commandQueues.get(sessionId) ?? Promise.resolve();
+    const next = previous.then(task, task).catch(() => undefined);
+    commandQueues.set(sessionId, next);
+    void next.then(() => {
+      if (commandQueues.get(sessionId) === next) commandQueues.delete(sessionId);
+    });
+  }
+
+  function rebindViewers(sessionId: string, state: InternalRoomState): void {
+    for (const connection of connections.get(sessionId) ?? []) {
+      const participant = state.participants[connection.viewer.participantId];
+      if (participant) connection.viewer = participant;
     }
   }
 
@@ -311,12 +328,15 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       notifyTeachers(sessionId, state);
 
       socket.on('message', (raw) => {
-        void handleMessage(raw.toString());
+        enqueueSessionCommand(sessionId, () => handleMessage(raw.toString()));
       });
       socket.on('close', () => {
         sessionConnections.delete(connection);
-        viewer.connected = false;
-        notifyTeachers(sessionId, state);
+        const currentState = actors.get(sessionId)?.getState();
+        if (!currentState) return;
+        const currentViewer = currentState.participants[viewer.participantId];
+        if (currentViewer) currentViewer.connected = false;
+        notifyTeachers(sessionId, currentState);
       });
 
       async function handleMessage(raw: string): Promise<void> {
@@ -341,13 +361,19 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
         }
 
         const command = parsed.data;
-        const result = actor.applyCommand(viewer, command);
+        const result = actor.planCommand(viewer, command);
         if (!result.ok) {
           sendError(socket, command.requestId, result.errorCode, result.message);
           return;
         }
+        if (!result.state) {
+          sendError(socket, command.requestId, 'INTERNAL_ERROR', '狀態規劃失敗');
+          return;
+        }
 
         if (!result.event) {
+          actor.replaceState(result.state);
+          rebindViewers(sessionId, result.state);
           send(socket, {
             type: 'ack',
             requestId: command.requestId,
@@ -380,6 +406,8 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           return;
         }
 
+        actor.replaceState(result.state);
+        rebindViewers(sessionId, result.state);
         send(socket, {
           type: 'ack',
           requestId: command.requestId,

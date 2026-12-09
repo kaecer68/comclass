@@ -3,8 +3,8 @@ import { useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   ProjectedRoomState,
+  ProjectedLessonBlock,
   ProjectedSubmission,
-  QuizBlock,
   WhiteboardDocumentsResponse,
 } from '@comclass/contracts';
 import { SessionWsClient } from '../lib/ws-client.js';
@@ -33,11 +33,13 @@ function orderedBlocks(state: ProjectedRoomState) {
   return [...state.blocksSummary].sort((left, right) => left.order - right.order);
 }
 
+type ProjectedQuizBlock = Extract<ProjectedLessonBlock, { type: 'quiz' }>;
+
 function QuizStatistics({
   block,
   submissions,
 }: {
-  block: QuizBlock;
+  block: ProjectedQuizBlock;
   submissions: ProjectedSubmission[];
 }) {
   const blockSubmissions = submissions.filter(

@@ -17,3 +17,21 @@ export async function requireAuth(
     throw new AppError('UNAUTHORIZED', '登入憑證無效或已過期', 401);
   }
 }
+
+const TEACHER_ROLES = new Set<AuthClaims['role']>([
+  'teacher',
+  'org_admin',
+  'super_admin',
+]);
+
+export function requireTeacher(auth: AuthClaims): void {
+  if (!TEACHER_ROLES.has(auth.role)) {
+    throw new AppError('FORBIDDEN', '僅教師可執行此操作', 403);
+  }
+}
+
+export function requireSessionScope(auth: AuthClaims, sessionId: string): void {
+  if (auth.sessionId !== sessionId) {
+    throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
+  }
+}
