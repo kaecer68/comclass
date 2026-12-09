@@ -16,6 +16,7 @@ import {
 import {
   applyWhiteboardElements,
   readWhiteboardState,
+  reorderWhiteboardElements,
   type WhiteboardElement,
 } from '@comclass/whiteboard-sync';
 import { apiClient } from '../lib/api-client.js';
@@ -172,6 +173,17 @@ export function WhiteboardPanel({
     if (signature === lastSignatureRef.current) return;
     lastSignatureRef.current = signature;
     applyWhiteboardElements(provider.document, whiteboardElements);
+
+    const nextOrder = whiteboardElements.map((element) => element.id);
+    const nextOrderSet = new Set(nextOrder);
+    const currentOrder = provider.document
+      .getArray<string>('order')
+      .toArray()
+      .filter((id) => nextOrderSet.has(id));
+    const orderChanged =
+      currentOrder.length !== nextOrder.length ||
+      nextOrder.some((id, index) => currentOrder[index] !== id);
+    if (orderChanged) reorderWhiteboardElements(provider.document, nextOrder);
   };
 
   async function uploadImage(file: File): Promise<void> {
