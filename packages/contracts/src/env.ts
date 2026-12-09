@@ -84,6 +84,10 @@ export const EnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional(),
   ),
+  IMPACT_SIGNING_PRIVATE_KEY_B64: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   PORT: z.coerce.number().int().positive().default(3001),
   REALTIME_PORT: z.coerce.number().int().positive().default(3002),
 });

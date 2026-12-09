@@ -392,3 +392,27 @@
 ### 後果
 - 正面：教師 UI 在無 AI 金鑰的開發環境仍可操作；正式環境一鍵切換模型不需改程式。
 - 負面：模板模式的鷹架較泛用，教師仍需改寫；AI 模式需量測 108 課綱對齊品質（M5 Exit Gate）。
+
+---
+
+## ADR-019：M5-D 防灌水計量與 Ed25519 影響力證明
+
+- **狀態**：已接受（2026-12-09）
+- **背景**：M5 需要「簽章版《數位教案共創與影響力證明》」，且開課／Fork 數據不可被自我循環灌水。
+
+### 決策
+1. **有效課堂計量（`session_metrics`）**：`POST /sessions/:id/end` 於同一租戶交易內計算並 upsert：
+   - 有效時長 = `ended_at − started_at`，未開始或 < 15 分鐘不計；
+   - 學生數 = 該課堂 `node_role='student'`、`is_guest=false`、具 `user_id` 且在 `session_events` 有事件的**不重複**人數，< 5 不計；
+   - 同教師同教案 24 小時內只計一次（`duplicate_within_24h`）。
+   `excluded_reason` 明確記錄排除原因，不靜默丟棄。
+2. **Fork 計量**：僅計「其他機構、非原作者」的衍生教案（`forked_from_id ∈ 作者教案`、`org_id ≠ 作者機構`、`author_id ≠ 作者`）。
+3. **證明保存（`impact_attestations`）**：`queued → processing → ready|failed`；payload 為固定欄位（教師顯示名、機構名、期間、五項指標），不含學生個資。
+4. **簽章**：Ed25519（Node `crypto`），簽章對象為 payload 的穩定序列化（物件鍵遞迴排序、無多餘空白、UTF-8）；公鑰以 SPKI DER base64 存入該筆證明；私鑰僅存在 worker 環境變數 `IMPACT_SIGNING_PRIVATE_KEY_B64`（PKCS8 DER base64），不入版控。
+5. **PDF**：worker 以 HTML 範本 + LibreOffice headless 轉 PDF（沿用 M5-C container 能力），PDF 存 S3 `impact/{orgId}/{id}.pdf`；`pdf_sha256` 供第三方下載後比對。
+6. **公開驗證**：`GET /impact/attestations/:id/verify`（免登入，RLS permissive SELECT 僅限 `status='ready'`）回傳 payload、簽章、公鑰、PDF 雜湊與驗證說明；`GET /impact/attestations/:id/pdf` 串流 PDF。教師自身讀取仍受租戶隔離。
+7. **防濫用**：證明建立限教師、每小時 3 份（in-memory 桶；理由同 M5-C preflight 的 Fastify 封裝作用域限制）。
+
+### 後果
+- 正面：數據規則可審計（`session_metrics` 保留排除原因）；證明可離線驗證，不依賴 ComClass 線上服務即可用公鑰核對簽章與 PDF 雜湊。
+- 負面：學生參與以「有課堂事件」為代理，未全程追蹤單一學生時長；若需要更嚴格的「每位 ≥15 分鐘」需在 realtime 加入進出場心跳（列後續 M10 強化）。

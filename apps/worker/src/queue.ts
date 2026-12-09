@@ -11,9 +11,11 @@ import {
 import { createAllowAllScanner, createClamAvScanner } from './scanner.js';
 import { cleanupExpiredGuests } from './retention.js';
 import { processImportJob } from './import.js';
+import { processAttestation } from './impact.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
+export const IMPACT_QUEUE = 'comclass-impact';
 
 export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
@@ -126,5 +128,33 @@ export async function startImportWorker(deps: { db: ReturnType<typeof createDb>[
     console.error('import job failed', job?.id, error);
   });
   console.log('import worker started');
+  return { worker };
+}
+
+export async function startImpactWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  const worker = new Worker(
+    IMPACT_QUEUE,
+    async (job) => {
+      const data = job.data as { orgId?: unknown; attestationId?: unknown };
+      if (typeof data.orgId !== 'string' || typeof data.attestationId !== 'string') {
+        throw new Error('影響力證明工作參數錯誤');
+      }
+      await processAttestation(data.orgId, data.attestationId, { db, store });
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('impact attestation failed', job?.id, error);
+  });
+  console.log('impact worker started');
   return { worker };
 }

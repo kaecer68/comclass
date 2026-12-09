@@ -33,6 +33,7 @@ function roleNavLinks(role: string) {
       { to: '/teacher/lessons', label: '教案庫' },
       { to: '/teacher/sessions', label: '課堂管理' },
       { to: '/teacher/students', label: '班級學生' },
+      { to: '/teacher/impact', label: '影響力證明' },
     ];
   }
   if (role === 'student') {

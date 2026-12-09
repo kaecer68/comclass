@@ -32,7 +32,7 @@ function log(message: string) {
   console.log(`import: ${message}`);
 }
 
-function runCommand(
+export function runCommand(
   command: string,
   args: string[],
   timeoutMs: number,

@@ -1,5 +1,6 @@
 import type {
   LessonImportStatus,
+  ImpactAttestationStatus,
   AdminOrg,
   AdminOverview,
   AuthMeResponse,
@@ -372,6 +373,21 @@ export const apiClient = {
       mode: 'ai' | 'template';
       rationale: string;
     }>('/ai/scaffold', { method: 'POST', body: JSON.stringify(input) }, authToken);
+  },
+
+  createImpactAttestation(
+    input: { periodStart: string; periodEnd: string },
+    authToken?: string | null,
+  ) {
+    return request<ImpactAttestationStatus>(
+      '/impact/attestations',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  getImpactAttestation(id: string, authToken?: string | null) {
+    return request<ImpactAttestationStatus>(`/impact/attestations/${id}`, {}, authToken);
   },
 
   listLessonForks(lessonId: string, authToken?: string | null) {

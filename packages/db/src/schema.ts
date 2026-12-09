@@ -365,3 +365,52 @@ export const mediaAssets = pgTable(
     index('media_assets_expires_idx').on(table.status, table.expiresAt),
   ],
 );
+
+export const sessionMetrics = pgTable(
+  'session_metrics',
+  {
+    sessionId: uuid('session_id').primaryKey(),
+    orgId: uuid('org_id').notNull(),
+    lessonId: uuid('lesson_id').notNull(),
+    leadTeacherId: uuid('lead_teacher_id').notNull(),
+    courseId: uuid('course_id'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    durationMinutes: integer('duration_minutes').notNull().default(0),
+    studentCount: integer('student_count').notNull().default(0),
+    counted: boolean('counted').notNull().default(false),
+    excludedReason: text('excluded_reason'),
+    computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('session_metrics_org_idx').on(table.orgId, table.computedAt),
+    index('session_metrics_teacher_idx').on(table.leadTeacherId, table.startedAt),
+    index('session_metrics_lesson_idx').on(table.lessonId, table.startedAt),
+  ],
+);
+
+export const impactAttestations = pgTable(
+  'impact_attestations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    status: text('status')
+      .$type<'queued' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('queued'),
+    error: text('error'),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown> | null>(),
+    signature: text('signature'),
+    publicKey: text('public_key'),
+    pdfSha256: text('pdf_sha256'),
+    pdfKey: text('pdf_key'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('impact_attestations_org_user_idx').on(table.orgId, table.userId, table.createdAt),
+  ],
+);

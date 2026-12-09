@@ -694,3 +694,49 @@ export const FieldAssetItemSchema = z.object({
   downloadUrl: z.string().nullable(),
 });
 export type FieldAssetItem = z.infer<typeof FieldAssetItemSchema>;
+
+// ---- M5-D 防灌水計量與影響力證明 ----
+
+const ImpactPeriodSchema = z
+  .object({
+    periodStart: z.string().refine((value) => !Number.isNaN(Date.parse(value)), '起始日期無效'),
+    periodEnd: z.string().refine((value) => !Number.isNaN(Date.parse(value)), '結束日期無效'),
+  })
+  .refine((value) => Date.parse(value.periodStart) < Date.parse(value.periodEnd), {
+    message: '結束日期需晚於起始日期',
+  })
+  .refine(
+    (value) =>
+      Date.parse(value.periodEnd) - Date.parse(value.periodStart) <= 366 * 24 * 60 * 60 * 1000,
+    { message: '證明期間不得超過一年' },
+  );
+
+export const ImpactAttestationCreateSchema = ImpactPeriodSchema;
+export type ImpactAttestationCreateInput = z.infer<typeof ImpactAttestationCreateSchema>;
+
+export const ImpactAttestationStatusSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['queued', 'processing', 'ready', 'failed']),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  error: z.string().nullable(),
+  payload: z.record(z.string(), z.unknown()).nullable(),
+  signature: z.string().nullable(),
+  publicKey: z.string().nullable(),
+  pdfSha256: z.string().nullable(),
+  downloadUrl: z.string().nullable(),
+  verifyUrl: z.string(),
+});
+export type ImpactAttestationStatus = z.infer<typeof ImpactAttestationStatusSchema>;
+
+export const ImpactVerificationSchema = z.object({
+  attestationId: z.string().uuid(),
+  payload: z.record(z.string(), z.unknown()),
+  signature: z.string(),
+  publicKey: z.string(),
+  pdfSha256: z.string(),
+  algorithm: z.literal('Ed25519'),
+  canonicalization: z.string(),
+  pdfUrl: z.string(),
+});
+export type ImpactVerification = z.infer<typeof ImpactVerificationSchema>;
