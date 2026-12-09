@@ -145,6 +145,10 @@ export function projectStateForRole(
     }
   }
 
+  // 任務卡：lead / field / projector 可見；素材瀑布流：lead / projector（學生 0 曝光）
+  const showFieldTask = role === 'lead' || role === 'field' || role === 'projector';
+  const showFieldAssets = role === 'lead' || role === 'projector';
+
   return {
     sessionId: state.sessionId,
     viewerRole: role,
@@ -152,6 +156,8 @@ export function projectStateForRole(
     version: state.version,
     activeBlockId: state.activeBlockId,
     activeBlock: safeActiveBlock,
+    ...(showFieldTask ? { fieldTask: state.fieldTask } : {}),
+    ...(showFieldAssets ? { fieldAssets: state.fieldAssets } : {}),
     blocksSummary: state.blocks.map((block) => ({
       id: block.id,
       title: block.title,

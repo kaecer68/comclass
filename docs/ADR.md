@@ -339,3 +339,21 @@
 - 正面：管理介面與 RLS 邊界一致；所有角色變更有稽核；平台層與機構層權限分離。
 - 負面：super_admin 目前只能看機構清單，不能直接切換其他機構的資料；PLC／課程層目前是教案 visibility 統計，尚未有獨立的 PLC 成員模型。
 - 驗收：teacher 呼叫 admin API 403、org_admin 改角色成功且寫入稽核、改自己 400、org_admin 呼叫 `/admin/orgs` 403、super_admin 可列出機構；API integration 通過。
+
+## ADR-016：M4 外景素材儲存與可續傳上傳協議（2026-12-09）
+
+### 狀態
+已接受。
+
+### 背景
+外景節點於 4G/5G 或山區斷網環境上傳照片/短影音，必須支援 512KB 分片續傳（PRD 模組 C），且照片需 100% 清除 EXIF、GPS 僅存小數點後 3 位。
+
+### 決策
+1. **不引入 tus 伺服器套件**：Garage/S3 的 presigned multipart 在自架環境不可靠，而完整 tus server 依賴對 Fastify 整合成本大。採用 **tus 風格的自建精簡協議**（init → PUT chunk/:offset → finalize），行為與 tus 客戶端模式一致（offset 冪等、可續傳），實作約 200 行並完全掌控暫存與組裝。
+2. **素材不建獨立表**：複用 `media_assets` + 新增 `origin/lat/lng/caption` 欄位（migration 0012），沿用既有 bullmq worker 的 sharp EXIF 清除與審核管線，不自建第二套媒體生命週期。
+3. **GPS 於伺服器端捨位**：client 傳原始值，API 以 numeric(8,3) 儲存強制 3 位小數；外景端預設關閉，由使用者明示開啟（Privacy-by-Default）。
+4. **大屏瀑布流素材走外部訊號通道**：REST finalize 後由 API 發 `field_asset` 外部訊號，realtime lease holder 寫入房態 `fieldAssets`（事件 verb `field.asset_sent`），維持事件溯源與跨節點一致；投影僅給 lead/projector，學生端 0 素材曝光（頻寬與隱私）。
+
+### 後果
+- 斷網復原僅需重送 offset 之後的分片，單片 512KB 重送成本低。
+- iOS Safari 前景機會式同步於 PR-B（offline-sync 套件）實作，不依賴 Background Sync API。

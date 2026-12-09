@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ApiErrorCode,
+  FieldAsset,
   InternalParticipant,
   InternalRoomState,
   SessionStatus,
@@ -37,6 +38,8 @@ const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
   'control.start_session',
   'control.end_session',
   'control.assign_group',
+  'control.assign_task',
+  'control.clear_task',
 ]);
 
 export class RoomActor {
@@ -52,6 +55,36 @@ export class RoomActor {
 
   replaceState(state: InternalRoomState): void {
     this.state = state;
+  }
+
+  /**
+   * 外景素材經 REST finalize 後由外部訊號送達；append 至瀑布流（上限 50 筆）。
+   * 已結束的課堂不接受新素材。
+   */
+  applyExternalFieldAsset(asset: FieldAsset): CommandResult {
+    const previous = this.state;
+    const draft = structuredClone(previous);
+    this.state = draft;
+    try {
+      if (draft.status === 'ended') {
+        return { ok: false, errorCode: 'CONFLICT', message: '課堂已結束' };
+      }
+      draft.fieldAssets = [asset, ...draft.fieldAssets].slice(0, 50);
+      draft.version += 1;
+      return {
+        ok: true,
+        version: draft.version,
+        state: draft,
+        event: {
+          verb: 'field.asset_sent',
+          objectType: 'media_asset',
+          objectId: asset.assetId,
+          payload: { ...asset },
+        },
+      };
+    } finally {
+      this.state = previous;
+    }
   }
 
   /**
@@ -246,6 +279,38 @@ export class RoomActor {
           },
         };
       }
+      case 'control.assign_task': {
+        const task = {
+          id: randomUUID(),
+          text: command.payload.text,
+          assignedAtMs: Date.now(),
+        };
+        this.state.fieldTask = task;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'assign_task',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: task,
+          },
+        };
+      }
+      case 'control.clear_task':
+        this.state.fieldTask = null;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'clear_task',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: {},
+          },
+        };
       case 'control.open_pre_class':
         if (this.state.status !== 'scheduled') {
           return {

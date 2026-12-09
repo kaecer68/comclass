@@ -118,6 +118,8 @@ describe('WebSocket persistence failure and idempotent retry', () => {
       },
       submissionsByBlock: {},
       seenMutationIds: {},
+      fieldTask: null,
+      fieldAssets: [],
     }),
     persistEvent: async (input) => {
       persistCalls += 1;

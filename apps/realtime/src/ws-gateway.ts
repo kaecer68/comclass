@@ -162,8 +162,12 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
             (signal) => {
               // 與 WS 指令共用序列化管線，保證事件持久化與跨節點同步一致
               enqueueSessionCommand(sessionId, async () => {
-                const result = actor.applyExternalStatus(signal.status);
-                if (!result.ok || !result.state) return;
+                const result = signal.fieldAsset
+                  ? actor.applyExternalFieldAsset(signal.fieldAsset)
+                  : signal.status
+                    ? actor.applyExternalStatus(signal.status)
+                    : null;
+                if (!result || !result.ok || !result.state) return;
                 if (result.event) {
                   try {
                     await deps.persistEvent({

@@ -9,6 +9,9 @@ describe('Media upload lifecycle', () => {
   const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
   const enqueued: Array<{ orgId: string; assetId: string; action?: string }> = [];
   const media = {
+    async putObject(_input: { key: string; body: Buffer; mimeType: string }) {
+      return undefined;
+    },
     async createUpload({ assetId }: { assetId: string }) {
       return {
         key: `uploads/test/${assetId}`,

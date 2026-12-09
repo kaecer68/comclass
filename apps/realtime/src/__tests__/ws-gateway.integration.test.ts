@@ -77,6 +77,8 @@ describe('WebSocket Gateway state sync & reconnect', () => {
       },
       submissionsByBlock: {},
       seenMutationIds: {},
+      fieldTask: null,
+      fieldAssets: [],
     }),
     persistEvent: async () => {},
     authorizeWhiteboardDocument: async () => null,

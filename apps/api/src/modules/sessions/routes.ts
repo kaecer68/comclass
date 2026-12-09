@@ -52,7 +52,14 @@ export function registerSessionRoutes(
     jwtSecret: string;
     publishExternalSignal?: (signal: {
       sessionId: string;
-      status: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+      status?: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+      fieldAsset?: {
+        assetId: string;
+        atMs: number;
+        caption: string | null;
+        lat: number | null;
+        lng: number | null;
+      };
     }) => Promise<void>;
   },
 ) {

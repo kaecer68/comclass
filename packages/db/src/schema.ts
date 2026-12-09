@@ -285,6 +285,8 @@ export const mediaAssets = pgTable(
     uploaderParticipantId: uuid('uploader_participant_id'),
     originalKey: text('original_key').notNull(),
     s3Key: text('s3_key'),
+    origin: text('origin').$type<'whiteboard' | 'field'>().notNull().default('whiteboard'),
+    caption: text('caption'),
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     status: text('status')

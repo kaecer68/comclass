@@ -4,6 +4,11 @@ import { Queue } from 'bullmq';
 import { MEDIA_QUEUE } from './constants.js';
 
 export interface MediaService {
+  putObject(input: {
+    key: string;
+    body: Buffer;
+    mimeType: string;
+  }): Promise<void>;
   createUpload(input: {
     orgId: string;
     sessionId: string;
@@ -41,6 +46,11 @@ export function createMediaService(input: {
   const queue = new Queue(MEDIA_QUEUE, { connection: { url: input.redisUrl } });
 
   return {
+    async putObject({ key, body, mimeType }) {
+      await client.send(
+        new PutObjectCommand({ Bucket: input.bucket, Key: key, Body: body, ContentType: mimeType }),
+      );
+    },
     async createUpload({ orgId, sessionId, assetId, mimeType }) {
       const key = `quarantine/${orgId}/${sessionId}/${assetId}`;
       const expiresInSeconds = 300;
