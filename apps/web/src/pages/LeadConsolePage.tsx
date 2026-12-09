@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   ProjectedRoomState,
+  PreClassSummary,
   ProjectedLessonBlock,
   ProjectedSubmission,
   WhiteboardDocumentsResponse,
@@ -27,6 +28,7 @@ export interface LeadConsoleViewProps {
   whiteboardToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
   onReloadWhiteboards?: () => void;
+  preClassSummary?: PreClassSummary | null;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -120,6 +122,67 @@ function QuizStatistics({
   );
 }
 
+function PreClassRadar({ summary }: { summary: PreClassSummary }) {
+  if (summary.blocks.length === 0) return null;
+  return (
+    <GlassPanel className="mt-3 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">課前學情雷達</h2>
+        <span className="text-sm text-text-secondary">
+          {summary.submittedStudentCount}/{summary.studentCount} 位學生已作答
+        </span>
+      </div>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        {summary.blocks.map((block) => (
+          <div key={block.blockId} className="rounded-2xl bg-surface-panel p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">{block.title}</h3>
+              <span className="text-sm text-text-secondary">{block.submittedCount} 份</span>
+            </div>
+            <div className="mt-2 grid gap-3">
+              {block.questions.map((question) => (
+                <div key={question.questionId}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold">{question.prompt}</p>
+                    <span className="text-xs text-text-secondary">
+                      正確 {question.correctCount}/{question.responseCount}
+                    </span>
+                  </div>
+                  {question.optionCounts ? (
+                    <div className="mt-2 grid gap-1">
+                      {question.optionCounts.map((option) => {
+                        const percentage =
+                          question.responseCount === 0
+                            ? 0
+                            : Math.round((option.count / question.responseCount) * 100);
+                        return (
+                          <div
+                            key={`${question.questionId}-${option.index}`}
+                            className="grid grid-cols-[minmax(5rem,1fr)_2fr_auto] items-center gap-2 text-sm"
+                          >
+                            <span className="truncate">{option.label}</span>
+                            <div className="h-2 overflow-hidden rounded-full bg-surface-canvas">
+                              <div
+                                className="h-2 rounded-full bg-accent-primary"
+                                style={{ width: `${percentage}%` }}
+                              />
+                            </div>
+                            <span className="tabular-nums">{option.count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </GlassPanel>
+  );
+}
+
 export function LeadConsoleView({
   state,
   onSendCommand,
@@ -127,6 +190,7 @@ export function LeadConsoleView({
   whiteboardToken,
   whiteboards = null,
   onReloadWhiteboards,
+  preClassSummary = null,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
 
@@ -229,6 +293,8 @@ export function LeadConsoleView({
           </div>
         </div>
       </GlassPanel>
+
+      {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[20%_55%_25%]">
         <GlassPanel className="rounded-2xl p-3">
@@ -528,11 +594,32 @@ export function LeadConsolePage() {
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
+  const [preClassSummary, setPreClassSummary] = useState<PreClassSummary | null>(null);
   const whiteboards = useWhiteboardDocuments(
     id,
     whiteboardToken,
     state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
   );
+
+  useEffect(() => {
+    if (!whiteboardToken || !state) return;
+    if (state.status !== 'pre_class' && state.status !== 'ended') {
+      setPreClassSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void apiClient
+      .getPreClassSummary(id, whiteboardToken)
+      .then((summary) => {
+        if (!cancelled) setPreClassSummary(summary);
+      })
+      .catch(() => {
+        if (!cancelled) setPreClassSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, whiteboardToken, state?.status, state?.version]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(`comclass.lead.${id}`);
@@ -562,6 +649,7 @@ export function LeadConsolePage() {
       whiteboardToken={whiteboardToken}
       whiteboards={whiteboards.data}
       onReloadWhiteboards={whiteboards.reload}
+      preClassSummary={preClassSummary}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {
         client?.send('control.end_session', {});

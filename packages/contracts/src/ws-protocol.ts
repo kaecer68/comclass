@@ -123,7 +123,7 @@ export const ProjectedRoomStateSchema = z.object({
   viewerRole: NodeRoleSchema,
   status: SessionStatusSchema,
   version: z.number().int().nonnegative(),
-  activeBlockId: z.string().min(1),
+  activeBlockId: z.string(),
   activeBlock: ProjectedLessonBlockSchema.nullable().optional(),
   blocksSummary: z.array(BlocksSummaryItemSchema),
   screenLocked: z.boolean(),

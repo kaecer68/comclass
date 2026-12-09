@@ -230,6 +230,13 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     const lead = state.participants.lead1!;
     const student = state.participants.stu1!;
 
+    const scheduledView = ProjectedRoomStateSchema.parse(
+      projectStateForRole(actor.getState(), lead),
+    );
+    expect(scheduledView.status).toBe('scheduled');
+    expect(scheduledView.activeBlockId).toBe('');
+    expect(scheduledView.activeBlock).toBeNull();
+
     const preSubmit = actor.applyCommand(student, {
       type: 'student.submit_quiz',
       requestId: 'r-pre-submit',

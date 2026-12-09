@@ -189,6 +189,42 @@ export const SessionCreationResponseSchema = z.object({
   activeBlockId: z.string().min(1).nullable(),
 });
 
+export const PreClassOptionCountSchema = z.object({
+  index: z.number().int().nonnegative(),
+  label: z.string().min(1),
+  count: z.number().int().nonnegative(),
+});
+
+export const PreClassQuestionSummarySchema = z.object({
+  questionId: z.string().min(1),
+  prompt: z.string().min(1),
+  kind: z.enum(['single_choice', 'multi_choice', 'short_text']),
+  responseCount: z.number().int().nonnegative(),
+  correctCount: z.number().int().nonnegative(),
+  optionCounts: z.array(PreClassOptionCountSchema).optional(),
+});
+
+export const PreClassBlockSummarySchema = z.object({
+  blockId: z.string().min(1),
+  title: z.string().min(1),
+  submittedCount: z.number().int().nonnegative(),
+  questions: z.array(PreClassQuestionSummarySchema),
+});
+
+export type PreClassOptionCount = z.infer<typeof PreClassOptionCountSchema>;
+export type PreClassQuestionSummary = z.infer<typeof PreClassQuestionSummarySchema>;
+export type PreClassBlockSummary = z.infer<typeof PreClassBlockSummarySchema>;
+
+export const PreClassSummarySchema = z.object({
+  sessionId: z.string().min(1),
+  status: SessionStatusSchema,
+  studentCount: z.number().int().nonnegative(),
+  submittedStudentCount: z.number().int().nonnegative(),
+  blocks: z.array(PreClassBlockSummarySchema),
+});
+
+export type PreClassSummary = z.infer<typeof PreClassSummarySchema>;
+
 export const PairProjectorResponseSchema = z.object({
   sessionId: z.string().min(1),
   participantId: z.string().min(1),

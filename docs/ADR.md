@@ -296,6 +296,7 @@
 4. `createEventPersister` 在寫入 `open_pre_class`、`start_session`、`end_session` 事件後，同步更新 `sessions.status`、`started_at`、`ended_at`。Session loader 也由事件重放狀態與 active block，DB 與事件兩邊一致。
 5. 瀏覽器「下課」改送 WS `control.end_session`，不再呼叫只更新 DB 的 REST `/end`；REST `/end` 保留給外部清理腳本，不廣播給已連線房間（已知限制，若日後需要即時 API 下課，應走 Redis 控制通道而不是直接更新 DB）。
 6. Worker 每小時維護新增 `cleanupExpiredGuests`：依 org RLS 刪除 `is_guest = true` 且 `expires_at <= now` 的參與者，先刪除其 `quiz_submissions`，避免匿名作答留存。
+7. 新增教師限定的 `GET /api/v1/sessions/:id/pre-class-summary`，只回傳課前測驗的聚合（作答數、答對數、選項分佈），不回傳個別作答、姓名或 anonAlias；中控台以「課前學情雷達」呈現。
 
 ### 後果
 - 正面：課前、課中、課後由同一狀態機管理；下課後伺服器端真正拒絕提交與控制指令；DB 狀態與事件一致；匿名資料有自動清理。

@@ -3,6 +3,7 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   lessons,
+  quizSubmissions,
   sessionParticipants,
   sessions,
   users,
@@ -13,6 +14,7 @@ import {
   CreateSessionSchema,
   JoinSessionSchema,
   PairProjectorSchema,
+  PreClassSummarySchema,
   createApiError,
 } from '@comclass/contracts';
 import type {
@@ -24,9 +26,10 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireTeacher } from '../auth/guard.js';
+import { requireAuth, requireSessionScope, requireTeacher } from '../auth/guard.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
+import { summarizePreClass } from './pre-class-summary.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -281,6 +284,51 @@ export function registerSessionRoutes(
       return reply.send(response);
     },
   );
+
+  app.get('/api/v1/sessions/:id/pre-class-summary', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+    }
+    requireSessionScope(auth, params.data.id);
+
+    const summary = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        const participants = await tx
+          .select({ id: sessionParticipants.id, nodeRole: sessionParticipants.nodeRole })
+          .from(sessionParticipants)
+          .where(eq(sessionParticipants.sessionId, session.id));
+        const submissions = await tx
+          .select({
+            blockId: quizSubmissions.blockId,
+            participantId: quizSubmissions.participantId,
+            answersJson: quizSubmissions.answersJson,
+          })
+          .from(quizSubmissions)
+          .where(eq(quizSubmissions.sessionId, session.id));
+        return summarizePreClass({
+          sessionId: session.id,
+          status: session.status,
+          blocks: session.lessonSnapshotJson.blocks,
+          participants,
+          submissions,
+        });
+      },
+    );
+    return reply.send(PreClassSummarySchema.parse(summary));
+  });
 
   app.post('/api/v1/sessions/:id/end', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
