@@ -212,4 +212,79 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     expect(second.ok).toBe(true);
     expect(actor.getState().version).toBe(2);
   });
+
+  it('walks scheduled -> pre_class -> live and blocks post-class mutations', () => {
+    const state = makeFixtureState();
+    state.status = 'scheduled';
+    state.activeBlockId = '';
+    state.blocks = [
+      {
+        ...state.blocks[0]!,
+        id: 'pre1',
+        phase: 'pre_class',
+        title: '課前預習',
+      },
+      ...state.blocks,
+    ];
+    const actor = new RoomActor(state);
+    const lead = state.participants.lead1!;
+    const student = state.participants.stu1!;
+
+    const preSubmit = actor.applyCommand(student, {
+      type: 'student.submit_quiz',
+      requestId: 'r-pre-submit',
+      clientMutationId: 'mut-pre-1',
+      payload: { blockId: 'pre1', answers: { q1: 1 } },
+    });
+    expect(preSubmit.ok).toBe(false);
+
+    const opened = actor.applyCommand(lead, {
+      type: 'control.open_pre_class',
+      requestId: 'r-open',
+      payload: {},
+    });
+    expect(opened.ok).toBe(true);
+    expect(actor.getState().status).toBe('pre_class');
+    expect(actor.getState().activeBlockId).toBe('pre1');
+
+    const preSubmitAllowed = actor.applyCommand(student, {
+      type: 'student.submit_quiz',
+      requestId: 'r-pre-submit-2',
+      clientMutationId: 'mut-pre-2',
+      payload: { blockId: 'pre1', answers: { q1: 1 } },
+    });
+    expect(preSubmitAllowed.ok).toBe(true);
+    const inClassBlockInPreClass = actor.applyCommand(student, {
+      type: 'student.submit_quiz',
+      requestId: 'r-pre-wrong-phase',
+      clientMutationId: 'mut-pre-3',
+      payload: { blockId: 'b1', answers: { q1: 0 } },
+    });
+    expect(inClassBlockInPreClass.ok).toBe(false);
+
+    const started = actor.applyCommand(lead, {
+      type: 'control.start_session',
+      requestId: 'r-start',
+      payload: {},
+    });
+    expect(started.ok).toBe(true);
+    expect(actor.getState().status).toBe('live');
+    expect(actor.getState().activeBlockId).toBe('b1');
+
+    const ended = actor.applyCommand(lead, {
+      type: 'control.end_session',
+      requestId: 'r-end',
+      payload: {},
+    });
+    expect(ended.ok).toBe(true);
+    for (const command of [
+      { type: 'student.submit_quiz' as const, requestId: 'r-post-submit', clientMutationId: 'mut-post', payload: { blockId: 'b1', answers: { q1: 0 } } },
+      { type: 'student.toggle_hand' as const, requestId: 'r-post-hand', payload: { raised: true } },
+      { type: 'control.goto_block' as const, requestId: 'r-post-goto', payload: { blockId: 'b2' } },
+    ]) {
+      const result = actor.applyCommand(lead, command);
+      expect(result.ok).toBe(false);
+    }
+  });
+
 });

@@ -31,6 +31,7 @@ export function StudentSessionView({
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
   );
   const block = state.activeBlock;
+  const readOnly = state.status === 'ended';
   const countdown = useCountdown(state.timer);
 
   useEffect(() => {
@@ -63,7 +64,14 @@ export function StudentSessionView({
         </div>
       </GlassPanel>
 
-      <section className="mx-auto mt-4 max-w-3xl">
+      {readOnly ? (
+        <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">
+          課堂已結束，以下為唯讀回放。
+        </p>
+      ) : null}
+
+      <fieldset disabled={readOnly} className="mx-auto mt-4 max-w-3xl border-0 p-0">
+      <section>
         {block?.type === 'presentation' ? (
           <GlassPanel className="rounded-3xl p-6">
             <h1 className="text-3xl font-bold">{block.payload.slides[0]?.title}</h1>
@@ -198,7 +206,7 @@ export function StudentSessionView({
                       <WhiteboardPanel
                         documentName={document.documentName}
                         token={whiteboardToken}
-                        readOnly={state.screenLocked}
+                        readOnly={state.screenLocked || readOnly}
                         compact
                         userName={self?.anonAlias ?? '匿名學生'}
                       />
@@ -257,6 +265,7 @@ export function StudentSessionView({
           </GlassPanel>
         ) : null}
       </section>
+      </fieldset>
 
       {state.screenLocked ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">
@@ -267,13 +276,15 @@ export function StudentSessionView({
         </div>
       ) : null}
 
-      <Button
-        className="fixed bottom-4 right-4 z-40 rounded-full px-6"
-        variant={state.myHandRaised ? 'lock' : 'primary'}
-        onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
-      >
-        {state.myHandRaised ? '取消舉手' : '舉手求助'}
-      </Button>
+      {readOnly ? null : (
+        <Button
+          className="fixed bottom-4 right-4 z-40 rounded-full px-6"
+          variant={state.myHandRaised ? 'lock' : 'primary'}
+          onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
+        >
+          {state.myHandRaised ? '取消舉手' : '舉手求助'}
+        </Button>
+      )}
     </main>
   );
 }

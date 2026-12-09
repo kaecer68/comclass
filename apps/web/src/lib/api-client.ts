@@ -120,12 +120,6 @@ export const apiClient = {
     });
   },
 
-  endSession(sessionId: string) {
-    return request<{ id: string; status: string }>(`/sessions/${sessionId}/end`, {
-      method: 'POST',
-    });
-  },
-
   getWhiteboardDocuments(sessionId: string, authToken?: string | null) {
     return request<WhiteboardDocumentsResponse>(
       `/sessions/${sessionId}/whiteboards`,

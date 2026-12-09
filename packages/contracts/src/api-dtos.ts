@@ -79,6 +79,7 @@ export const LessonSchema = z.object({
 
 export const CreateSessionSchema = z.object({
   lessonId: z.string().min(1),
+  startMode: z.enum(['live', 'pre_class', 'scheduled']).default('live'),
 });
 
 export const SessionGroupInputSchema = z.object({
@@ -184,6 +185,8 @@ export const SessionCreationResponseSchema = z.object({
   pairingCode: z.string().regex(/^[0-9]{6}$/),
   wsToken: z.string().min(1),
   participantId: z.string().min(1),
+  status: SessionStatusSchema,
+  activeBlockId: z.string().min(1).nullable(),
 });
 
 export const PairProjectorResponseSchema = z.object({

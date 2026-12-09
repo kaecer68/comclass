@@ -271,3 +271,33 @@
 - 正面：非教師角色在 REST 與 WebSocket 兩條路徑都不再取得正解或教師備註；大屏 token 只能做投影與唯讀白板，不能執行教師操作。
 - 負面：`ProjectedLessonBlockSchema` 與教師 AST schema 分離，未來新增 quiz 題型時必須同步更新兩處；投影狀態每次指令需複製一份，單房高頻指令需持續觀察 CPU。
 - 驗收：非教師投影與 REST 的 negative tests、持久化失敗重試測試、四終端 E2E 全數通過。
+
+
+---
+
+## ADR-014：課前／課後狀態機與事件持久化（2026-12-09）
+
+- **狀態**：已接受（2026-12-09）
+- **決策依據**：M3 需要 `pre_class` 課前預習與課後唯讀回放；原實作建立課堂一律 `live`，且 `control.end_session` 只存在事件記錄，DB 的 `sessions.status` 不會同步。
+
+### 背景
+1. `POST /api/v1/sessions` 固定寫入 `status: 'live'`，沒有排定或課前階段；`CreateSessionSchema` 只有 `lessonId`。
+2. RoomActor 沒有狀態守衛；課堂結束後學生仍可提交測驗、舉手或由教師切換積木。
+3. WS `control.end_session` 只寫 `session_events`，`sessions.status` 仍為 `live`；API 的 `/end` 只更新 DB，不會通知已連線房間，形成兩條不一致的下課路徑。
+4. 匿名學生 `expiresAt` 已寫入 30 天，但沒有清理工作。
+
+### 決策
+1. `CreateSessionSchema` 新增 `startMode: 'live' | 'pre_class' | 'scheduled'`（預設 `live`）；建立時依模式決定 `sessions.status`、`startedAt`、初始 `activeBlockId`：
+   - `scheduled`：`activeBlockId = null`，不提前露出任何積木。
+   - `pre_class`：只選第一個 `phase = 'pre_class'` 積木；沒有就不露出積木。
+   - `live`：只選第一個 `phase = 'in_class'` 積木；沒有就等教師手動切換。
+2. 新增兩個 lead-only WS 指令：`control.open_pre_class`（`scheduled → pre_class`）與 `control.start_session`（`scheduled/pre_class → live`）。`control.end_session` 為 `→ ended`。
+3. RoomActor 在 `status === 'ended'` 時拒絕所有變更指令（heartbeat/resync 除外），只保留唯讀狀態。學生提交測驗另檢查積木 phase：`pre_class` 僅收課前積木，`live/paused` 僅收課中積木；`scheduled` 不受理。
+4. `createEventPersister` 在寫入 `open_pre_class`、`start_session`、`end_session` 事件後，同步更新 `sessions.status`、`started_at`、`ended_at`。Session loader 也由事件重放狀態與 active block，DB 與事件兩邊一致。
+5. 瀏覽器「下課」改送 WS `control.end_session`，不再呼叫只更新 DB 的 REST `/end`；REST `/end` 保留給外部清理腳本，不廣播給已連線房間（已知限制，若日後需要即時 API 下課，應走 Redis 控制通道而不是直接更新 DB）。
+6. Worker 每小時維護新增 `cleanupExpiredGuests`：依 org RLS 刪除 `is_guest = true` 且 `expires_at <= now` 的參與者，先刪除其 `quiz_submissions`，避免匿名作答留存。
+
+### 後果
+- 正面：課前、課中、課後由同一狀態機管理；下課後伺服器端真正拒絕提交與控制指令；DB 狀態與事件一致；匿名資料有自動清理。
+- 負面：`scheduled` 房間在教師選積木前沒有內容；UI 必須顯示等待狀態。REST `/end` 仍是 out-of-band 路徑，文件與 UI 必須避免使用。
+- 驗收：RoomActor 狀態轉移與 ended 守衛測試、API startMode 測試、事件持久化 reload 測試、匿名清理測試；`pnpm test` 與四終端 E2E 通過。

@@ -32,6 +32,8 @@ const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
   'control.set_lock',
   'control.set_anonymous',
   'control.set_timer',
+  'control.open_pre_class',
+  'control.start_session',
   'control.end_session',
   'control.assign_group',
 ]);
@@ -66,6 +68,14 @@ export class RoomActor {
   applyCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
     if (command.type === 'session.heartbeat' || command.type === 'state.resync') {
       return { ok: true, version: this.state.version };
+    }
+
+    if (this.state.status === 'ended') {
+      return {
+        ok: false,
+        errorCode: 'FORBIDDEN',
+        message: '課堂已結束，僅供唯讀回放',
+      };
     }
 
     if (TEACHER_ONLY.has(command.type) && viewer.role !== 'lead') {
@@ -183,6 +193,48 @@ export class RoomActor {
           },
         };
       }
+      case 'control.open_pre_class':
+        if (this.state.status !== 'scheduled') {
+          return {
+            ok: false,
+            errorCode: 'VALIDATION_ERROR',
+            message: '只有排定中的課堂可以開放課前預習',
+          };
+        }
+        this.state.status = 'pre_class';
+        this.state.activeBlockId = this.firstBlockOfPhase('pre_class') ?? '';
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'open_pre_class',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { blockId: this.state.activeBlockId },
+          },
+        };
+      case 'control.start_session':
+        if (this.state.status !== 'scheduled' && this.state.status !== 'pre_class') {
+          return {
+            ok: false,
+            errorCode: 'VALIDATION_ERROR',
+            message: '課堂已經開始或已結束',
+          };
+        }
+        this.state.status = 'live';
+        this.state.activeBlockId = this.firstBlockOfPhase('in_class') ?? '';
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'start_session',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { blockId: this.state.activeBlockId },
+          },
+        };
       case 'control.end_session':
         this.state.status = 'ended';
         this.state.version += 1;
@@ -197,6 +249,24 @@ export class RoomActor {
           },
         };
       case 'student.submit_quiz': {
+        const quizBlock = this.state.blocks.find(
+          (block) => block.id === command.payload.blockId,
+        );
+        const allowedPhase =
+          this.state.status === 'pre_class' ? 'pre_class' : 'in_class';
+        if (
+          !quizBlock ||
+          quizBlock.phase !== allowedPhase ||
+          (this.state.status !== 'pre_class' &&
+            this.state.status !== 'live' &&
+            this.state.status !== 'paused')
+        ) {
+          return {
+            ok: false,
+            errorCode: 'VALIDATION_ERROR',
+            message: '目前階段不可提交這個積木的作答',
+          };
+        }
         const seen = this.state.seenMutationIds[command.clientMutationId];
         if (seen !== undefined) {
           return {
@@ -253,5 +323,9 @@ export class RoomActor {
         };
       }
     }
+  }
+
+  private firstBlockOfPhase(phase: 'pre_class' | 'in_class' | 'post_class'): string | undefined {
+    return this.state.blocks.find((block) => block.phase === phase)?.id;
   }
 }

@@ -137,4 +137,86 @@ describe('Session lifecycle & 6-digit pairing', () => {
     });
     expect(new Set(aliases).size).toBe(12);
   });
+
+  it('creates scheduled and pre-class sessions without leaking in-class content', async () => {
+    const stamp = Date.now();
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        orgName: '課前國小',
+        orgSlug: `pre-${stamp}`,
+        email: `pre-${stamp}@edu.tw`,
+        password: 'Password123!',
+        displayName: '課前老師',
+      },
+    });
+    const token = reg.json().token as string;
+
+    const lessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        title: '課前預習',
+        subject: '自然',
+        gradeBand: '國小',
+        ast: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              id: '0193f000-0000-7000-8000-0000000000a1',
+              type: 'presentation',
+              phase: 'pre_class',
+              order: 0,
+              title: '課前導讀',
+              curriculumCodes: [],
+              payload: { slides: [{ title: '預習', markdown: '先看這段' }] },
+            },
+            {
+              id: '0193f000-0000-7000-8000-0000000000a2',
+              type: 'presentation',
+              phase: 'in_class',
+              order: 1,
+              title: '課中主講',
+              curriculumCodes: [],
+              payload: { slides: [{ title: '上課', markdown: '課中內容' }] },
+            },
+          ],
+        },
+      },
+    });
+    const lessonId = lessonRes.json().id as string;
+
+    const preClass = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId, startMode: 'pre_class' },
+    });
+    expect(preClass.statusCode).toBe(201);
+    expect(preClass.json().status).toBe('pre_class');
+    expect(preClass.json().activeBlockId).toBe('0193f000-0000-7000-8000-0000000000a1');
+
+    const scheduled = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId, startMode: 'scheduled' },
+    });
+    expect(scheduled.statusCode).toBe(201);
+    expect(scheduled.json().status).toBe('scheduled');
+    expect(scheduled.json().activeBlockId).toBeNull();
+
+    const live = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId },
+    });
+    expect(live.statusCode).toBe(201);
+    expect(live.json().status).toBe('live');
+    expect(live.json().activeBlockId).toBe('0193f000-0000-7000-8000-0000000000a2');
+  });
+
 });

@@ -43,6 +43,7 @@ export function registerSessionRoutes(
       const auth = await requireAuth(request, deps.jwtSecret);
       requireTeacher(auth);
       const body = request.body as CreateSessionInput;
+      const status = body.startMode;
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
@@ -68,6 +69,12 @@ export function registerSessionRoutes(
               const joinCode = generateJoinCode();
               const pairingCode = generatePairingCode();
               const snapshot = structuredClone(lesson.astJson);
+              const initialBlockId =
+                status === 'scheduled'
+                  ? null
+                  : status === 'pre_class'
+                    ? (snapshot.blocks.find((block) => block.phase === 'pre_class')?.id ?? null)
+                    : (snapshot.blocks.find((block) => block.phase === 'in_class')?.id ?? null);
 
               await tx.insert(sessions).values({
                 id: sessionId,
@@ -75,12 +82,12 @@ export function registerSessionRoutes(
                 lessonId: lesson.id,
                 lessonSnapshotJson: snapshot,
                 leadTeacherId: auth.sub,
-                status: 'live',
+                status,
                 joinCode,
                 pairingCode,
                 pairingExpiresAt: new Date(Date.now() + PAIRING_TTL_MS),
-                activeBlockId: snapshot.blocks[0]?.id ?? null,
-                startedAt: new Date(),
+                activeBlockId: initialBlockId,
+                startedAt: status === 'live' ? new Date() : null,
               });
 
               await tx.insert(sessionParticipants).values({
@@ -95,7 +102,15 @@ export function registerSessionRoutes(
                 isGuest: false,
               });
 
-              return { sessionId, participantId, joinCode, pairingCode, displayName };
+              return {
+                sessionId,
+                participantId,
+                joinCode,
+                pairingCode,
+                displayName,
+                status,
+                activeBlockId: initialBlockId,
+              };
             },
           );
 
@@ -119,6 +134,8 @@ export function registerSessionRoutes(
             joinCode: result.joinCode,
             pairingCode: result.pairingCode,
             wsToken: token,
+            status: result.status,
+            activeBlockId: result.activeBlockId,
           };
           return reply.status(201).send(response);
         } catch (error) {
