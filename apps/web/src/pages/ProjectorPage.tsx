@@ -265,6 +265,13 @@ function FieldStreamView({ state }: { state: ProjectedRoomState }) {
                 alt={asset.caption ?? '外景素材'}
                 className="h-64 w-full rounded-2xl object-cover"
               />
+            ) : asset.downloadUrl && asset.mimeType.startsWith('audio/') ? (
+              <audio
+                key={asset.assetId}
+                src={asset.downloadUrl}
+                controls
+                className="w-full rounded-2xl"
+              />
             ) : (
               <video
                 key={asset.assetId}

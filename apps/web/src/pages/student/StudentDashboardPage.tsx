@@ -89,13 +89,24 @@ export function StudentDashboardPage() {
                     <p className="text-sm text-text-secondary">{SESSION_STATUS_LABELS[session.status]}</p>
                   </div>
                   {session.status === 'pre_class' || session.status === 'live' || session.status === 'paused' ? (
-                    <Button
-                      className="min-h-12"
-                      disabled={busyId === session.id}
-                      onClick={() => void enterSession(session)}
-                    >
-                      進入課堂
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        className="min-h-12"
+                        disabled={busyId === session.id}
+                        onClick={() => void enterSession(session)}
+                      >
+                        進入課堂
+                      </Button>
+                      {session.status === 'live' || session.status === 'paused' ? (
+                        <Button
+                          variant="secondary"
+                          className="min-h-12"
+                          onClick={() => navigate(`/field/${session.id}`)}
+                        >
+                          外景模式
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               ))}

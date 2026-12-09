@@ -257,6 +257,14 @@ export const apiClient = {
     return { receivedBytes: body.receivedBytes ?? offset + chunk.size };
   },
 
+  getFieldUploadStatus(assetId: string, authToken: string) {
+    return request<{ assetId: string; receivedBytes: number; totalBytes: number; complete: boolean }>(
+      `/field-uploads/${assetId}`,
+      {},
+      authToken,
+    );
+  },
+
   finalizeFieldUpload(assetId: string, authToken: string) {
     return request(`/field-uploads/${assetId}/finalize`, { method: 'POST' }, authToken);
   },

@@ -17,6 +17,8 @@ export interface PendingCapture {
   /** 已送達伺服器的位元組（分片續傳游標） */
   sentBytes: number;
   assetId: string | null;
+  /** 重試耗盡後標記失敗：不自動刪除，等待使用者手動重試或明確捨棄（0 遺失） */
+  failed: boolean;
 }
 
 export class OfflineOutboxDb extends Dexie {
@@ -33,20 +35,22 @@ export class OfflineOutboxDb extends Dexie {
 
 export interface OutboxStats {
   pendingCount: number;
+  failedCount: number;
   oldestPendingAtMs: number | null;
 }
 
 /** pendingCount 訂閱：供登出護欄與燈號 UI 使用 */
 export class OutboxCounter {
   private listeners = new Set<(stats: OutboxStats) => void>();
-  private stats: OutboxStats = { pendingCount: 0, oldestPendingAtMs: null };
+  private stats: OutboxStats = { pendingCount: 0, failedCount: 0, oldestPendingAtMs: null };
 
   constructor(private readonly db: OfflineOutboxDb) {}
 
   async refresh(): Promise<OutboxStats> {
     const rows = await this.db.pendingCaptures.orderBy('createdAt').toArray();
     this.stats = {
-      pendingCount: rows.length,
+      pendingCount: rows.filter((row) => !row.failed).length,
+      failedCount: rows.filter((row) => row.failed).length,
       oldestPendingAtMs: rows[0]?.createdAt ?? null,
     };
     for (const listener of this.listeners) listener(this.stats);

@@ -12,7 +12,7 @@ import {
   withTenantContext,
   type Database,
 } from '@comclass/db';
-import { processImageBuffer } from './media.js';
+import { processMediaBuffer } from './media.js';
 import {
   createAllowAllScanner,
   type MediaScanner,
@@ -130,7 +130,7 @@ export async function processMediaAsset(
       return 'quarantined';
     }
 
-    const processed = await processImageBuffer(Buffer.from(original), asset.mimeType);
+    const processed = await processMediaBuffer(Buffer.from(original), asset.mimeType);
     const extension = extensionFor(processed.mimeType);
     const s3Key = `media/${input.orgId}/${input.assetId}.${extension}`;
     await store.putObject({
@@ -147,7 +147,8 @@ export async function processMediaAsset(
           s3Key,
           sizeBytes: processed.sizeBytes,
           exifStripped: processed.exifStripped,
-          coarseGpsJson: processed.coarseGps,
+          // 外景端 GPS 優先：Worker 無 EXIF 定位時不得洗白前端送來的粗略定位
+          coarseGpsJson: processed.coarseGps ?? asset.coarseGpsJson,
           scanResult: scan.scanner,
           moderationStatus: requireReview ? 'pending' : 'approved',
           retentionPolicy: 'standard',
@@ -298,5 +299,13 @@ export async function cleanupOrphanObjects(
 function extensionFor(mimeType: string): string {
   if (mimeType === 'image/png') return 'png';
   if (mimeType === 'image/webp') return 'webp';
+  if (mimeType === 'video/mp4') return 'mp4';
+  if (mimeType === 'video/webm') return 'webm';
+  if (mimeType === 'video/quicktime') return 'mov';
+  if (mimeType === 'audio/webm') return 'weba';
+  if (mimeType === 'audio/mpeg') return 'mp3';
+  if (mimeType === 'audio/mp4') return 'm4a';
+  if (mimeType === 'audio/wav') return 'wav';
+  if (mimeType === 'audio/x-m4a') return 'm4a';
   return 'jpg';
 }

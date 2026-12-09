@@ -22,6 +22,15 @@ describe('Media upload lifecycle', () => {
     async createDownload() {
       return 'http://s3.test/download';
     },
+    async putTempObject() {
+      return undefined;
+    },
+    async getTempObject() {
+      return Buffer.alloc(0);
+    },
+    async deleteTempObjects() {
+      return undefined;
+    },
     async enqueue(input: { orgId: string; assetId: string; action?: string }) {
       enqueued.push(input);
     },

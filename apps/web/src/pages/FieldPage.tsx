@@ -13,6 +13,7 @@ export function FieldPage() {
   const [wsToken, setWsToken] = useState('');
   const [room, setRoom] = useState<ProjectedRoomState | null>(null);
   const [pending, setPending] = useState(0);
+  const [failedCount, setFailedCount] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [lastLocation, setLastLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -27,21 +28,36 @@ export function FieldPage() {
     const token = getToken();
     if (!token) return;
     let active = true;
-    void apiClient
-      .enterSessionAsField(sessionId, token)
-      .then((entered) => {
-        if (!active) return;
-        setWsToken(entered.wsToken);
-        sessionStorage.setItem(
-          `comclass.field.${sessionId}`,
-          JSON.stringify({ sessionId, token: entered.wsToken }),
-        );
-      })
-      .catch((error) => {
-        toast.show({ title: '進入外景模式失敗', description: getErrorMessage(error), variant: 'error' });
-      });
+    // 離線重開時先以本機快取 wsToken 復活外景端（outbox 續傳不受影響）
+    const cachedRaw = localStorage.getItem(`comclass.field.${sessionId}`);
+    if (cachedRaw) {
+      try {
+        const cached = JSON.parse(cachedRaw) as { sessionId: string; token: string };
+        if (cached.token) setWsToken(cached.token);
+      } catch {
+        localStorage.removeItem(`comclass.field.${sessionId}`);
+      }
+    }
+    const enter = () =>
+      void apiClient
+        .enterSessionAsField(sessionId, token)
+        .then((entered) => {
+          if (!active) return;
+          setWsToken(entered.wsToken);
+          localStorage.setItem(
+            `comclass.field.${sessionId}`,
+            JSON.stringify({ sessionId, token: entered.wsToken }),
+          );
+        })
+        .catch((error) => {
+          toast.show({ title: '進入外景模式失敗', description: getErrorMessage(error), variant: 'error' });
+        });
+    enter();
+    const onOnline = () => enter();
+    window.addEventListener('online', onOnline);
     return () => {
       active = false;
+      window.removeEventListener('online', onOnline);
     };
   }, [sessionId]);
 
@@ -57,11 +73,15 @@ export function FieldPage() {
         await apiClient.finalizeFieldUpload(input.assetId, wsToken);
         return { assetId: input.assetId, status: 'scanning' };
       },
+      status: (input) => apiClient.getFieldUploadStatus(input.assetId, wsToken),
     };
     const engine = new FieldSyncEngine({ http, authToken: () => getToken(), logger: (m) => console.warn(m) });
     engineRef.current = engine;
     engine.start();
-    engine.counter.subscribe((stats) => setPending(stats.pendingCount));
+    engine.counter.subscribe((stats) => {
+      setPending(stats.pendingCount);
+      setFailedCount(stats.failedCount);
+    });
     void navigator.storage?.persist?.().catch(() => undefined);
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
@@ -154,10 +174,20 @@ export function FieldPage() {
     }
   }
 
-  const logoutBlocked = !canSafelyLogout({ pendingCount: pending });
+  const logoutBlocked = !canSafelyLogout({ pendingCount: pending, failedCount });
+
+  useEffect(() => {
+    if (!logoutBlocked) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [logoutBlocked]);
 
   return (
-    <main className="min-h-screen bg-surface-canvas px-4 py-4 text-text-primary">
+    <main data-theme="field" className="min-h-screen bg-surface-canvas px-4 py-4 text-text-primary">
       <section className="mx-auto grid max-w-xl gap-4">
         <GlassPanel className="rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
@@ -228,10 +258,28 @@ export function FieldPage() {
           <Button variant="ghost" className="min-h-12" onClick={() => void engineRef.current?.syncNow()}>
             立即同步（{pending} 筆待傳）
           </Button>
+          {failedCount > 0 ? (
+            <>
+              <Button
+                variant="secondary"
+                className="min-h-12"
+                onClick={() => void engineRef.current?.retryFailed()}
+              >
+                重試失敗（{failedCount} 筆）
+              </Button>
+              <Button
+                variant="danger"
+                className="min-h-12"
+                onClick={() => void engineRef.current?.discardFailed()}
+              >
+                捨棄失敗素材
+              </Button>
+            </>
+          ) : null}
         </div>
         {logoutBlocked ? (
           <p className="rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-danger">
-            尚有 {pending} 筆素材未上傳，請同步完成後再離開，以免素材遺失。
+            尚有 {pending + failedCount} 筆素材未送達，請同步完成後再離開，以免素材遺失。
           </p>
         ) : null}
       </section>

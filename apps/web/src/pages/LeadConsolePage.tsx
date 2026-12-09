@@ -728,6 +728,9 @@ function FieldPanel({
           >
             大屏回簡報
           </Button>
+          <a href={`/field/${sessionId}`} target="_blank" rel="noreferrer">
+            <Button variant="ghost">開啟外景端</Button>
+          </a>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -765,6 +768,8 @@ function FieldPanel({
                 alt={asset.caption ?? '外景素材'}
                 className="h-32 w-full rounded-lg object-cover"
               />
+            ) : asset.downloadUrl && asset.mimeType.startsWith('audio/') ? (
+              <audio src={asset.downloadUrl} controls className="w-full rounded-lg" />
             ) : (
               <video src={asset.downloadUrl ?? undefined} controls className="h-32 w-full rounded-lg" />
             )}
