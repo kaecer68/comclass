@@ -1,12 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   AdminOrgListSchema,
   AdminOverviewSchema,
+  CreateUserByAdminSchema,
   UpdateUserRoleSchema,
   createApiError,
 } from '@comclass/contracts';
+import type { CreateUserByAdminInput } from '@comclass/contracts';
 import type { Database } from '@comclass/db';
 import {
   auditLogs,
@@ -18,6 +21,7 @@ import {
 } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireAuth, requireOrgAdmin, requireSuperAdmin } from '../auth/guard.js';
+import { hashPassword } from '../auth/password.js';
 
 const UserParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -115,6 +119,57 @@ export function registerAdminRoutes(
     }));
     return reply.send(AdminOrgListSchema.parse({ orgs }));
   });
+
+  app.post(
+    '/api/v1/admin/users',
+    { schema: { body: CreateUserByAdminSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireOrgAdmin(auth);
+      const body = request.body as CreateUserByAdminInput;
+      const created = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const duplicate = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.email, body.email));
+          if (duplicate[0]) {
+            throw new AppError('CONFLICT', '此電子郵件已被使用', 409);
+          }
+          const userId = randomUUID();
+          const passwordHash = await hashPassword(body.password);
+          const inserted = await tx
+            .insert(users)
+            .values({
+              id: userId,
+              orgId: auth.orgId,
+              email: body.email,
+              passwordHash,
+              displayName: body.displayName,
+              role: body.role,
+            })
+            .returning({
+              id: users.id,
+              email: users.email,
+              displayName: users.displayName,
+              role: users.role,
+            });
+          await tx.insert(auditLogs).values({
+            orgId: auth.orgId,
+            actorUserId: auth.sub,
+            action: 'user.created',
+            targetType: 'user',
+            targetId: userId,
+            metaJson: { role: body.role },
+          });
+          return inserted[0]!;
+        },
+      );
+      return reply.status(201).send(created);
+    },
+  );
 
   app.patch(
     '/api/v1/admin/users/:id/role',

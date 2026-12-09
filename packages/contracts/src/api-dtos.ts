@@ -138,6 +138,14 @@ export const UpdateUserRoleSchema = z.object({
   role: z.enum(['org_admin', 'teacher', 'student', 'parent']),
 });
 
+export const CreateUserByAdminSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  displayName: z.string().trim().min(1),
+  role: z.enum(['teacher', 'student', 'parent']),
+  password: z.string().min(8),
+});
+export type CreateUserByAdminInput = z.infer<typeof CreateUserByAdminSchema>;
+
 
 export const CourseRoleSchema = z.enum(['teacher', 'co_teacher', 'student']);
 export type CourseRole = z.infer<typeof CourseRoleSchema>;

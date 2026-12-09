@@ -340,6 +340,17 @@ export const apiClient = {
     return request<{ orgs: AdminOrg[] }>('/admin/orgs', {}, authToken);
   },
 
+  createUserByAdmin(
+    input: { email: string; displayName: string; role: string; password: string },
+    authToken?: string | null,
+  ) {
+    return request<{ id: string; email: string; displayName: string; role: string }>(
+      '/admin/users',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
   updateUserRole(userId: string, role: string, authToken?: string | null) {
     return request<{ id: string; role: string }>(`/admin/users/${userId}/role`, {
       method: 'PATCH',

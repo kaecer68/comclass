@@ -80,6 +80,50 @@ describe('tenant administration overview and role changes', () => {
     );
     expect(auditRows).toHaveLength(1);
 
+    // 管理員建立師生帳密（含登入驗證與重複 email 409）
+    const createdUser = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        email: `Child-${stamp}@edu.tw`,
+        displayName: '王小明',
+        role: 'student',
+        password: 'Student123!',
+      },
+    });
+    expect(createdUser.statusCode).toBe(201);
+    expect(createdUser.json().email).toBe(`child-${stamp}@edu.tw`);
+
+    const dup = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        email: `child-${stamp}@edu.tw`,
+        displayName: '重複',
+        role: 'student',
+        password: 'Student123!',
+      },
+    });
+    expect(dup.statusCode).toBe(409);
+
+    const childLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: `child-${stamp}@edu.tw`, password: 'Student123!' },
+    });
+    expect(childLogin.statusCode).toBe(200);
+    expect(childLogin.json().user.role).toBe('student');
+
+    const auditCreate = await withTenantContext(db, { orgId, userId: adminId }, async (tx) =>
+      tx
+        .select({ action: auditLogs.action })
+        .from(auditLogs)
+        .where(eq(auditLogs.action, 'user.created')),
+    );
+    expect(auditCreate.length).toBeGreaterThanOrEqual(1);
+
     const self = await app.inject({
       method: 'PATCH',
       url: `/api/v1/admin/users/${adminId}/role`,

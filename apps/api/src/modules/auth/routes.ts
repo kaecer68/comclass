@@ -1,5 +1,4 @@
-import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { organizations, users, withTenantContext } from '@comclass/db';
@@ -14,6 +13,7 @@ import {
 import type { AuthMeResponse, AuthResponse, LoginInput, RegisterInput } from '@comclass/contracts';
 import { AppError } from '../../errors.js';
 import { signToken, type AuthClaims } from './jwt.js';
+import { hashPassword, verifyPassword } from './password.js';
 import { requireAuth } from './guard.js';
 import {
   OIDC_STATE_COOKIE,
@@ -25,21 +25,6 @@ import {
   type OidcService,
 } from './oidc.js';
 
-const scryptAsync = promisify(scrypt);
-
-async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString('hex');
-  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
-  return `${salt}:${derived.toString('hex')}`;
-}
-
-async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [salt, hash] = stored.split(':');
-  if (!salt || !hash) return false;
-  const expected = Buffer.from(hash, 'hex');
-  const actual = (await scryptAsync(password, salt, 64)) as Buffer;
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
 
 export function registerAuthRoutes(
   app: FastifyInstance,
