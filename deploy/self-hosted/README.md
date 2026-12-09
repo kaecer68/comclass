@@ -146,6 +146,30 @@ node tests/load/m2-whiteboard-cross-node.mjs
 
 This verifies the Redis extension itself; normal traffic stays sticky to one replica.
 
+## Local OIDC with Dex
+
+Start the optional Dex profile and set the matching API env values:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env \
+  -f deploy/self-hosted/docker-compose.yml --profile oidc up -d dex
+```
+
+The checked-in Dex config uses issuer `http://127.0.0.1:5556/dex`, client `comclass`, redirect `http://127.0.0.1:3000/api/v1/auth/oidc/dex/callback`, and a local test user `teacher@example.com` / `password`. These are development-only values, not production secrets.
+
+Set in `.env`:
+
+```bash
+OIDC_REDIRECT_BASE_URL=http://127.0.0.1:3000
+OIDC_DEFAULT_ORG_SLUG=demo
+OIDC_ALLOWED_EMAIL_DOMAINS=example.com
+OIDC_DEX_CLIENT_ID=comclass
+OIDC_DEX_CLIENT_SECRET=comclass-local-dev-secret
+OIDC_DEX_ISSUER=http://127.0.0.1:5556/dex
+```
+
+If the API itself runs inside Compose, use `http://host.docker.internal:5556/dex` for `OIDC_DEX_ISSUER` and keep the redirect URI reachable from the browser at the API origin.
+
 ## Performance scope
 
 Run `tests/load/m1-room-120.js` against the local origin or an SSH tunnel to the host. A public Cloudflare path can exceed the 300ms p95 gate because of Internet and edge latency; public URL checks are for functional smoke, not the M1 latency gate.
