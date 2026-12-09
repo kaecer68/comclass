@@ -326,6 +326,30 @@ export const apiClient = {
     );
   },
 
+  generateScaffold(
+    input: { topic: string; subject?: string; stage?: string; curriculumCodes?: string[] },
+    authToken?: string | null,
+  ) {
+    return request<{
+      topic: string;
+      tiers: { scaffold: string; standard: string; challenge: string };
+      mode: 'ai' | 'template';
+      rationale: string;
+    }>('/ai/scaffold', { method: 'POST', body: JSON.stringify(input) }, authToken);
+  },
+
+  listLessonForks(lessonId: string, authToken?: string | null) {
+    return request<
+      Array<{
+        id: string;
+        title: string;
+        contentLicense: 'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved';
+        forkedFromId: string | null;
+        updatedAt: string;
+      }>
+    >(`/lessons/${lessonId}/forks`, {}, authToken);
+  },
+
   listFieldAssets(sessionId: string, authToken: string) {
     return request<FieldAssetItem[]>(`/sessions/${sessionId}/field-assets`, {}, authToken);
   },
