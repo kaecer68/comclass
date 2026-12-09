@@ -34,7 +34,7 @@ describe('OIDC login page', () => {
     });
     expect(extractOidcFragment('#oidc_token=abc&returnTo=%2F%2Fevil.example')).toEqual({
       token: 'abc',
-      returnTo: '/lessons/new',
+      returnTo: '/',
     });
   });
 

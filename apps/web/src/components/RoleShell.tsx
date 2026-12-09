@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { Button, GlassPanel } from '@comclass/ui';
+import { roleHomePath, useAuth } from '../lib/auth-context.js';
+
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: '平台治理',
+  org_admin: '機構管理',
+  teacher: '教師',
+  student: '學生',
+  parent: '家長',
+};
+
+function roleNavLinks(role: string) {
+  if (role === 'super_admin' || role === 'org_admin') {
+    return [
+      { to: '/school', label: '機構總覽' },
+      { to: '/school/courses', label: '班級管理' },
+      { to: '/school/users', label: '人員與角色' },
+      { to: '/school/portfolios', label: '全校歷程' },
+    ];
+  }
+  if (role === 'teacher') {
+    return [
+      { to: '/teacher', label: '教師首頁' },
+      { to: '/teacher/courses', label: '我的班級' },
+      { to: '/teacher/lessons', label: '教案庫' },
+      { to: '/teacher/sessions', label: '課堂管理' },
+      { to: '/teacher/students', label: '班級學生' },
+    ];
+  }
+  if (role === 'student') {
+    return [
+      { to: '/student', label: '學生首頁' },
+      { to: '/student/courses', label: '我的班級' },
+      { to: '/student/pre-class', label: '課前預習' },
+      { to: '/student/review', label: '課後回放' },
+      { to: '/student/portfolio', label: '學習歷程' },
+    ];
+  }
+  if (role === 'parent') {
+    return [
+      { to: '/parent', label: '家長首頁' },
+      { to: '/parent/reports', label: '學習報告' },
+    ];
+  }
+  return [];
+}
+
+export function RoleShell({ children }: { children: ReactNode }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const role = user?.role;
+  const links = role ? roleNavLinks(role) : [];
+  const homePath = role ? roleHomePath(role) : '/login';
+
+  function handleLogout() {
+    logout();
+    navigate('/login', { replace: true });
+  }
+
+  return (
+    <div className="min-h-screen bg-surface-canvas text-text-primary">
+      <header className="border-b border-border-subtle bg-surface-glass backdrop-blur-[20px]">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl font-bold">ComClass</span>
+            <span className="rounded-full bg-surface-panel px-3 py-2 text-sm font-semibold">
+              {user?.displayName ?? '載入中'} · {ROLE_LABELS[user?.role ?? ''] ?? '訪客'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              className="min-h-12 md:hidden"
+              aria-label="切換選單"
+              onClick={() => setMenuOpen((value) => !value)}
+            >
+              切換選單
+            </Button>
+            <Button
+              variant="secondary"
+              className="min-h-12"
+              onClick={handleLogout}
+            >
+              登出
+            </Button>
+          </div>
+        </div>
+        {menuOpen ? (
+          <div className="grid gap-2 border-t border-border-subtle px-4 py-3 md:hidden">
+            {links.map((link) => (
+              <NavLink key={link.to} to={link.to} onClick={() => setMenuOpen(false)}>
+                {link.label}
+              </NavLink>
+            ))}
+            <NavLink to={homePath}>切換工作台</NavLink>
+          </div>
+        ) : null}
+      </header>
+
+      <div className="mx-auto flex max-w-[1600px] gap-4 px-4 py-4">
+        <aside className="hidden w-64 shrink-0 md:block">
+          <GlassPanel className="grid gap-2 rounded-2xl p-4">
+            {links.map((link) => (
+              <NavLink key={link.to} to={link.to} className="rounded-xl px-3 py-3 font-semibold">
+                {link.label}
+              </NavLink>
+            ))}
+            <NavLink to={homePath} className="rounded-xl px-3 py-3 font-semibold">
+              切換工作台
+            </NavLink>
+          </GlassPanel>
+        </aside>
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+    </div>
+  );
+}

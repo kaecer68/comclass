@@ -1,11 +1,39 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useContext, useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, setToken } from '../lib/api-client.js';
+import { AuthContext, roleHomePath } from '../lib/auth-context.js';
 
 export interface OidcProviderSummary {
   id: string;
   label: string;
+}
+
+type LoginPortalRole = 'teacher' | 'student' | 'parent';
+
+const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; register: boolean }> = {
+  teacher: {
+    title: '教師與學校登入',
+    description: '管理班級、教案、課堂與學校成員。',
+    register: true,
+  },
+  student: {
+    title: '學生登入',
+    description: '使用學校帳號登入，或使用 6 碼進班碼免登入。',
+    register: false,
+  },
+  parent: {
+    title: '家長登入',
+    description: '登入後僅顯示已核准孩子的班級與課堂摘要。',
+    register: false,
+  },
+};
+
+function safeReturnTo(value: string | null): string | null {
+  if (!value) return null;
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
+  if ([...value].some((char) => char.charCodeAt(0) < 32)) return null;
+  return value;
 }
 
 export function extractOidcToken(hash: string): string | null {
@@ -15,21 +43,28 @@ export function extractOidcToken(hash: string): string | null {
 export function extractOidcFragment(hash: string): { token: string | null; returnTo: string } {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   const token = params.get('oidc_token');
-  const rawReturnTo = params.get('returnTo') ?? '/lessons/new';
+  const rawReturnTo = params.get('returnTo') ?? '/';
   const returnTo =
     rawReturnTo.startsWith('/') &&
     !rawReturnTo.startsWith('//') &&
     !rawReturnTo.includes('\\') &&
     ![...rawReturnTo].some((char) => char.charCodeAt(0) < 32)
       ? rawReturnTo
-      : '/lessons/new';
+      : '/';
   return { token: token && token.length > 0 ? token : null, returnTo };
 }
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const authContext = useContext(AuthContext);
+  const requestedRole = searchParams.get('role');
+  const portalRole: LoginPortalRole =
+    requestedRole === 'student' || requestedRole === 'parent' ? requestedRole : 'teacher';
+  const roleCopy = ROLE_COPY[portalRole];
+  const returnTo = safeReturnTo(searchParams.get('returnTo'));
+  const [mode, setMode] = useState<'login' | 'register'>(roleCopy.register ? 'register' : 'login');
   const [orgName, setOrgName] = useState('示範學校');
   const [orgSlug, setOrgSlug] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -43,9 +78,16 @@ export function LoginPage() {
     if (fragment.token) {
       setToken(fragment.token);
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-      navigate(fragment.returnTo, { replace: true });
+      void (async () => {
+        await authContext?.refresh();
+        navigate(fragment.returnTo, { replace: true });
+      })();
     }
-  }, [navigate]);
+  }, [navigate, authContext]);
+
+  useEffect(() => {
+    if (!roleCopy.register) setMode('login');
+  }, [roleCopy.register]);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +104,7 @@ export function LoginPage() {
 
   function startOidc(provider: OidcProviderSummary) {
     window.location.assign(
-      `/api/v1/auth/oidc/${provider.id}/start?returnTo=${encodeURIComponent('/lessons/new')}`,
+      `/api/v1/auth/oidc/${provider.id}/start?returnTo=${encodeURIComponent(returnTo ?? '/')}`,
     );
   }
 
@@ -70,18 +112,36 @@ export function LoginPage() {
     event.preventDefault();
     setBusy(true);
     try {
-      const auth =
+      const user =
         mode === 'register'
-          ? await apiClient.register({
-              orgName,
-              orgSlug: orgSlug || `school-${Date.now()}`,
-              email,
-              password,
-              displayName,
-            })
-          : await apiClient.login({ email, password });
-      setToken(auth.token);
-      navigate('/lessons/new');
+          ? authContext?.register
+            ? await authContext.register({
+                orgName,
+                orgSlug: orgSlug || `school-${Date.now()}`,
+                email,
+                password,
+                displayName,
+              })
+            : await apiClient
+                .register({
+                  orgName,
+                  orgSlug: orgSlug || `school-${Date.now()}`,
+                  email,
+                  password,
+                  displayName,
+                })
+                .then((auth) => {
+                  setToken(auth.token);
+                  return auth.user;
+                })
+          : authContext?.login
+            ? await authContext.login({ email, password })
+            : await apiClient.login({ email, password }).then((auth) => {
+                setToken(auth.token);
+                return auth.user;
+              });
+      await authContext?.refresh();
+      navigate(returnTo ?? roleHomePath(user.role), { replace: true });
     } catch (error) {
       toast.show({ title: '登入失敗', description: getErrorMessage(error), variant: 'error' });
     } finally {
@@ -94,10 +154,11 @@ export function LoginPage() {
       <GlassPanel className="w-full rounded-3xl p-6">
         <p className="text-sm font-bold text-accent-primary">ComClass</p>
         <h1 className="mt-1 text-3xl font-bold">
-          {mode === 'register' ? '建立教師帳號' : '教師登入'}
+          {mode === 'register' ? '建立教師帳號' : roleCopy.title}
         </h1>
+        <p className="mt-2 text-sm text-text-secondary">{roleCopy.description}</p>
         <form className="mt-5 grid gap-3" onSubmit={(event) => void submit(event)}>
-          {mode === 'register' ? (
+          {mode === 'register' && roleCopy.register ? (
             <>
               <label className="grid gap-1 text-sm font-semibold">
                 學校名稱
@@ -153,13 +214,22 @@ export function LoginPage() {
             {busy ? '處理中…' : mode === 'register' ? '註冊並開始備課' : '登入'}
           </Button>
         </form>
-        <Button
-          variant="ghost"
-          className="mt-3"
-          onClick={() => setMode(mode === 'register' ? 'login' : 'register')}
-        >
-          {mode === 'register' ? '已有帳號，改為登入' : '沒有帳號，建立教師帳號'}
-        </Button>
+        {roleCopy.register ? (
+          <Button
+            variant="ghost"
+            className="mt-3"
+            onClick={() => setMode(mode === 'register' ? 'login' : 'register')}
+          >
+            {mode === 'register' ? '已有帳號，改為登入' : '沒有帳號，建立教師帳號'}
+          </Button>
+        ) : null}
+        {portalRole === 'student' ? (
+          <p className="mt-4 text-sm">
+            <Link className="font-semibold text-accent-primary" to="/join">
+              使用 6 碼進班碼免登入
+            </Link>
+          </p>
+        ) : null}
         {providers.length > 0 ? (
           <section className="mt-5 border-t border-border-subtle pt-4">
             <p className="text-sm font-semibold text-text-secondary">使用機構帳號登入</p>

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AuthMeResponse, UserRole } from '@comclass/contracts';
-import { apiClient, clearToken, getErrorMessage, getToken } from './api-client.js';
+import type { AuthMeResponse, AuthResponse, UserRole } from '@comclass/contracts';
+import { apiClient, clearToken, getErrorMessage, getToken, setToken } from './api-client.js';
 
 export function roleHomePath(role: UserRole): string {
   switch (role) {
@@ -19,16 +19,31 @@ export function roleHomePath(role: UserRole): string {
   }
 }
 
+export interface AuthLoginInput {
+  email: string;
+  password: string;
+}
+
+export interface AuthRegisterInput {
+  orgName: string;
+  orgSlug: string;
+  email: string;
+  password: string;
+  displayName: string;
+}
+
 export interface AuthContextValue {
   user: AuthMeResponse['user'] | null;
   org: AuthMeResponse['org'] | null;
   loading: boolean;
-  error: string | null;
+  error?: string | null;
   refresh: () => Promise<void>;
   logout: () => void;
+  login?: (input: AuthLoginInput) => Promise<AuthResponse['user']>;
+  register?: (input: AuthRegisterInput) => Promise<AuthResponse['user']>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthMeResponse['user'] | null>(null);
@@ -64,6 +79,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const onFocus = () => {
+      void refresh();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refresh]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'comclass.session-token') {
+        void refresh();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [refresh]);
+
+  const login = useCallback(
+    async (input: AuthLoginInput) => {
+      const auth = await apiClient.login(input);
+      setToken(auth.token);
+      setUser(auth.user);
+      setError(null);
+      await refresh();
+      return auth.user;
+    },
+    [refresh],
+  );
+
+  const register = useCallback(
+    async (input: AuthRegisterInput) => {
+      const auth = await apiClient.register(input);
+      setToken(auth.token);
+      setUser(auth.user);
+      setError(null);
+      await refresh();
+      return auth.user;
+    },
+    [refresh],
+  );
+
   const logout = useCallback(() => {
     clearToken();
     setUser(null);
@@ -72,8 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, org, loading, error, refresh, logout }),
-    [user, org, loading, error, refresh, logout],
+    () => ({ user, org, loading, error, refresh, logout, login, register }),
+    [user, org, loading, error, refresh, logout, login, register],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

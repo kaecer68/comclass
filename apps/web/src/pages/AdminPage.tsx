@@ -120,8 +120,8 @@ export function AdminPage() {
         <GlassPanel className="rounded-3xl p-6">
           <h1 className="text-2xl font-bold">機構管理</h1>
           <p className="mt-3 text-text-secondary">{error}</p>
-          <Button className="mt-5" onClick={() => navigate('/lessons/new')}>
-            回到備課工坊
+          <Button className="mt-5" onClick={() => navigate('/teacher/lessons/new')}>
+            建立教案
           </Button>
         </GlassPanel>
       </main>
@@ -148,8 +148,8 @@ export function AdminPage() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => navigate('/lessons/new')}>
-              回到備課工坊
+            <Button variant="secondary" onClick={() => navigate('/teacher/lessons/new')}>
+              建立教案
             </Button>
             <Button variant="ghost" onClick={() => setReloadKey((value) => value + 1)}>
               重新整理

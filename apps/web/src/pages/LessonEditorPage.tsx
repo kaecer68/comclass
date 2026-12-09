@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type {
+  Course,
   CreateLessonInput,
   LessonBlock,
   LessonBlockType,
   QuizBlock,
+  SessionStatus,
 } from '@comclass/contracts';
-import { apiClient, getErrorMessage } from '../lib/api-client.js';
+import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 import { uuidv7 } from '../lib/ws-client.js';
 
 const TYPE_LABELS: Record<LessonBlockType, string> = {
@@ -159,12 +161,45 @@ export interface LessonEditorPageProps {
 
 export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
   const navigate = useNavigate();
+  const { id: editingLessonId } = useParams();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('自然');
   const [gradeBand, setGradeBand] = useState('國中');
   const [blocks, setBlocks] = useState<LessonBlock[]>([]);
   const [launching, setLaunching] = useState(false);
+  const [lessonId, setLessonId] = useState<string | null>(editingLessonId ?? null);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [courseId, setCourseId] = useState('');
+  const [startMode, setStartMode] = useState<SessionStatus>('live');
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    let active = true;
+    void apiClient
+      .listCourses(token)
+      .then((rows) => {
+        if (active) setCourses(rows);
+      })
+      .catch(() => undefined);
+    if (editingLessonId) {
+      void apiClient
+        .getLesson(editingLessonId, token)
+        .then((lesson) => {
+          if (!active) return;
+          setLessonId(lesson.id);
+          setTitle(lesson.title);
+          setSubject(lesson.subject);
+          setGradeBand(lesson.gradeBand);
+          setBlocks(lesson.ast.blocks as LessonBlock[]);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [editingLessonId]);
 
   function appendBlock(block: LessonBlock) {
     setBlocks((current) => [...current, { ...block, order: current.length }]);
@@ -247,8 +282,15 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       if (onCreateAndLaunch) {
         await onCreateAndLaunch(payload);
       } else {
-        const lesson = await apiClient.createLesson(payload);
-        const session = await apiClient.createSession(lesson.id);
+        const lesson = lessonId
+          ? await apiClient.updateLesson(lessonId, payload)
+          : await apiClient.createLesson(payload);
+        setLessonId(lesson.id);
+        const session = await apiClient.createSession({
+          lessonId: lesson.id,
+          courseId: courseId || undefined,
+          startMode: startMode === 'scheduled' ? 'scheduled' : startMode === 'pre_class' ? 'pre_class' : 'live',
+        });
         sessionStorage.setItem(
           `comclass.lead.${session.sessionId}`,
           JSON.stringify({
@@ -274,11 +316,11 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-accent-primary">備課工坊</p>
-            <h1 className="text-3xl font-bold">建立課堂教案</h1>
+            <h1 className="text-3xl font-bold">{lessonId ? '編輯課堂教案' : '建立課堂教案'}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => navigate('/admin')}>
-              機構管理
+            <Button variant="secondary" onClick={() => navigate('/teacher')}>
+              返回教師工作台
             </Button>
             <Button onClick={() => void launch()} disabled={launching}>
               {launching ? '開課中…' : '儲存並開課'}
@@ -286,7 +328,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <div className="mt-5 grid gap-4 md:grid-cols-5">
           <label className="grid gap-1 text-sm font-semibold">
             教案標題
             <input
@@ -314,6 +356,31 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
               <option>國小</option>
               <option>國中</option>
               <option>高中</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">
+            開課班級
+            <select
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+              value={courseId}
+              onChange={(event) => setCourseId(event.target.value)}
+            >
+              <option value="">不綁定班級（臨時開課）</option>
+              {courses.map((course) => (
+                <option key={course.id} value={course.id}>{course.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-semibold">
+            啟動模式
+            <select
+              className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+              value={startMode}
+              onChange={(event) => setStartMode(event.target.value as SessionStatus)}
+            >
+              <option value="live">直接上課</option>
+              <option value="pre_class">課前預習</option>
+              <option value="scheduled">排定課堂</option>
             </select>
           </label>
         </div>
