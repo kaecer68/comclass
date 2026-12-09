@@ -17,7 +17,7 @@
 - `pnpm check:licenses`：904 packages，0 違規
 - `pnpm typecheck`：14 tasks successful
 - `pnpm lint`：PASS
-- `pnpm test --force`：13 tasks successful（API 18、web 11、contracts 12、realtime 16 passed／2 skipped、worker 10、db 7、whiteboard-sync 7、ui 3）
+- `pnpm test --force`：13 tasks successful（API 19、web 11、contracts 12、realtime 18 passed／2 skipped、worker 11、db 7、whiteboard-sync 7、ui 3）
 - `pnpm build`：9 tasks successful
 - `pnpm test:zh-hant` / `pnpm check:zh-hant`：PASS
 - `pnpm test:env-contract` / `pnpm check:env-contract`：PASS
