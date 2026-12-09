@@ -20,6 +20,31 @@ export function SchoolUsersPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [links, setLinks] = useState<ParentLink[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [newEmail, setNewEmail] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newRole, setNewRole] = useState<'teacher' | 'student' | 'parent'>('student');
+  const [newPassword, setNewPassword] = useState('');
+
+  async function createUser() {
+    const token = getToken();
+    if (!token) return;
+    setBusyId('create');
+    try {
+      await apiClient.createUserByAdmin(
+        { email: newEmail.trim(), displayName: newName.trim(), role: newRole, password: newPassword },
+        token,
+      );
+      toast.show({ title: '帳號已建立', variant: 'success' });
+      setNewEmail('');
+      setNewName('');
+      setNewPassword('');
+      await load();
+    } catch (error) {
+      toast.show({ title: '建立帳號失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function load() {
     const token = getToken();
@@ -76,6 +101,62 @@ export function SchoolUsersPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">人員、角色與親子綁定</h1>
+        </GlassPanel>
+        <GlassPanel className="rounded-2xl p-5">
+          <h2 className="text-xl font-bold">建立帳號</h2>
+          <form
+            className="mt-3 grid gap-3 md:grid-cols-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createUser();
+            }}
+          >
+            <label className="grid gap-1 text-sm font-semibold">
+              電子郵件
+              <input
+                type="email"
+                className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+                value={newEmail}
+                onChange={(event) => setNewEmail(event.target.value)}
+                required
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              姓名
+              <input
+                className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                required
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              身分
+              <select
+                className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+                value={newRole}
+                onChange={(event) => setNewRole(event.target.value as 'teacher' | 'student' | 'parent')}
+              >
+                <option value="student">學生</option>
+                <option value="teacher">教師</option>
+                <option value="parent">家長</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              初始密碼
+              <input
+                type="password"
+                minLength={8}
+                className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                required
+              />
+            </label>
+            <Button type="submit" disabled={busyId === 'create' || !newEmail || !newName || newPassword.length < 8}>
+              {busyId === 'create' ? '建立中…' : '建立帳號'}
+            </Button>
+          </form>
         </GlassPanel>
         <GlassPanel className="rounded-2xl p-5">
           <h2 className="text-xl font-bold">人員</h2>

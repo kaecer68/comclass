@@ -20,6 +20,8 @@ export function FieldPage() {
   const clientRef = useRef<SessionWsClient | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const [recording, setRecording] = useState(false);
 
   useEffect(() => {
     const token = getToken();
@@ -56,7 +58,7 @@ export function FieldPage() {
         return { assetId: input.assetId, status: 'scanning' };
       },
     };
-    const engine = new FieldSyncEngine({ http, authToken: () => getToken(), logger: () => undefined });
+    const engine = new FieldSyncEngine({ http, authToken: () => getToken(), logger: (m) => console.warn(m) });
     engineRef.current = engine;
     engine.start();
     engine.counter.subscribe((stats) => setPending(stats.pendingCount));
@@ -110,6 +112,48 @@ export function FieldPage() {
     );
   }
 
+  async function toggleVoiceNote() {
+    if (recording) {
+      mediaRecorderRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks: Blob[] = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        void engineRef.current
+          ?.enqueue({
+            id: crypto.randomUUID(),
+            sessionId,
+            kind: 'voice',
+            blob,
+            mimeType: blob.type,
+            caption: null,
+            lat: gpsEnabled ? (lastLocation?.lat ?? null) : null,
+            lng: gpsEnabled ? (lastLocation?.lng ?? null) : null,
+            createdAt: Date.now(),
+          })
+          .then(() => toast.show({ title: online ? '語音送出中' : '已離線暫存', variant: 'success' }));
+      };
+      recorder.start();
+      setRecording(true);
+      // 15 秒自動停止（對應短影音級的輕量筆記）
+      window.setTimeout(() => {
+        if (mediaRecorderRef.current?.state === 'recording') recorder.stop();
+      }, 15_000);
+    } catch {
+      toast.show({ title: '無法使用麥克風', variant: 'error' });
+    }
+  }
+
   const logoutBlocked = !canSafelyLogout({ pendingCount: pending });
 
   return (
@@ -147,6 +191,13 @@ export function FieldPage() {
             錄影空投
           </Button>
         </div>
+        <Button
+          className="min-h-16 w-full text-lg"
+          variant={recording ? 'danger' : 'ghost'}
+          onClick={() => void toggleVoiceNote()}
+        >
+          {recording ? '停止語音筆記（最長 15 秒）' : '語音筆記'}
+        </Button>
         <input
           ref={photoInputRef}
           type="file"
