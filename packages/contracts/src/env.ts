@@ -33,6 +33,29 @@ export const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  PUBLIC_BASE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  OIDC_REDIRECT_BASE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  OIDC_DEFAULT_ORG_SLUG: z.string().optional(),
+  OIDC_DEFAULT_ROLE: z.enum(['teacher', 'student']).default('student'),
+  OIDC_ALLOWED_EMAIL_DOMAINS: z.string().default(''),
+  OIDC_GOOGLE_CLIENT_ID: z.string().optional(),
+  OIDC_GOOGLE_CLIENT_SECRET: z.string().optional(),
+  OIDC_MICROSOFT_CLIENT_ID: z.string().optional(),
+  OIDC_MICROSOFT_CLIENT_SECRET: z.string().optional(),
+  OIDC_MICROSOFT_ISSUER: z.string().optional(),
+  OIDC_GENERIC_CLIENT_ID: z.string().optional(),
+  OIDC_GENERIC_CLIENT_SECRET: z.string().optional(),
+  OIDC_GENERIC_ISSUER: z.string().optional(),
+  OIDC_GENERIC_SCOPES: z.string().optional(),
+  OIDC_DEX_CLIENT_ID: z.string().default('comclass'),
+  OIDC_DEX_CLIENT_SECRET: z.string().optional(),
+  OIDC_DEX_ISSUER: z.string().default('http://127.0.0.1:5556/dex'),
   PORT: z.coerce.number().int().positive().default(3001),
   REALTIME_PORT: z.coerce.number().int().positive().default(3002),
 });

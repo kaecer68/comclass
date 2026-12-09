@@ -14,12 +14,14 @@ import { registerSessionRoutes } from './modules/sessions/routes.js';
 import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
 import type { MediaService } from './modules/media/service.js';
+import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
   db: Database;
   jwtSecret: string;
   corsOrigin?: string | boolean;
   allowRegistration?: boolean;
+  oidc?: OidcService;
   media?: MediaService;
   logger?: boolean;
 }
