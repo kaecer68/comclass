@@ -111,7 +111,11 @@ describe('role-gated workspace', () => {
   it('renders public entry points on the landing page', () => {
     render(
       <MemoryRouter>
-        <LandingPage />
+        <AuthContext.Provider
+          value={{ user: null, org: null, loading: false, refresh: async () => undefined, logout: () => undefined }}
+        >
+          <LandingPage />
+        </AuthContext.Provider>
       </MemoryRouter>,
     );
 
@@ -119,5 +123,29 @@ describe('role-gated workspace', () => {
     expect(screen.getByText('學生進班')).toBeInTheDocument();
     expect(screen.getByText('教室大屏配對')).toBeInTheDocument();
     expect(screen.getByText('家長登入')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '匿名進班（免登入）' })).toBeInTheDocument();
+  });
+
+  it('redirects authenticated visitors from landing to their workspace', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthContext.Provider
+          value={{
+            user: { id: 'u1', orgId: 'o1', email: 't@edu.tw', displayName: '老師', role: 'teacher' },
+            org: null,
+            loading: false,
+            refresh: async () => undefined,
+            logout: () => undefined,
+          }}
+        >
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/teacher" element={<span>teacher workspace</span>} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('teacher workspace')).toBeInTheDocument();
   });
 });

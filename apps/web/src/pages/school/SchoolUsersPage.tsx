@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { AdminOverview, AdminUser, ParentLink } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { useAuth } from '../../lib/auth-context.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { LINK_STATUS_LABELS } from '../../lib/status-labels.js';
 
 const ROLE_LABELS: Record<AdminUser['role'], string> = {
   super_admin: '平台治理',
@@ -14,6 +16,7 @@ const ROLE_LABELS: Record<AdminUser['role'], string> = {
 
 export function SchoolUsersPage() {
   const toast = useToast();
+  const { user: me } = useAuth();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [links, setLinks] = useState<ParentLink[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -87,7 +90,8 @@ export function SchoolUsersPage() {
                 <select
                   className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
                   value={user.role}
-                  disabled={busyId === user.id}
+                  // 防呆：不可修改自己的角色，避免管理員誤把自己降權或鎖死
+                  disabled={busyId === user.id || user.id === me?.id}
                   onChange={(event) => void changeRole(user, event.target.value)}
                 >
                   <option value="org_admin">機構管理</option>
@@ -108,8 +112,8 @@ export function SchoolUsersPage() {
             {links.map((link) => (
               <div key={link.id} className="grid gap-3 rounded-xl bg-surface-panel p-3 md:grid-cols-[1fr_auto] md:items-center">
                 <div>
-                  <p className="font-semibold">{link.parentDisplayName} → {link.studentDisplayName}</p>
-                  <p className="text-sm text-text-secondary">{link.status} · {link.parentEmail} / {link.studentEmail}</p>
+                  <p className="font-semibold">{link.parentDisplayName} → {link.studentDisplayName ?? '（待核准後顯示）'}</p>
+                  <p className="text-sm text-text-secondary">{LINK_STATUS_LABELS[link.status] ?? link.status} · {link.parentEmail}{link.studentEmail ? ` / ${link.studentEmail}` : ''}</p>
                 </div>
                 <div className="flex gap-2">
                   <Button

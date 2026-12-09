@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type {
   Course,
@@ -162,12 +162,15 @@ export interface LessonEditorPageProps {
 export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
   const navigate = useNavigate();
   const { id: editingLessonId } = useParams();
+  const [searchParams] = useSearchParams();
+  const autoLaunchRef = useRef(false);
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('自然');
   const [gradeBand, setGradeBand] = useState('國中');
   const [blocks, setBlocks] = useState<LessonBlock[]>([]);
   const [launching, setLaunching] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [lessonId, setLessonId] = useState<string | null>(editingLessonId ?? null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [courseId, setCourseId] = useState('');
@@ -193,6 +196,19 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           setSubject(lesson.subject);
           setGradeBand(lesson.gradeBand);
           setBlocks(lesson.ast.blocks as LessonBlock[]);
+          // 從教案列表「開課」進入（?launch=1）：載入完成後直接開課
+          if (searchParams.get('launch') === '1' && !autoLaunchRef.current) {
+            autoLaunchRef.current = true;
+            const payload: CreateLessonInput = {
+              title: lesson.title,
+              subject: lesson.subject,
+              gradeBand: lesson.gradeBand,
+              visibility: 'private',
+              contentLicense: 'cc_by_sa',
+              ast: lesson.ast,
+            };
+            void performLaunch(payload, lesson.id);
+          }
         })
         .catch(() => undefined);
     }
@@ -259,16 +275,16 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     );
   }
 
-  async function launch() {
+  function buildPayload(requireBlocks: boolean): CreateLessonInput | null {
     if (!title.trim()) {
       toast.show({ title: '請輸入教案標題', variant: 'error' });
-      return;
+      return null;
     }
-    if (blocks.length === 0) {
+    if (requireBlocks && blocks.length === 0) {
       toast.show({ title: '至少需要一個積木才能開課', variant: 'error' });
-      return;
+      return null;
     }
-    const payload: CreateLessonInput = {
+    return {
       title: title.trim(),
       subject,
       gradeBand,
@@ -276,14 +292,35 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       contentLicense: 'cc_by_sa',
       ast: { schemaVersion: 1, blocks: blocks.map((block, order) => ({ ...block, order })) },
     };
+  }
 
+  // 只儲存不開課：編輯舊教案不再被迫開新課
+  async function saveOnly() {
+    if (onCreateAndLaunch) return;
+    const payload = buildPayload(false);
+    if (!payload) return;
+    setSaving(true);
+    try {
+      const lesson = lessonId
+        ? await apiClient.updateLesson(lessonId, payload)
+        : await apiClient.createLesson(payload);
+      setLessonId(lesson.id);
+      toast.show({ title: '教案已儲存', variant: 'success' });
+    } catch (error) {
+      toast.show({ title: '儲存失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function performLaunch(payload: CreateLessonInput, existingLessonId: string | null) {
     setLaunching(true);
     try {
       if (onCreateAndLaunch) {
         await onCreateAndLaunch(payload);
       } else {
-        const lesson = lessonId
-          ? await apiClient.updateLesson(lessonId, payload)
+        const lesson = existingLessonId
+          ? await apiClient.updateLesson(existingLessonId, payload)
           : await apiClient.createLesson(payload);
         setLessonId(lesson.id);
         const session = await apiClient.createSession({
@@ -310,6 +347,12 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     }
   }
 
+  async function launch() {
+    const payload = buildPayload(true);
+    if (!payload) return;
+    await performLaunch(payload, lessonId);
+  }
+
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6">
       <GlassPanel className="rounded-2xl p-5">
@@ -322,7 +365,10 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             <Button variant="secondary" onClick={() => navigate('/teacher')}>
               返回教師工作台
             </Button>
-            <Button onClick={() => void launch()} disabled={launching}>
+            <Button variant="secondary" onClick={() => void saveOnly()} disabled={saving || launching}>
+              {saving ? '儲存中…' : '儲存教案'}
+            </Button>
+            <Button onClick={() => void launch()} disabled={launching || saving}>
               {launching ? '開課中…' : '儲存並開課'}
             </Button>
           </div>

@@ -167,6 +167,14 @@ export const apiClient = {
     );
   },
 
+  lookupCourseMember(courseId: string, email: string, authToken?: string | null) {
+    return request<{ id: string; displayName: string; role: string }>(
+      `/courses/${courseId}/member-lookup?email=${encodeURIComponent(email)}`,
+      {},
+      authToken,
+    );
+  },
+
   addCourseMember(
     courseId: string,
     input: { userId: string; courseRole?: 'teacher' | 'co_teacher' | 'student' },

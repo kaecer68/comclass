@@ -3,6 +3,7 @@ import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ParentOverview } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 
 export function ParentDashboardPage() {
   const toast = useToast();
@@ -74,7 +75,7 @@ export function ParentDashboardPage() {
             <div className="mt-3 grid gap-2">
               {child.recentSessions.map((session) => (
                 <div key={session.id} className="rounded-xl bg-surface-panel px-3 py-2 text-sm">
-                  {session.lessonTitle} · {session.status}
+                  {session.lessonTitle} · {SESSION_STATUS_LABELS[session.status]}
                 </div>
               ))}
             </div>

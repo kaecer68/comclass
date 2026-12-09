@@ -1,5 +1,6 @@
-import { Link } from 'react-router-dom';
-import { GlassPanel } from '@comclass/ui';
+import { Link, Navigate } from 'react-router-dom';
+import { Button, GlassPanel } from '@comclass/ui';
+import { roleHomePath, useAuth } from '../lib/auth-context.js';
 
 const ENTRIES = [
   {
@@ -29,6 +30,11 @@ const ENTRIES = [
 ];
 
 export function LandingPage() {
+  const { user, loading } = useAuth();
+  // 已登入使用者回到 / 時直接分流到所屬工作台，不停留在靜態門面頁
+  if (!loading && user) {
+    return <Navigate to={roleHomePath(user.role)} replace />;
+  }
   return (
     <main className="min-h-screen bg-surface-canvas px-4 py-10 text-text-primary">
       <section className="mx-auto grid max-w-6xl gap-6">
@@ -51,10 +57,13 @@ export function LandingPage() {
           ))}
         </div>
 
-        <GlassPanel className="rounded-2xl p-5">
+        <GlassPanel className="flex flex-col items-start justify-between gap-4 rounded-2xl p-5 md:flex-row md:items-center">
           <p className="text-sm font-semibold text-text-secondary">
-            `/join` 保持免登入匿名進班；其餘入口依角色進入對應工作台。
+            沒有帳號也可以匿名進班，輸入教師提供的 6 碼進班碼即可參與課堂。
           </p>
+          <Link to="/join" className="w-full md:w-auto">
+            <Button className="min-h-12 w-full md:w-auto">匿名進班（免登入）</Button>
+          </Link>
         </GlassPanel>
       </section>
     </main>

@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Button, GlassPanel } from '@comclass/ui';
+import { motion } from 'framer-motion';
+import { Button, GlassPanel, SPRING_DEFAULT } from '@comclass/ui';
 import { roleHomePath, useAuth } from '../lib/auth-context.js';
+
+const NAV_ACTIVE_CLASS = 'bg-surface-panel text-accent-primary';
+const NAV_CLASS =
+  'flex min-h-12 items-center rounded-xl px-3 py-3 font-semibold transition-colors';
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: '平台治理',
@@ -90,14 +95,28 @@ export function RoleShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         {menuOpen ? (
-          <div className="grid gap-2 border-t border-border-subtle px-4 py-3 md:hidden">
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SPRING_DEFAULT}
+            className="grid gap-2 border-t border-border-subtle px-4 py-3 md:hidden"
+          >
             {links.map((link) => (
-              <NavLink key={link.to} to={link.to} onClick={() => setMenuOpen(false)}>
+              <NavLink
+                key={link.to}
+                to={link.to}
+                onClick={() => setMenuOpen(false)}
+                className={({ isActive }) =>
+                  `${NAV_CLASS} ${isActive ? NAV_ACTIVE_CLASS : ''}`
+                }
+              >
                 {link.label}
               </NavLink>
             ))}
-            <NavLink to={homePath}>切換工作台</NavLink>
-          </div>
+            <NavLink to={homePath} className={NAV_CLASS}>
+              切換工作台
+            </NavLink>
+          </motion.div>
         ) : null}
       </header>
 
@@ -105,11 +124,17 @@ export function RoleShell({ children }: { children: ReactNode }) {
         <aside className="hidden w-64 shrink-0 md:block">
           <GlassPanel className="grid gap-2 rounded-2xl p-4">
             {links.map((link) => (
-              <NavLink key={link.to} to={link.to} className="rounded-xl px-3 py-3 font-semibold">
+              <NavLink
+                key={link.to}
+                to={link.to}
+                className={({ isActive }) =>
+                  `${NAV_CLASS} ${isActive ? NAV_ACTIVE_CLASS : ''}`
+                }
+              >
                 {link.label}
               </NavLink>
             ))}
-            <NavLink to={homePath} className="rounded-xl px-3 py-3 font-semibold">
+            <NavLink to={homePath} className={NAV_CLASS}>
               切換工作台
             </NavLink>
           </GlassPanel>

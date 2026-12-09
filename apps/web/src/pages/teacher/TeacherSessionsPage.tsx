@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
@@ -16,6 +16,9 @@ const STATUS_LABELS: Record<string, string> = {
 export function TeacherSessionsPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const [searchParams] = useSearchParams();
+  // 從班級名冊「查看班級課堂」帶入 ?courseId= 篩選
+  const courseFilter = searchParams.get('courseId') ?? '';
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -24,7 +27,10 @@ export function TeacherSessionsPage() {
     const token = getToken();
     if (!token) return;
     try {
-      setSessions(await apiClient.listSessions(statusFilter ? { status: statusFilter } : {}, token));
+      const query: { status?: string; courseId?: string } = {};
+      if (statusFilter) query.status = statusFilter;
+      if (courseFilter) query.courseId = courseFilter;
+      setSessions(await apiClient.listSessions(query, token));
     } catch (error) {
       toast.show({ title: '載入課堂失敗', description: getErrorMessage(error), variant: 'error' });
     }
@@ -32,7 +38,7 @@ export function TeacherSessionsPage() {
 
   useEffect(() => {
     void load();
-  }, [statusFilter]);
+  }, [statusFilter, courseFilter]);
 
   async function enter(session: SessionListItem) {
     const token = getToken();

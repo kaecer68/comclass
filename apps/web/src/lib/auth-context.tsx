@@ -59,7 +59,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       return;
     }
-    setLoading(true);
+    // 已有登入身分時靜默重驗：不切回 loading，避免整頁閃爍並保留表單狀態
+    const hasUser = user !== null;
+    if (!hasUser) setLoading(true);
     try {
       const current = await apiClient.getMe();
       setUser(current.user);
@@ -71,9 +73,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setOrg(null);
       setError(getErrorMessage(caught));
     } finally {
-      setLoading(false);
+      if (!hasUser) setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     void refresh();
@@ -89,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === 'comclass.session-token') {
+      if (event.key === 'comclass.token') {
         void refresh();
       }
     };
