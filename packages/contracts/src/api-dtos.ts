@@ -161,7 +161,7 @@ export const MediaAssetSchema = z.object({
   sizeBytes: z.number().int().nonnegative(),
   url: z.string().url().nullable(),
   exifStripped: z.boolean(),
-  coarseGps: z.record(z.number()).nullable(),
+  coarseGps: z.record(z.string(), z.number()).nullable(),
   moderationStatus: MediaModerationStatusSchema,
   moderationReason: z.string().nullable(),
   retentionPolicy: MediaRetentionPolicySchema,
