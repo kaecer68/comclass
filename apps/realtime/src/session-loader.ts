@@ -115,6 +115,15 @@ export function createSessionLoader(
           if (typeof blockId === 'string') activeBlockId = blockId;
         }
         if (event.verb === 'end_session') status = 'ended';
+        if (
+          event.verb === 'set_view' &&
+          (event.payloadJson.view === 'block' ||
+            event.payloadJson.view === 'spotlight' ||
+            event.payloadJson.view === 'field_stream' ||
+            event.payloadJson.view === 'field_map')
+        ) {
+          projectorView = event.payloadJson.view;
+        }
         if (event.verb === 'assign_task') {
           const taskId = event.payloadJson.id;
           const text = event.payloadJson.text;

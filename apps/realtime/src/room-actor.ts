@@ -40,6 +40,7 @@ const TEACHER_ONLY: ReadonlySet<WsClientCommand['type']> = new Set([
   'control.assign_group',
   'control.assign_task',
   'control.clear_task',
+  'control.set_view',
 ]);
 
 export class RoomActor {
@@ -279,6 +280,19 @@ export class RoomActor {
           },
         };
       }
+      case 'control.set_view':
+        this.state.projectorView = command.payload.view;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'set_view',
+            objectType: 'session',
+            objectId: this.state.sessionId,
+            payload: { view: command.payload.view },
+          },
+        };
       case 'control.assign_task': {
         const task = {
           id: randomUUID(),

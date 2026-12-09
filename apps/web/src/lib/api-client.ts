@@ -12,6 +12,9 @@ import type {
   CreateSessionInput,
   EnrollCourseResponse,
   EnterSessionResponse,
+  FieldAssetItem,
+  InitFieldUploadInput,
+  InitFieldUploadResponse,
   JoinSessionInput,
   JoinSessionResponse,
   Lesson,
@@ -212,6 +215,54 @@ export const apiClient = {
       { method: 'POST' },
       authToken,
     );
+  },
+
+  enterSessionAsField(sessionId: string, authToken?: string | null) {
+    return request<EnterSessionResponse>(
+      `/sessions/${sessionId}/enter`,
+      { method: 'POST', body: JSON.stringify({ as: 'field' }) },
+      authToken,
+    );
+  },
+
+  initFieldUpload(input: InitFieldUploadInput, authToken: string) {
+    return request<InitFieldUploadResponse>(
+      '/field-uploads',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  async sendFieldChunk(
+    assetId: string,
+    offset: number,
+    chunk: Blob,
+    authToken: string,
+  ): Promise<{ receivedBytes: number }> {
+    const response = await fetch(`/api/v1/field-uploads/${assetId}/chunks/${offset}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${authToken}`,
+        'content-type': 'application/octet-stream',
+      },
+      body: chunk,
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      receivedBytes?: number;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      throw new Error(body.error?.message ?? '分片上傳失敗');
+    }
+    return { receivedBytes: body.receivedBytes ?? offset + chunk.size };
+  },
+
+  finalizeFieldUpload(assetId: string, authToken: string) {
+    return request(`/field-uploads/${assetId}/finalize`, { method: 'POST' }, authToken);
+  },
+
+  listFieldAssets(sessionId: string, authToken: string) {
+    return request<FieldAssetItem[]>(`/sessions/${sessionId}/field-assets`, {}, authToken);
   },
 
   updateSessionStatus(sessionId: string, status: string, authToken?: string | null) {

@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Button, GlassPanel, springTransition } from '@comclass/ui';
-import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
-import { apiClient, getErrorMessage } from '../lib/api-client.js';
+import type { FieldAssetItem, ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
+import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 import { findWhiteboardDocument, useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { SessionWsClient } from '../lib/ws-client.js';
@@ -32,7 +32,11 @@ export function ProjectorView({
   const contentKey =
     state.projectorView === 'spotlight' && state.spotlight
       ? `spotlight-${state.spotlight.submissionId}`
-      : `block-${block?.id ?? 'empty'}`;
+      : state.projectorView === 'field_stream'
+        ? 'field-stream'
+        : state.projectorView === 'field_map'
+          ? 'field-map'
+          : `block-${block?.id ?? 'empty'}`;
   const spotlightAnswers = state.spotlight
     ? Object.entries(state.spotlight.answers)
         .map(([key, value]) => `${key}：${String(value)}`)
@@ -63,7 +67,11 @@ export function ProjectorView({
             className="grid w-full place-items-center gap-6"
             data-testid="projector-slide"
           >
-            {state.projectorView === 'spotlight' && state.spotlight ? (
+            {state.projectorView === 'field_stream' ? (
+              <FieldStreamView state={state} />
+            ) : state.projectorView === 'field_map' ? (
+              <FieldMapView state={state} />
+            ) : state.projectorView === 'spotlight' && state.spotlight ? (
               <div className="grid gap-6">
                 <p className="text-[48px] font-bold">{state.spotlight.authorLabel}</p>
                 <p className="text-[32px] text-text-secondary">{spotlightAnswers}</p>
@@ -213,5 +221,98 @@ export function ProjectorPage() {
       whiteboardToken={whiteboardToken}
       whiteboards={whiteboards.data}
     />
+  );
+}
+
+function FieldStreamView({ state }: { state: ProjectedRoomState }) {
+  const [items, setItems] = useState<FieldAssetItem[]>([]);
+  const token = readStoredSessionToken(`comclass.projector.${state.sessionId}`) ?? getToken();
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    const load = () =>
+      void apiClient
+        .listFieldAssets(state.sessionId, token)
+        .then((rows) => {
+          if (!cancelled) setItems(rows);
+        })
+        .catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [state.sessionId, token, state.version]);
+
+  return (
+    <section className="grid w-full gap-4">
+      {state.fieldTask ? (
+        <p className="rounded-2xl bg-surface-panel px-6 py-4 text-left text-[32px] font-bold">
+          外景任務：{state.fieldTask.text}
+        </p>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-[32px] text-text-secondary">等待外景素材空投…</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          {items.slice(0, 9).map((asset) =>
+            asset.downloadUrl && asset.mimeType.startsWith('image/') ? (
+              <img
+                key={asset.assetId}
+                src={asset.downloadUrl}
+                alt={asset.caption ?? '外景素材'}
+                className="h-64 w-full rounded-2xl object-cover"
+              />
+            ) : (
+              <video
+                key={asset.assetId}
+                src={asset.downloadUrl ?? undefined}
+                controls
+                className="h-64 w-full rounded-2xl"
+              />
+            ),
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FieldMapView({ state }: { state: ProjectedRoomState }) {
+  const points = (state.fieldAssets ?? []).filter(
+    (asset) => asset.lat !== null && asset.lng !== null,
+  );
+  if (points.length === 0) {
+    return (
+      <section className="grid w-full place-items-center">
+        <p className="text-[32px] text-text-secondary">尚無含定位的外景素材</p>
+      </section>
+    );
+  }
+  const lats = points.map((p) => p.lat!);
+  const lngs = points.map((p) => p.lng!);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+  const pad = 0.002;
+  const x = (lng: number) => ((lng - (minLng - pad)) / (maxLng - minLng + pad * 2 || 1)) * 100;
+  const y = (lat: number) =>
+    (1 - (lat - (minLat - pad)) / (maxLat - minLat + pad * 2 || 1)) * 100;
+  return (
+    <section className="grid w-full place-items-center">
+      <svg viewBox="0 0 100 100" className="h-[60vh] w-full rounded-2xl bg-surface-panel">
+        {points.map((point) => (
+          <g key={point.assetId}>
+            <circle cx={x(point.lng!)} cy={y(point.lat!)} r="2.4" className="fill-accent-primary" />
+            <text x={x(point.lng!) + 3} y={y(point.lat!) + 1} className="fill-text-primary" fontSize="4">
+              {point.lat!.toFixed(3)}, {point.lng!.toFixed(3)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </section>
   );
 }

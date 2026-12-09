@@ -279,6 +279,12 @@ const ToggleHandCommandSchema = z.object({
   payload: z.object({ raised: z.boolean().optional() }).optional(),
 });
 
+const SetViewCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_view'),
+  payload: z.object({ view: ProjectorViewSchema }),
+});
+
 const AssignTaskCommandSchema = z.object({
   ...requestBase,
   type: z.literal('control.assign_task'),
@@ -306,6 +312,7 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   ToggleHandCommandSchema,
   AssignTaskCommandSchema,
   ClearTaskCommandSchema,
+  SetViewCommandSchema,
 ]);
 
 export type WsClientCommand = z.infer<typeof WsClientCommandSchema>;

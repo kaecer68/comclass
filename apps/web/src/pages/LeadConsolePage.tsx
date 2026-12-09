@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
+  FieldAssetItem,
   ProjectedRoomState,
   PreClassSummary,
   ProjectedLessonBlock,
@@ -9,6 +10,7 @@ import type {
   WhiteboardDocumentsResponse,
 } from '@comclass/contracts';
 import { SessionWsClient } from '../lib/ws-client.js';
+import { getToken } from '../lib/api-client.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
@@ -445,6 +447,8 @@ export function LeadConsoleView({
           </p>
         </GlassPanel>
       </div>
+
+      <FieldPanel state={state} onSendCommand={onSendCommand} />
     </main>
   );
 }
@@ -668,5 +672,111 @@ export function LeadConsolePage() {
         client?.send('control.end_session', {});
       }}
     />
+  );
+}
+
+function FieldPanel({
+  state,
+  onSendCommand,
+}: {
+  state: ProjectedRoomState;
+  onSendCommand: (type: string, payload: unknown) => void;
+}) {
+  const [taskText, setTaskText] = useState('');
+  const [assets, setAssets] = useState<FieldAssetItem[]>([]);
+  const sessionId = state.sessionId;
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    let cancelled = false;
+    const load = () =>
+      void apiClient
+        .listFieldAssets(sessionId, token)
+        .then((rows) => {
+          if (!cancelled) setAssets(rows);
+        })
+        .catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [sessionId, state.version]);
+
+  return (
+    <GlassPanel className="mt-3 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-bold">外景指揮</h2>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => onSendCommand('control.set_view', { view: 'field_stream' })}
+          >
+            大屏切瀑布流
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => onSendCommand('control.set_view', { view: 'field_map' })}
+          >
+            大屏切地圖
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => onSendCommand('control.set_view', { view: 'block' })}
+          >
+            大屏回簡報
+          </Button>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input
+          className="min-h-12 min-w-64 flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+          value={taskText}
+          onChange={(event) => setTaskText(event.target.value)}
+          placeholder="指派外景任務（例如：拍下水生植物與棲地）"
+        />
+        <Button
+          disabled={!taskText.trim()}
+          onClick={() => {
+            onSendCommand('control.assign_task', { text: taskText.trim() });
+            setTaskText('');
+          }}
+        >
+          指派任務
+        </Button>
+        <Button variant="ghost" onClick={() => onSendCommand('control.clear_task', {})}>
+          清除任務
+        </Button>
+      </div>
+      {state.fieldTask ? (
+        <p className="mt-2 rounded-xl bg-surface-panel px-3 py-2 text-sm font-semibold">
+          目前任務：{state.fieldTask.text}
+        </p>
+      ) : null}
+      <h3 className="mt-4 text-lg font-bold">外景瀑布流（{assets.length} 筆就緒）</h3>
+      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+        {assets.map((asset) => (
+          <figure key={asset.assetId} className="rounded-xl bg-surface-panel p-2">
+            {asset.downloadUrl && asset.mimeType.startsWith('image/') ? (
+              <img
+                src={asset.downloadUrl}
+                alt={asset.caption ?? '外景素材'}
+                className="h-32 w-full rounded-lg object-cover"
+              />
+            ) : (
+              <video src={asset.downloadUrl ?? undefined} controls className="h-32 w-full rounded-lg" />
+            )}
+            <figcaption className="mt-1 text-sm text-text-secondary">
+              {asset.caption ?? asset.mimeType}
+              {asset.lat !== null && asset.lng !== null
+                ? ` · ${asset.lat.toFixed(3)}, ${asset.lng.toFixed(3)}`
+                : ''}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </GlassPanel>
   );
 }

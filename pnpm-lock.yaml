@@ -181,6 +181,9 @@ importers:
       '@comclass/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@comclass/offline-sync':
+        specifier: workspace:*
+        version: link:../../packages/offline-sync
       '@comclass/ui':
         specifier: workspace:*
         version: link:../../packages/ui

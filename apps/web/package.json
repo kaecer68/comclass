@@ -22,7 +22,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.18.7",
-    "yjs": "^13.6.33"
+    "yjs": "^13.6.33",
+    "@comclass/offline-sync": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

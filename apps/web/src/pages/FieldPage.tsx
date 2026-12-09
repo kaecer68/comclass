@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
+import type { ProjectedRoomState } from '@comclass/contracts';
+import { SessionWsClient } from '../lib/ws-client.js';
+import { FieldSyncEngine, canSafelyLogout } from '@comclass/offline-sync';
+import type { UploadHttpClient } from '@comclass/offline-sync';
+
+export function FieldPage() {
+  const { id: sessionId = '' } = useParams();
+  const toast = useToast();
+  const [wsToken, setWsToken] = useState('');
+  const [room, setRoom] = useState<ProjectedRoomState | null>(null);
+  const [pending, setPending] = useState(0);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [gpsEnabled, setGpsEnabled] = useState(false);
+  const [lastLocation, setLastLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const engineRef = useRef<FieldSyncEngine | null>(null);
+  const clientRef = useRef<SessionWsClient | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    let active = true;
+    void apiClient
+      .enterSessionAsField(sessionId, token)
+      .then((entered) => {
+        if (!active) return;
+        setWsToken(entered.wsToken);
+        sessionStorage.setItem(
+          `comclass.field.${sessionId}`,
+          JSON.stringify({ sessionId, token: entered.wsToken }),
+        );
+      })
+      .catch((error) => {
+        toast.show({ title: '進入外景模式失敗', description: getErrorMessage(error), variant: 'error' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!wsToken) return;
+    const client = new SessionWsClient({ sessionId, token: wsToken, onState: setRoom });
+    client.connect();
+    clientRef.current = client;
+    const http: UploadHttpClient = {
+      init: (input) => apiClient.initFieldUpload(input, wsToken),
+      sendChunk: (input) => apiClient.sendFieldChunk(input.assetId, input.offset, input.chunk, wsToken),
+      finalize: async (input) => {
+        await apiClient.finalizeFieldUpload(input.assetId, wsToken);
+        return { assetId: input.assetId, status: 'scanning' };
+      },
+    };
+    const engine = new FieldSyncEngine({ http, authToken: () => getToken(), logger: () => undefined });
+    engineRef.current = engine;
+    engine.start();
+    engine.counter.subscribe((stats) => setPending(stats.pendingCount));
+    void navigator.storage?.persist?.().catch(() => undefined);
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      client.close();
+      engine.stop();
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [wsToken, sessionId]);
+
+  async function capture(kind: 'photo' | 'video', file: File | undefined) {
+    if (!file) return;
+    if (kind === 'video' && file.size > 60 * 1024 * 1024) {
+      toast.show({ title: '影片過大（限 15–30 秒）', variant: 'error' });
+      return;
+    }
+    const location = gpsEnabled ? lastLocation : null;
+    await engineRef.current?.enqueue({
+      id: crypto.randomUUID(),
+      sessionId,
+      kind,
+      blob: file,
+      mimeType: file.type,
+      caption: null,
+      lat: location?.lat ?? null,
+      lng: location?.lng ?? null,
+      createdAt: Date.now(),
+    });
+    toast.show({ title: online ? '素材送出中' : '已離線暫存', variant: 'success' });
+  }
+
+  function toggleGps() {
+    if (gpsEnabled) {
+      setGpsEnabled(false);
+      setLastLocation(null);
+      return;
+    }
+    navigator.geolocation?.getCurrentPosition(
+      (position) => {
+        setLastLocation({ lat: position.coords.latitude, lng: position.coords.longitude });
+        setGpsEnabled(true);
+      },
+      () => toast.show({ title: '無法取得定位', variant: 'error' }),
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  }
+
+  const logoutBlocked = !canSafelyLogout({ pendingCount: pending });
+
+  return (
+    <main className="min-h-screen bg-surface-canvas px-4 py-4 text-text-primary">
+      <section className="mx-auto grid max-w-xl gap-4">
+        <GlassPanel className="rounded-3xl p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-accent-primary">外景採集</p>
+              <h1 className="text-2xl font-bold">單手空投</h1>
+            </div>
+            <span
+              className={`rounded-full px-3 py-2 text-sm font-semibold ${
+                online ? 'bg-surface-panel' : 'bg-danger text-white'
+              }`}
+            >
+              {online ? '線上同步中' : `離線暫存中（待上傳 ${pending} 筆）`}
+            </span>
+          </div>
+          {room?.fieldTask ? (
+            <div className="mt-4 rounded-2xl bg-surface-panel p-4">
+              <p className="text-sm font-semibold text-accent-primary">目前任務</p>
+              <p className="mt-1 text-xl font-bold">{room.fieldTask.text}</p>
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-text-secondary">教師尚未指派任務，可自由拍攝上傳。</p>
+          )}
+        </GlassPanel>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Button className="min-h-24 text-xl" onClick={() => photoInputRef.current?.click()}>
+            拍照空投
+          </Button>
+          <Button className="min-h-24 text-xl" variant="secondary" onClick={() => videoInputRef.current?.click()}>
+            錄影空投
+          </Button>
+        </div>
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(event) => {
+            void capture('photo', event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/*"
+          capture="environment"
+          className="hidden"
+          onChange={(event) => {
+            void capture('video', event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant={gpsEnabled ? 'secondary' : 'ghost'} className="min-h-12" onClick={toggleGps}>
+            {gpsEnabled ? `GPS 開（約略定位）` : '開啟粗略 GPS'}
+          </Button>
+          <Button variant="ghost" className="min-h-12" onClick={() => void engineRef.current?.syncNow()}>
+            立即同步（{pending} 筆待傳）
+          </Button>
+        </div>
+        {logoutBlocked ? (
+          <p className="rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-danger">
+            尚有 {pending} 筆素材未上傳，請同步完成後再離開，以免素材遺失。
+          </p>
+        ) : null}
+      </section>
+    </main>
+  );
+}
