@@ -598,6 +598,46 @@ export const ScaffoldResponseSchema = z.object({
 });
 export type ScaffoldResponse = z.infer<typeof ScaffoldResponseSchema>;
 
+// ---- M5-C 舊教案匯入（草案 → 教師確認套用） ----
+
+export const LessonImportAllowedMimeTypes = [
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/pdf',
+] as const;
+
+export const LessonImportInitSchema = z.object({
+  filename: z.string().trim().min(1).max(200),
+  mimeType: z.enum(LessonImportAllowedMimeTypes),
+  sizeBytes: z.number().int().positive().max(30 * 1024 * 1024),
+});
+export type LessonImportInitInput = z.infer<typeof LessonImportInitSchema>;
+
+export const LessonImportChunkParamsSchema = z.object({
+  id: z.string().uuid(),
+  offset: z.coerce.number().int().nonnegative(),
+});
+
+export const LessonImportDraftSchema = z.object({
+  title: z.string().min(1),
+  subject: z.string().min(1),
+  gradeBand: z.string().min(1),
+  ast: LessonASTSchema,
+  mode: z.enum(['ai', 'fallback']),
+  notes: z.string().optional(),
+});
+export type LessonImportDraft = z.infer<typeof LessonImportDraftSchema>;
+
+export const LessonImportStatusSchema = z.object({
+  id: z.string().uuid(),
+  filename: z.string(),
+  status: z.enum(['uploading', 'queued', 'processing', 'draft', 'failed', 'applied']),
+  error: z.string().nullable(),
+  pageCount: z.number().int().nullable(),
+  draft: LessonImportDraftSchema.nullable(),
+});
+export type LessonImportStatus = z.infer<typeof LessonImportStatusSchema>;
+
 // ---- M4 外景採集 ----
 export const FieldUploadAllowedMimeTypes = [
   'image/jpeg',

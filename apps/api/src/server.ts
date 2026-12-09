@@ -6,6 +6,9 @@ import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
 import { createExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import { createEmbeddingClient } from './modules/ai/embeddings.js';
 import { createLlmClient } from './modules/ai/llm.js';
+import { Queue } from 'bullmq';
+
+const IMPORT_QUEUE = 'comclass-import';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -24,6 +27,7 @@ const embedding = createEmbeddingClient({
   apiKey: env.EMBEDDING_API_KEY ?? env.AI_API_KEY,
   model: env.EMBEDDING_MODEL,
 });
+const importQueue = new Queue(IMPORT_QUEUE, { connection: { url: env.REDIS_URL } });
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
   apiKey: env.AI_API_KEY,
@@ -35,6 +39,9 @@ const app = buildApiApp({
   publishExternalSignal: externalSignals.publish,
   embedding,
   llm,
+  enqueueImport: async (orgId: string, jobId: string) => {
+    await importQueue.add('import', { orgId, jobId }, { removeOnComplete: true });
+  },
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,
@@ -47,6 +54,7 @@ async function shutdown(signal: string) {
   await app.close();
   await media.close();
   await externalSignals.close();
+  await importQueue.close();
   await pool.end();
   process.exit(0);
 }

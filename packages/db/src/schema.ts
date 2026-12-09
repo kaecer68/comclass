@@ -80,6 +80,32 @@ export const curriculumStandards = pgTable(
   (table) => [index('curriculum_standards_subject_idx').on(table.subject, table.stage)],
 );
 
+export const lessonImportJobs = pgTable(
+  'lesson_import_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    status: text('status')
+      .$type<'uploading' | 'queued' | 'processing' | 'draft' | 'failed' | 'applied'>()
+      .notNull()
+      .default('uploading'),
+    error: text('error'),
+    pageCount: integer('page_count'),
+    draft: jsonb('draft').$type<Record<string, unknown>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('lesson_import_jobs_org_idx').on(table.orgId, table.createdAt)],
+);
+
 export const sessions = pgTable(
   'sessions',
   {

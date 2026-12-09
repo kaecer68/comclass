@@ -1,6 +1,6 @@
 import { Worker } from 'bullmq';
-import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
+import type { createDb } from '@comclass/db';
 import {
   cleanupExpiredAssets,
   cleanupOrphanObjects,
@@ -10,12 +10,14 @@ import {
 } from './processor.js';
 import { createAllowAllScanner, createClamAvScanner } from './scanner.js';
 import { cleanupExpiredGuests } from './retention.js';
+import { processImportJob } from './import.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
+export const IMPORT_QUEUE = 'comclass-import';
 
-export async function startMediaWorker() {
+export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
-  const { db, pool } = createDb(env.DATABASE_URL);
+  const { db } = deps;
   const store = createS3MediaStore({
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
@@ -83,15 +85,46 @@ export async function startMediaWorker() {
     console.error('media maintenance failed', error);
   });
 
-  async function shutdown(signal: string) {
-    console.log(`media worker shutting down: ${signal}`);
-    clearInterval(maintenanceTimer);
-    await worker.close();
-    await pool.end();
-    process.exit(0);
-  }
+  return {
+    worker,
+    async close() {
+      clearInterval(maintenanceTimer);
+      await worker.close();
+    },
+  };
+}
 
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
-  process.on('SIGINT', () => void shutdown('SIGINT'));
-  return worker;
+export async function startImportWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+
+  const worker = new Worker(
+    IMPORT_QUEUE,
+    async (job) => {
+      const data = job.data as { orgId?: unknown; jobId?: unknown };
+      if (typeof data.orgId !== 'string' || typeof data.jobId !== 'string') {
+        throw new Error('匯入工作參數錯誤');
+      }
+      await processImportJob(data.orgId, data.jobId, {
+        db,
+        store,
+        aiBaseUrl: env.AI_BASE_URL,
+        aiApiKey: env.AI_API_KEY,
+        visionModel: env.VISION_MODEL,
+      });
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('import job failed', job?.id, error);
+  });
+  console.log('import worker started');
+  return { worker };
 }

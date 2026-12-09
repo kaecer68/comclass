@@ -25,6 +25,7 @@ export interface MediaService {
   putTempObject(input: { key: string; body: Buffer }): Promise<void>;
   getTempObject(key: string): Promise<Buffer>;
   deleteTempObjects(prefix: string): Promise<void>;
+  listTempKeys(prefix: string): Promise<string[]>;
   enqueue(input: {
     orgId: string;
     assetId: string;
@@ -112,6 +113,14 @@ export function createMediaService(input: {
           Delete: { Objects: keys.map((Key) => ({ Key })) },
         }),
       );
+    },
+    async listTempKeys(prefix) {
+      const listed = await client.send(
+        new ListObjectsV2Command({ Bucket: input.bucket, Prefix: prefix }),
+      );
+      return (listed.Contents ?? [])
+        .map((item) => item.Key)
+        .filter((key): key is string => Boolean(key));
     },
     async enqueue({ orgId, assetId, action = 'process' }) {
       await queue.add(
