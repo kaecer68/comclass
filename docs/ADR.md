@@ -248,3 +248,26 @@
 - 注意：room socket 的 token 不能參與 sticky hash；若日後把 token 改放到 path 或 header，需同步調整 Caddy policy。
 - 正面：Redis extension 不是延遲瓶頸；Mac Mini 本機 30 clients 在 2 replica、Redis 開啟下 p95 85ms，跨節點同文件 49ms，仍在 150ms 內。
 - 驗收：10 個 WebSocket clients 全部 sticky 到同一 replica；殺掉該 replica 後全部重連到另一台，白板元素 11/11 保留。
+
+---
+
+## ADR-012：角色投影與 REST 授權邊界（2026-12-09）
+
+- **狀態**：已接受（2026-12-09）
+- **決策依據**：2026-12-09 審查發現非教師節點可取得測驗正解，且學生／大屏 token 可呼叫教師 REST API。
+
+### 背景
+1. 即時投影只剝離 `teacherOnlyNotes` 與 `speakerNotes`，quiz payload 的 `correctIndex`、`correctIndexes`、`acceptedAnswers` 仍會送到大屏、觀察者與學生。
+2. `GET/POST /api/v1/lessons`、`POST /api/v1/sessions` 只驗證 JWT，沒有角色檢查；大屏 token 又被簽成 `role: 'teacher'`，可通過媒體審核與刪除檢查。
+3. `GET /api/v1/sessions/:id/groups` 沒有檢查 token 的 session scope。
+
+### 決策
+1. **角色分離**：JWT 新增 `projector` 角色；大屏 token 不再使用 `teacher`。教師 REST 路由一律經過 `requireTeacher`；session-scoped 路由經過 `requireSessionScope`。
+2. **投影白名單**：非教師的 `activeBlock` 使用 `ProjectedLessonBlockSchema`，quiz 題目只保留 `prompt`/`options`（單選、多選）或 `prompt`（簡答）；正解欄位不得跨角色邊界。教師投影仍保留正解。
+3. **物件層授權**：lessons 僅教師可讀寫；建立課堂與結束課堂僅教師；分組列表必須與 token 的 `sessionId` 一致。
+4. **持久化順序**：RoomActor 先在副本上規劃指令，DB 持久化成功後才提交新狀態；同一房間的指令以序列佇列執行，避免 version 競態。
+
+### 後果
+- 正面：非教師角色在 REST 與 WebSocket 兩條路徑都不再取得正解或教師備註；大屏 token 只能做投影與唯讀白板，不能執行教師操作。
+- 負面：`ProjectedLessonBlockSchema` 與教師 AST schema 分離，未來新增 quiz 題型時必須同步更新兩處；投影狀態每次指令需複製一份，單房高頻指令需持續觀察 CPU。
+- 驗收：非教師投影與 REST 的 negative tests、持久化失敗重試測試、四終端 E2E 全數通過。
