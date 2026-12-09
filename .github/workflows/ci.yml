@@ -146,3 +146,19 @@ jobs:
             test-results
             playwright-report
           if-no-files-found: ignore
+
+  helm:
+    name: Helm lint 與 template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Helm lint
+        run: helm lint deploy/cloud/helm/comclass
+
+      - name: Helm template
+        run: helm template comclass deploy/cloud/helm/comclass > /tmp/comclass-rendered.yaml

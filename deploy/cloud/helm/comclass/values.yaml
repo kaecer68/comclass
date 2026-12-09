@@ -1,9 +1,10 @@
+# production 請把 image tag 從 main 改成 sha-<commit>，避免可變 tag。
 global:
   imagePullSecrets: []
 
 api:
   replicaCount: 2
-  image: ghcr.io/comclass/comclass-api:0.1.0
+  image: ghcr.io/kaecer68/comclass-api:main
   port: 3001
   resources:
     requests: { cpu: 250m, memory: 512Mi }
@@ -16,7 +17,7 @@ api:
 
 realtime:
   replicaCount: 2
-  image: ghcr.io/comclass/comclass-realtime:0.1.0
+  image: ghcr.io/kaecer68/comclass-realtime:main
   port: 3002
   resources:
     requests: { cpu: 500m, memory: 1Gi }
@@ -29,14 +30,14 @@ realtime:
 
 worker:
   replicaCount: 1
-  image: ghcr.io/comclass/comclass-worker:0.1.0
+  image: ghcr.io/kaecer68/comclass-worker:main
   resources:
     requests: { cpu: 250m, memory: 512Mi }
     limits: { cpu: "1", memory: 1Gi }
 
 web:
   replicaCount: 2
-  image: ghcr.io/comclass/comclass-web:0.1.0
+  image: ghcr.io/kaecer68/comclass-web:main
   port: 80
   resources:
     requests: { cpu: 100m, memory: 128Mi }
