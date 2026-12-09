@@ -273,7 +273,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
 
       let claims: z.infer<typeof WsClaimsSchema>;
       try {
-        const verified = await jwtVerify(token, new TextEncoder().encode(deps.jwtSecret));
+        const verified = await jwtVerify(token, new TextEncoder().encode(deps.jwtSecret), { algorithms: ['HS256'] });
         claims = WsClaimsSchema.parse(verified.payload);
       } catch {
         socket.close(4401, 'Invalid token');

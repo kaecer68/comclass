@@ -43,6 +43,6 @@ export async function signToken(
 }
 
 export async function verifyToken(token: string, secret: string): Promise<AuthClaims> {
-  const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
+  const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] });
   return AuthClaimsSchema.parse(payload);
 }
