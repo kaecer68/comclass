@@ -193,8 +193,6 @@ export function App() {
       <Route path="/join" element={<StudentSessionPage />} />
       <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
 
-      <Route path="/admin" element={<Navigate to="/school" replace />} />
-      <Route path="/lessons/new" element={<Navigate to="/teacher/lessons/new" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

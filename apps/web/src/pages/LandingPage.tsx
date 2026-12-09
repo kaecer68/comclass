@@ -53,7 +53,7 @@ export function LandingPage() {
 
         <GlassPanel className="rounded-2xl p-5">
           <p className="text-sm font-semibold text-text-secondary">
-            舊路徑相容：`/admin` 會轉導至 `/school`；`/lessons/new` 會轉導至 `/teacher/lessons/new`；`/join` 保持免登入匿名進班。
+            `/join` 保持免登入匿名進班；其餘入口依角色進入對應工作台。
           </p>
         </GlassPanel>
       </section>
