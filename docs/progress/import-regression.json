@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-12-09T16:43:01.072Z",
+  "base": "https://comclass.goluck.uk",
+  "files": 10,
+  "drafts": 10,
+  "draftRate": 1,
+  "pages": 43,
+  "aiPages": 43,
+  "aiRatio": 1,
+  "longPptSeconds": 25.075,
+  "thresholds": {
+    "draftRate": 0.8,
+    "aiRatio": 0.8,
+    "longPptSeconds": 120
+  },
+  "passed": true,
+  "results": [
+    {
+      "filename": "01-自然-水循環.pptx",
+      "status": "draft",
+      "elapsedMs": 22205,
+      "pages": 8,
+      "aiPages": 8,
+      "blocks": 8,
+      "mode": "ai",
+      "notes": "共 8 頁，AI 解析 8 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "02-數學-一元一次方程式.pptx",
+      "status": "draft",
+      "elapsedMs": 12542,
+      "pages": 6,
+      "aiPages": 6,
+      "blocks": 6,
+      "mode": "ai",
+      "notes": "共 6 頁，AI 解析 6 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "03-社會-臺灣水資源.docx",
+      "status": "draft",
+      "elapsedMs": 9147,
+      "pages": 1,
+      "aiPages": 1,
+      "blocks": 1,
+      "mode": "ai",
+      "notes": "共 1 頁，AI 解析 1 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "04-語文-記敘文寫作.docx",
+      "status": "draft",
+      "elapsedMs": 8473,
+      "pages": 1,
+      "aiPages": 1,
+      "blocks": 1,
+      "mode": "ai",
+      "notes": "共 1 頁，AI 解析 1 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "05-藝術-視覺元素.pptx",
+      "status": "draft",
+      "elapsedMs": 9840,
+      "pages": 5,
+      "aiPages": 5,
+      "blocks": 5,
+      "mode": "ai",
+      "notes": "共 5 頁，AI 解析 5 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "06-健體-均衡飲食.pdf",
+      "status": "draft",
+      "elapsedMs": 5735,
+      "pages": 1,
+      "aiPages": 1,
+      "blocks": 1,
+      "mode": "ai",
+      "notes": "共 1 頁，AI 解析 1 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "07-綜合-校園安全.pdf",
+      "status": "draft",
+      "elapsedMs": 1268,
+      "pages": 1,
+      "aiPages": 1,
+      "blocks": 1,
+      "mode": "ai",
+      "notes": "共 1 頁，AI 解析 1 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "08-科技-資訊倫理.pptx",
+      "status": "draft",
+      "elapsedMs": 12054,
+      "pages": 4,
+      "aiPages": 4,
+      "blocks": 4,
+      "mode": "ai",
+      "notes": "共 4 頁，AI 解析 4 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "09-自然-15頁綜合複習.pptx",
+      "status": "draft",
+      "elapsedMs": 25075,
+      "pages": 15,
+      "aiPages": 15,
+      "blocks": 15,
+      "mode": "ai",
+      "notes": "共 15 頁，AI 解析 15 頁；未解析頁已標記待校對。"
+    },
+    {
+      "filename": "10-社會-城鄉差異.pdf",
+      "status": "draft",
+      "elapsedMs": 1807,
+      "pages": 1,
+      "aiPages": 1,
+      "blocks": 1,
+      "mode": "ai",
+      "notes": "共 1 頁，AI 解析 1 頁；未解析頁已標記待校對。"
+    }
+  ]
+}
