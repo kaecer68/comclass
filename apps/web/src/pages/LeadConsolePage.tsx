@@ -299,13 +299,17 @@ export function LeadConsoleView({
       <div className="mt-3 grid gap-3 lg:grid-cols-[20%_55%_25%]">
         <GlassPanel className="rounded-2xl p-3">
           <h2 className="text-lg font-bold">教學時間軸</h2>
+          {readOnly ? (
+            <p className="mt-1 text-sm text-text-secondary">
+              課後回放：可切換積木，作答與其他控制已停用。
+            </p>
+          ) : null}
           <div className="mt-2 grid gap-2">
             {blocks.map((block, index) => (
               <Button
                 key={block.id}
                 variant={index === activeIndex ? 'primary' : 'secondary'}
                 className="justify-start text-left"
-                disabled={readOnly}
                 onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
               >
                 <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
