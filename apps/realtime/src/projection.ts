@@ -8,6 +8,23 @@ import type {
   Spotlight,
 } from '@comclass/contracts';
 
+function stripQuizAnswers(block: LessonBlock): LessonBlock {
+  if (block.type !== 'quiz') return block;
+  const questions = block.payload.questions.map((question) => {
+    if (question.kind === 'single_choice') {
+      const { correctIndex: _correctIndex, ...rest } = question;
+      return rest;
+    }
+    if (question.kind === 'multi_choice') {
+      const { correctIndexes: _correctIndexes, ...rest } = question;
+      return rest;
+    }
+    const { acceptedAnswers: _acceptedAnswers, ...rest } = question;
+    return rest;
+  });
+  return { ...block, payload: { ...block.payload, questions } } as unknown as LessonBlock;
+}
+
 function sanitizeBlock(block: LessonBlock, stripTeacherNotes: boolean): LessonBlock {
   const copy = structuredClone(block) as LessonBlock & {
     teacherOnlyNotes?: string;
@@ -18,6 +35,7 @@ function sanitizeBlock(block: LessonBlock, stripTeacherNotes: boolean): LessonBl
     if (copy.type === 'presentation' && copy.payload) {
       delete copy.payload.speakerNotes;
     }
+    return stripQuizAnswers(copy);
   }
   return copy;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { projectStateForRole } from '../projection.js';
 import { RoomActor } from '../room-actor.js';
-import type { InternalRoomState } from '@comclass/contracts';
+import { ProjectedRoomStateSchema, type InternalRoomState } from '@comclass/contracts';
 
 function makeFixtureState(): InternalRoomState {
   return {
@@ -28,6 +28,19 @@ function makeFixtureState(): InternalRoomState {
               prompt: '1+1=?',
               options: ['1', '2'],
               correctIndex: 1,
+            },
+            {
+              id: 'q2',
+              kind: 'multi_choice',
+              prompt: '選出偶數',
+              options: ['1', '2', '3', '4'],
+              correctIndexes: [1, 3],
+            },
+            {
+              id: 'q3',
+              kind: 'short_text',
+              prompt: '寫下答案',
+              acceptedAnswers: ['二'],
             },
           ],
         },
@@ -121,9 +134,21 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     const serialized = JSON.stringify(proj);
     expect(serialized).not.toContain('王小明');
     expect(serialized).not.toContain('機密備課提示');
+    expect(serialized).not.toContain('correctIndex');
+    expect(serialized).not.toContain('correctIndexes');
+    expect(serialized).not.toContain('acceptedAnswers');
     expect(proj.spotlight?.authorLabel).toBe('S-01');
     expect(proj.observerCount).toBe(2);
     expect(proj.participants.every((p) => p.displayName === p.anonAlias)).toBe(true);
+
+    const teacherView = projectStateForRole(state, state.participants.lead1!);
+    expect(JSON.stringify(teacherView.activeBlock)).toContain('correctIndex');
+    expect(JSON.stringify(teacherView.activeBlock)).toContain('acceptedAnswers');
+
+    const parsedProjector = ProjectedRoomStateSchema.parse(proj);
+    expect(JSON.stringify(parsedProjector.activeBlock)).not.toContain('correctIndex');
+    const parsedTeacher = ProjectedRoomStateSchema.parse(teacherView);
+    expect(JSON.stringify(parsedTeacher.activeBlock)).toContain('correctIndex');
   });
 
   it('replaces student names with anonAlias for observer and forbids observer commands', () => {
@@ -131,7 +156,15 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     const obsView = projectStateForRole(state, state.participants.obs1!);
     expect(JSON.stringify(obsView)).not.toContain('王小明');
     expect(JSON.stringify(obsView)).not.toContain('機密備課提示');
+    expect(JSON.stringify(obsView)).not.toContain('correctIndex');
+    expect(JSON.stringify(obsView)).not.toContain('correctIndexes');
+    expect(JSON.stringify(obsView)).not.toContain('acceptedAnswers');
     expect(obsView.activeBlock?.teacherOnlyNotes).toBeUndefined();
+
+    const studentView = projectStateForRole(state, state.participants.stu1!);
+    expect(JSON.stringify(studentView.activeBlock)).not.toContain('correctIndex');
+    expect(JSON.stringify(studentView.activeBlock)).not.toContain('correctIndexes');
+    expect(JSON.stringify(studentView.activeBlock)).not.toContain('acceptedAnswers');
 
     const actor = new RoomActor(state);
     const res = actor.applyCommand(state.participants.obs1!, {

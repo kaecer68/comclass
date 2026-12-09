@@ -161,3 +161,43 @@ export type LessonBlockType = z.infer<typeof LessonBlockTypeSchema>;
 export type LessonBlock = z.infer<typeof LessonBlockSchema>;
 export type QuizBlock = Extract<LessonBlock, { type: 'quiz' }>;
 export type LessonAST = z.infer<typeof LessonASTSchema>;
+
+const ProjectedQuizQuestionSchema = z.discriminatedUnion('kind', [
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('single_choice'),
+    prompt: z.string().min(1),
+    options: z.array(z.string().min(1)).min(2),
+  }).passthrough(),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('multi_choice'),
+    prompt: z.string().min(1),
+    options: z.array(z.string().min(1)).min(2),
+  }).passthrough(),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal('short_text'),
+    prompt: z.string().min(1),
+  }).passthrough(),
+]);
+
+const ProjectedQuizBlockSchema = QuizBlockSchema.extend({
+  payload: z.object({
+    showResultAfterSubmit: z.boolean().default(false),
+    questions: z.array(ProjectedQuizQuestionSchema).min(1),
+  }),
+});
+
+export const ProjectedLessonBlockSchema = z.discriminatedUnion('type', [
+  PresentationBlockSchema,
+  MediaIntroBlockSchema,
+  InquiryTaskBlockSchema,
+  WhiteboardBlockSchema,
+  FieldMissionBlockSchema,
+  ProjectedQuizBlockSchema,
+  ExternalEmbedBlockSchema,
+  ReflectionBlockSchema,
+]);
+
+export type ProjectedLessonBlock = z.infer<typeof ProjectedLessonBlockSchema>;
