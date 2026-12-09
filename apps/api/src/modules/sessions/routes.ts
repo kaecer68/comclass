@@ -456,7 +456,7 @@ export function registerSessionRoutes(
         const user = userRows[0];
         if (!user) throw new AppError('NOT_FOUND', '找不到使用者', 404);
 
-        let nodeRole: 'lead' | 'student';
+        let nodeRole: 'lead' | 'student' | 'field';
         let displayName = user.displayName;
         let anonAlias = '';
         let participantId = '';
