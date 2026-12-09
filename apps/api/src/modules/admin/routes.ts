@@ -56,7 +56,8 @@ export function registerAdminRoutes(
           .orderBy(users.displayName);
         const lessonRows = await tx
           .select({ visibility: lessons.visibility })
-          .from(lessons);
+          .from(lessons)
+          .where(eq(lessons.orgId, auth.orgId));
         const lessonCounts = { private: 0, orgPlc: 0, public: 0 };
         for (const lesson of lessonRows) {
           if (lesson.visibility === 'org_plc') lessonCounts.orgPlc += 1;

@@ -69,6 +69,8 @@ services:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
     restart: unless-stopped
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     environment:
       NODE_ENV: production
       PORT: 3001
@@ -83,6 +85,13 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      VISION_MODEL: ${VISION_MODEL:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       OIDC_REDIRECT_BASE_URL: ${OIDC_REDIRECT_BASE_URL:-}
       OIDC_DEFAULT_ORG_SLUG: ${OIDC_DEFAULT_ORG_SLUG:-}
@@ -170,6 +179,8 @@ services:
       context: ../..
       dockerfile: deploy/docker/worker.Dockerfile
     restart: unless-stopped
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://comclass_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-comclass}
@@ -185,9 +196,13 @@ services:
       MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-30}
       MEDIA_REQUIRE_REVIEW: ${MEDIA_REQUIRE_REVIEW:-false}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      VISION_MODEL: ${VISION_MODEL:-}
     depends_on:
       postgres:
         condition: service_healthy

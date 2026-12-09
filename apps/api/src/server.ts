@@ -19,8 +19,8 @@ const media = createMediaService({
 });
 const externalSignals = createExternalSignalPublisher(env.REDIS_URL);
 const embedding = createEmbeddingClient({
-  baseUrl: env.EMBEDDING_BASE_URL,
-  apiKey: env.EMBEDDING_API_KEY,
+  baseUrl: env.EMBEDDING_BASE_URL ?? env.AI_BASE_URL,
+  apiKey: env.EMBEDDING_API_KEY ?? env.AI_API_KEY,
   model: env.EMBEDDING_MODEL,
 });
 const app = buildApiApp({

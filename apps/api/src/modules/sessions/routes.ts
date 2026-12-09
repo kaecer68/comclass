@@ -81,7 +81,7 @@ export function registerSessionRoutes(
               const lessonRows = await tx
                 .select()
                 .from(lessons)
-                .where(eq(lessons.id, body.lessonId));
+                .where(and(eq(lessons.id, body.lessonId), eq(lessons.orgId, auth.orgId)));
               const lesson = lessonRows[0];
               if (!lesson) throw new AppError('NOT_FOUND', '找不到教案', 404);
 
