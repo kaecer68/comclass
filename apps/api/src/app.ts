@@ -17,6 +17,7 @@ import { registerAdminRoutes } from './modules/admin/routes.js';
 import { registerCourseRoutes } from './modules/courses/routes.js';
 import { registerParentRoutes } from './modules/parents/routes.js';
 import type { MediaService } from './modules/media/service.js';
+import type { ExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
@@ -26,6 +27,7 @@ export interface ApiDeps {
   allowRegistration?: boolean;
   oidc?: OidcService;
   media?: MediaService;
+  publishExternalSignal?: ExternalSignalPublisher['publish'];
   logger?: boolean;
 }
 

@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -49,7 +49,7 @@ function generateEnrollCode(): string {
   return code;
 }
 
-function courseDto(row: CourseRow, memberCount: number) {
+function courseDto(row: CourseRow, memberCount: number, canManage: boolean) {
   return {
     id: row.id,
     orgId: row.orgId,
@@ -57,7 +57,8 @@ function courseDto(row: CourseRow, memberCount: number) {
     subject: row.subject,
     gradeBand: row.gradeBand,
     academicTerm: row.academicTerm,
-    enrollCode: row.enrollCode,
+    // 班級代碼僅管理者可見，避免名冊內學生直接讀取代碼後散佈
+    enrollCode: canManage ? row.enrollCode : null,
     createdBy: row.createdBy,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     memberCount,
@@ -116,7 +117,7 @@ export function registerCourseRoutes(
                 userId: auth.sub,
                 courseRole: 'teacher',
               });
-              return courseDto(row, 1);
+              return courseDto(row, 1, true);
             },
           );
           return reply.status(201).send(CourseSchema.parse(created));
@@ -163,7 +164,16 @@ export function registerCourseRoutes(
         } else if (auth.role === 'parent') {
           visible = [];
         }
-        return visible.map((course) => courseDto(course, counts.get(course.id) ?? 0));
+        const admin = auth.role === 'org_admin' || auth.role === 'super_admin';
+        return visible.map((course) =>
+          courseDto(
+            course,
+            counts.get(course.id) ?? 0,
+            admin ||
+              course.createdBy === auth.sub ||
+              ['teacher', 'co_teacher'].includes(mine.get(course.id) ?? ''),
+          ),
+        );
       },
     );
     return reply.send(CourseSchema.array().parse(result));
@@ -198,9 +208,18 @@ export function registerCourseRoutes(
         if (!canViewCourse(auth, course, mine)) {
           throw new AppError('FORBIDDEN', '您不是這個班級的成員', 403);
         }
+        const manage = canManageCourse(auth, course, mine);
+        const isStudentViewer = auth.role === 'student';
         return {
-          ...courseDto(course, memberRows.length),
-          members: memberRows.map((entry) => toMemberDto(entry.enrollment, entry.displayName, entry.email)),
+          ...courseDto(course, memberRows.length, manage),
+          members: memberRows.map((entry) =>
+            toMemberDto(
+              entry.enrollment,
+              entry.displayName,
+              // 學生看得到自己的 Email，同學的 Email 一律遮蔽
+              isStudentViewer && entry.enrollment.userId !== auth.sub ? null : entry.email,
+            ),
+          ),
         };
       },
     );
@@ -253,7 +272,7 @@ export function registerCourseRoutes(
             .select({ id: courseEnrollments.id })
             .from(courseEnrollments)
             .where(eq(courseEnrollments.courseId, course.id));
-          return courseDto(updated, members.length);
+          return courseDto(updated, members.length, true);
         },
       );
       return reply.send(CourseSchema.parse(updated));
@@ -262,11 +281,20 @@ export function registerCourseRoutes(
 
   app.post(
     '/api/v1/courses/enroll-by-code',
-    { schema: { body: EnrollByCodeSchema } },
+    {
+      schema: { body: EnrollByCodeSchema },
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    },
     async (request, reply) => {
       const auth = await requireAuth(request, deps.jwtSecret);
-      if (auth.role === 'parent') {
-        throw new AppError('FORBIDDEN', '家長不可加入班級名冊', 403);
+      // 班級代碼僅供學生自行加入；協同教師一律由班級教師或管理員透過名冊指派，
+      // 避免任意教師輸入代碼即取得 co_teacher 管理權限
+      if (auth.role !== 'student') {
+        throw new AppError(
+          'FORBIDDEN',
+          '僅學生可使用班級代碼加入；協同教師請由班級教師指派',
+          403,
+        );
       }
       const body = request.body as EnrollByCodeInput;
       const result = await withTenantContext(
@@ -281,6 +309,9 @@ export function registerCourseRoutes(
           if (!course) throw new AppError('NOT_FOUND', '班級代碼無效', 404);
           if (course.archivedAt) throw new AppError('CONFLICT', '班級已封存', 410);
 
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${course.id}, 0))`,
+          );
           const existingRows = await tx
             .select()
             .from(courseEnrollments)
@@ -292,24 +323,79 @@ export function registerCourseRoutes(
             );
           let courseRole = existingRows[0]?.courseRole;
           if (!courseRole) {
-            courseRole = auth.role === 'student' ? 'student' : 'co_teacher';
-            await tx.insert(courseEnrollments).values({
-              orgId: auth.orgId,
-              courseId: course.id,
-              userId: auth.sub,
-              courseRole,
-            });
+            courseRole = 'student';
+            // 冪等：併發重送命中 partial unique 時靜默改取既有名冊
+            await tx
+              .insert(courseEnrollments)
+              .values({
+                orgId: auth.orgId,
+                courseId: course.id,
+                userId: auth.sub,
+                courseRole,
+              })
+              .onConflictDoNothing();
           }
           const members = await tx
             .select({ id: courseEnrollments.id })
             .from(courseEnrollments)
             .where(eq(courseEnrollments.courseId, course.id));
-          return { ...courseDto(course, members.length), courseRole };
+          return { ...courseDto(course, members.length, false), courseRole };
         },
       );
       return reply.send(EnrollCourseResponseSchema.parse(result));
     },
   );
+
+  app.get('/api/v1/courses/:id/member-lookup', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = CourseParamsSchema.safeParse(request.params);
+    const query = z
+      .object({ email: z.string().trim().toLowerCase().email() })
+      .safeParse(request.query);
+    if (!params.success || !query.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '查詢條件格式錯誤', request.id));
+    }
+    const found = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const courseRows = await tx
+          .select()
+          .from(courses)
+          .where(eq(courses.id, params.data.id));
+        const course = courseRows[0];
+        if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
+        const mineRows = await tx
+          .select()
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.courseId, course.id),
+              eq(courseEnrollments.userId, auth.sub),
+            ),
+          );
+        if (!canManageCourse(auth, course, mineRows[0])) {
+          throw new AppError('FORBIDDEN', '僅班級教師或機構管理員可管理名冊', 403);
+        }
+        const userRows = await tx
+          .select({ id: users.id, displayName: users.displayName, role: users.role })
+          .from(users)
+          // 統一錯誤訊息，避免以 lookup 枚舉機構內任意 email
+          .where(and(eq(users.orgId, auth.orgId), eq(users.email, query.data.email)));
+        return userRows[0] ?? null;
+      },
+    );
+    if (!found) {
+      throw new AppError('NOT_FOUND', '找不到可加入的使用者', 404);
+    }
+    if (found.role !== 'teacher' && found.role !== 'student') {
+      throw new AppError('VALIDATION_ERROR', '僅可加入教師或學生角色', 400);
+    }
+    return reply.send(found);
+  });
 
   app.post(
     '/api/v1/courses/:id/members',

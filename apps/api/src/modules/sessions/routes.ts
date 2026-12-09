@@ -35,7 +35,7 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireSessionScope, requireTeacher } from '../auth/guard.js';
+import { requireAuth, requireTeacher } from '../auth/guard.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
@@ -47,7 +47,14 @@ const PAIRING_TTL_MS = 10 * 60 * 1000;
 
 export function registerSessionRoutes(
   app: FastifyInstance,
-  deps: { db: Database; jwtSecret: string },
+  deps: {
+    db: Database;
+    jwtSecret: string;
+    publishExternalSignal?: (signal: {
+      sessionId: string;
+      status: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+    }) => Promise<void>;
+  },
 ) {
   app.post(
     '/api/v1/sessions',
@@ -444,6 +451,10 @@ export function registerSessionRoutes(
         let displayName = user.displayName;
         let anonAlias = '';
         let participantId = '';
+        // 先取課堂級鎖再查既有參與者，避免連點產生重複列（partial unique index 為第二道防線）
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${session.id}, 0))`,
+        );
         const existingRows = await tx
           .select()
           .from(sessionParticipants)
@@ -481,6 +492,9 @@ export function registerSessionRoutes(
           anonAlias = participant.anonAlias;
           displayName = participant.displayName;
         } else if (auth.role === 'student') {
+          if (session.status === 'scheduled') {
+            throw new AppError('FORBIDDEN', '課堂尚未開放，請等候教師開課', 403);
+          }
           if (!session.courseId) {
             throw new AppError('FORBIDDEN', '此課堂需使用 6 碼進班碼', 403);
           }
@@ -499,9 +513,6 @@ export function registerSessionRoutes(
           }
           nodeRole = 'student';
           if (!participant) {
-            await tx.execute(
-              sql`SELECT pg_advisory_xact_lock(hashtextextended(${session.id}, 0))`,
-            );
             const totals = await tx
               .select({ value: count() })
               .from(sessionParticipants)
@@ -635,6 +646,12 @@ export function registerSessionRoutes(
           };
         },
       );
+      // 通知線上房間的 realtime 節點同步狀態（fire-and-forget，不阻斷 REST 回應）
+      if (deps.publishExternalSignal) {
+        deps
+          .publishExternalSignal({ sessionId: updated.id, status: updated.status })
+          .catch(() => undefined);
+      }
       return reply.send(updated);
     },
   );
@@ -648,7 +665,10 @@ export function registerSessionRoutes(
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    requireSessionScope(auth, params.data.id);
+    // wsToken（內含 sessionId claim）必須與目標課堂一致；一般登入 JWT 改以課堂管理權限驗證
+    if (auth.sessionId && auth.sessionId !== params.data.id) {
+      throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
+    }
 
     const summary = await withTenantContext(
       deps.db,
@@ -660,6 +680,9 @@ export function registerSessionRoutes(
           .where(eq(sessions.id, params.data.id));
         const session = sessionRows[0];
         if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        if (!(await canManageSession(tx, auth, session))) {
+          throw new AppError('FORBIDDEN', '僅課堂教師可查看課前學情', 403);
+        }
         const participants = await tx
           .select({ id: sessionParticipants.id, nodeRole: sessionParticipants.nodeRole })
           .from(sessionParticipants)

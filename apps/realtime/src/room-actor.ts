@@ -3,6 +3,7 @@ import type {
   ApiErrorCode,
   InternalParticipant,
   InternalRoomState,
+  SessionStatus,
   WsClientCommand,
 } from '@comclass/contracts';
 
@@ -51,6 +52,54 @@ export class RoomActor {
 
   replaceState(state: InternalRoomState): void {
     this.state = state;
+  }
+
+  /**
+   * 套用 REST PATCH /sessions/:id/status 的外部訊號。
+   * 狀態機規則與 API 端點一致：ended 不可復活；live/pre_class 時校正 activeBlockId。
+   * 目標狀態與現狀相同時為 no-op（不重複遞增 version）。
+   */
+  applyExternalStatus(status: SessionStatus): CommandResult {
+    const previous = this.state;
+    const draft = structuredClone(previous);
+    this.state = draft;
+    try {
+      if (draft.status === 'ended' && status !== 'ended') {
+        return { ok: false, errorCode: 'CONFLICT', message: '課堂已結束，不可重新開始' };
+      }
+      if (draft.status === status) {
+        return { ok: true, version: draft.version, state: draft };
+      }
+      let blockId: string | undefined;
+      if (status === 'live') {
+        const current = draft.blocks.find((block) => block.id === draft.activeBlockId);
+        if (!current || current.phase !== 'in_class') {
+          blockId = this.firstBlockOfPhase('in_class');
+          draft.activeBlockId = blockId ?? '';
+        }
+      } else if (status === 'pre_class') {
+        const current = draft.blocks.find((block) => block.id === draft.activeBlockId);
+        if (!current || current.phase !== 'pre_class') {
+          blockId = this.firstBlockOfPhase('pre_class');
+          draft.activeBlockId = blockId ?? '';
+        }
+      }
+      draft.status = status;
+      draft.version += 1;
+      return {
+        ok: true,
+        version: draft.version,
+        state: draft,
+        event: {
+          verb: 'session_status_changed',
+          objectType: 'session',
+          objectId: draft.sessionId,
+          payload: { status, ...(blockId !== undefined ? { blockId } : {}) },
+        },
+      };
+    } finally {
+      this.state = previous;
+    }
   }
 
   planCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {

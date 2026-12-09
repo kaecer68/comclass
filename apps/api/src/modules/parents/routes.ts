@@ -58,17 +58,25 @@ async function findUser(
   orgId: string,
   input: { userId?: string; email?: string; role: 'parent' | 'student' },
 ): Promise<UserRow> {
-  const field = input.userId ? eq(users.id, input.userId) : eq(users.email, input.email ?? '');
+  const field = input.userId
+    ? eq(users.id, input.userId)
+    : eq(users.email, (input.email ?? '').trim().toLowerCase());
   const rows = await tx
     .select()
     .from(users)
     .where(and(eq(users.orgId, orgId), field));
   const user = rows[0];
-  if (!user) throw new AppError('NOT_FOUND', '找不到對應使用者', 404);
-  if (user.role !== input.role) {
-    throw new AppError('VALIDATION_ERROR', '使用者角色不符', 400);
+  // 統一錯誤訊息：不得以「不存在」vs「角色不符」區分枚舉機構內 email
+  if (!user || user.role !== input.role) {
+    throw new AppError('NOT_FOUND', '找不到對應的家長或學生，請確認電子郵件', 404);
   }
   return user;
+}
+
+// 家長自行申請且尚未核准時，不回傳目標學生的真實姓名與 Email（防枚舉）
+function redactPendingForParent(dto: ParentLink, requesterIsParent: boolean): ParentLink {
+  if (!requesterIsParent || dto.status !== 'pending') return dto;
+  return { ...dto, studentDisplayName: null, studentEmail: null };
 }
 
 function sessionItem(
@@ -101,11 +109,25 @@ export function registerParentRoutes(
     { schema: { body: CreateParentLinkSchema } },
     async (request, reply) => {
       const auth = await requireAuth(request, deps.jwtSecret);
+      // 僅家長（自行申請）與機構管理員可建立綁定；學生／教師不可替他人申請
+      if (auth.role !== 'parent' && auth.role !== 'org_admin' && auth.role !== 'super_admin') {
+        throw new AppError('FORBIDDEN', '僅家長或機構管理員可申請親子綁定', 403);
+      }
       const body = request.body as CreateParentLinkInput;
+      // 家長申請時綁定對象強制為本人，不得代指定其他家長
       const parentRef =
         auth.role === 'parent'
           ? { userId: auth.sub }
-          : { userId: body.parentUserId, email: body.parentEmail };
+          : (() => {
+              if (!body.parentUserId && !body.parentEmail) {
+                throw new AppError(
+                  'VALIDATION_ERROR',
+                  '管理員代申請時請提供家長使用者 ID 或電子郵件',
+                  400,
+                );
+              }
+              return { userId: body.parentUserId, email: body.parentEmail };
+            })();
       const studentRef = { userId: body.studentUserId, email: body.studentEmail };
 
       const result = await withTenantContext(
@@ -141,19 +163,38 @@ export function registerParentRoutes(
               })
               .returning();
             row = inserted[0];
+          } else if (row.status === 'revoked') {
+            // 曾遭撤銷的綁定重新提出申請
+            const updated = await tx
+              .update(parentStudentLinks)
+              .set({ status: 'pending', approvedBy: null, approvedAt: null })
+              .where(eq(parentStudentLinks.id, row.id))
+              .returning();
+            row = updated[0];
           }
           if (!row) throw new AppError('INTERNAL_ERROR', '建立親子綁定失敗', 500);
           return { row, parent, student };
         },
       );
+      const dto = linkDto(result.row, result.parent, result.student);
       return reply
         .status(201)
-        .send(ParentLinkSchema.parse(linkDto(result.row, result.parent, result.student)));
+        .send(
+          ParentLinkSchema.parse(redactPendingForParent(dto, auth.role === 'parent')),
+        );
     },
   );
 
   app.get('/api/v1/parent-links', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
+    // 僅家長（查自己的綁定）與機構管理員（查全校待審）可讀取；教師／學生一律 403
+    if (
+      auth.role !== 'parent' &&
+      auth.role !== 'org_admin' &&
+      auth.role !== 'super_admin'
+    ) {
+      throw new AppError('FORBIDDEN', '僅家長或機構管理員可查詢親子綁定', 403);
+    }
     const result = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
@@ -177,11 +218,14 @@ export function registerParentRoutes(
       },
     );
     const userMap = new Map(result.userRows.map((user) => [user.id, user]));
+    const requesterIsParent = auth.role === 'parent';
     const links = result.linkRows
       .map((link) => {
         const parent = userMap.get(link.parentUserId);
         const student = userMap.get(link.studentUserId);
-        return parent && student ? linkDto(link, parent, student) : null;
+        return parent && student
+          ? redactPendingForParent(linkDto(link, parent, student), requesterIsParent)
+          : null;
       })
       .filter((link): link is ParentLink => Boolean(link));
     return reply.send(ParentLinkSchema.array().parse(links));

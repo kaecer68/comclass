@@ -113,6 +113,20 @@ export function createSessionLoader(
           if (typeof blockId === 'string') activeBlockId = blockId;
         }
         if (event.verb === 'end_session') status = 'ended';
+        if (event.verb === 'session_status_changed') {
+          const changed = event.payloadJson.status;
+          if (
+            changed === 'scheduled' ||
+            changed === 'pre_class' ||
+            changed === 'live' ||
+            changed === 'paused' ||
+            changed === 'ended'
+          ) {
+            status = changed;
+          }
+          const blockId = event.payloadJson.blockId;
+          if (typeof blockId === 'string') activeBlockId = blockId;
+        }
       }
       return {
         sessionId: session.id,
@@ -143,7 +157,8 @@ export function createEventPersister(
   orgId: string;
   event: RoomEvent;
   version: number;
-  actorParticipantId: string;
+  // 外部訊號（REST 狀態切換）沒有操作者參與者
+  actorParticipantId: string | null;
 }) => Promise<void> {
   return async (input) => {
     await withTenantContext(
@@ -180,6 +195,31 @@ export function createEventPersister(
             .update(sessions)
             .set({ status: 'ended', endedAt: new Date() })
             .where(eq(sessions.id, input.sessionId));
+        }
+
+        if (input.event.verb === 'session_status_changed') {
+          const changed = input.event.payload.status;
+          if (
+            changed === 'scheduled' ||
+            changed === 'pre_class' ||
+            changed === 'live' ||
+            changed === 'paused' ||
+            changed === 'ended'
+          ) {
+            const set: Partial<{ status: typeof changed; startedAt: Date; endedAt: Date }> = {
+              status: changed,
+            };
+            if (changed === 'ended') set.endedAt = new Date();
+            if (changed === 'live') {
+              // 與 API 端點一致：僅在尚未記錄開始時間時補上
+              const currentRows = await tx
+                .select({ startedAt: sessions.startedAt })
+                .from(sessions)
+                .where(eq(sessions.id, input.sessionId));
+              if (!currentRows[0]?.startedAt) set.startedAt = new Date();
+            }
+            await tx.update(sessions).set(set).where(eq(sessions.id, input.sessionId));
+          }
         }
 
         if (input.event.verb === 'assign_group') {

@@ -154,7 +154,8 @@ export const UpdateCourseSchema = CreateCourseSchema.partial();
 export const CourseMemberSchema = z.object({
   userId: z.string().min(1),
   displayName: z.string().min(1),
-  email: z.string().min(1),
+  // 學生視角下其他同學的 Email 會被遮蔽為 null
+  email: z.string().min(1).nullable(),
   courseRole: CourseRoleSchema,
   enrolledAt: z.string(),
 });
@@ -175,7 +176,7 @@ export const CourseSchema = z.object({
   subject: z.string().min(1),
   gradeBand: z.string().min(1),
   academicTerm: z.string().min(1),
-  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/),
+  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/).nullable(),
   createdBy: z.string().min(1),
   archivedAt: z.string().nullable(),
   memberCount: z.number().int().nonnegative(),
@@ -201,24 +202,23 @@ export const ParentLinkSchema = z.object({
   parentDisplayName: z.string().min(1),
   parentEmail: z.string().min(1),
   studentUserId: z.string().min(1),
-  studentDisplayName: z.string().min(1),
-  studentEmail: z.string().min(1),
+  // 家長自行申請且尚未核准時，後端會遮蔽學生姓名與 Email（防枚舉）
+  studentDisplayName: z.string().min(1).nullable(),
+  studentEmail: z.string().min(1).nullable(),
   status: ParentLinkStatusSchema,
   approvedBy: z.string().nullable(),
   approvedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 
+// 家長自行申請時 parent 參照由登入身分決定（後端強制為本人），故僅要求學生參照；
+// 管理員代申請時後端會要求提供 parentUserId 或 parentEmail
 export const CreateParentLinkSchema = z
   .object({
     parentUserId: z.string().uuid().optional(),
     parentEmail: EmailSchema.optional(),
     studentUserId: z.string().uuid().optional(),
     studentEmail: EmailSchema.optional(),
-  })
-  .refine((value) => Boolean(value.parentUserId || value.parentEmail), {
-    message: '請提供家長使用者 ID 或電子郵件',
-    path: ['parentUserId'],
   })
   .refine((value) => Boolean(value.studentUserId || value.studentEmail), {
     message: '請提供學生使用者 ID 或電子郵件',

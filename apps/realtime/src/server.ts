@@ -18,6 +18,7 @@ const roomLease = new RedisRoomLease(env.REDIS_URL);
 const app = buildRealtimeApp({
   jwtSecret: env.JWT_SECRET,
   eventBus,
+  externalSignalUrl: env.REDIS_URL,
   loadInitialSession: createSessionLoader(db),
   persistEvent: createEventPersister(db),
   persistSubmission: createSubmissionPersister(db),
