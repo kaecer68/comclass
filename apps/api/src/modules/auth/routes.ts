@@ -1,18 +1,20 @@
 import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { organizations, users, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import {
+  AuthMeResponseSchema,
   AuthResponseSchema,
   LoginSchema,
   RegisterSchema,
   createApiError,
 } from '@comclass/contracts';
-import type { AuthResponse, LoginInput, RegisterInput } from '@comclass/contracts';
+import type { AuthMeResponse, AuthResponse, LoginInput, RegisterInput } from '@comclass/contracts';
 import { AppError } from '../../errors.js';
 import { signToken, type AuthClaims } from './jwt.js';
+import { requireAuth } from './guard.js';
 import {
   OIDC_STATE_COOKIE,
   generatePkce,
@@ -153,6 +155,46 @@ export function registerAuthRoutes(
       },
     };
     return reply.send(AuthResponseSchema.parse(response));
+  });
+
+  app.get('/api/v1/auth/me', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const userRows = await tx
+          .select({
+            id: users.id,
+            orgId: users.orgId,
+            email: users.email,
+            displayName: users.displayName,
+            role: users.role,
+          })
+          .from(users)
+          .where(eq(users.id, auth.sub));
+        const orgRows = await tx
+          .select({
+            id: organizations.id,
+            slug: organizations.slug,
+            name: organizations.name,
+            plan: organizations.plan,
+            createdAt: organizations.createdAt,
+          })
+          .from(organizations)
+          .where(eq(organizations.id, auth.orgId));
+        const user = userRows[0];
+        const org = orgRows[0];
+        if (!user || !org) return null;
+        return {
+          user,
+          org: { ...org, createdAt: org.createdAt.toISOString() },
+        };
+      },
+    );
+    if (!result) throw new AppError('NOT_FOUND', '找不到使用者或機構', 404);
+    const response: AuthMeResponse = AuthMeResponseSchema.parse(result);
+    return reply.send(response);
   });
 
   app.get('/api/v1/auth/oidc/providers', async () => ({
