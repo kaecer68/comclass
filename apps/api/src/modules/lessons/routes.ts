@@ -137,6 +137,46 @@ export function registerLessonRoutes(
     },
   );
 
+  app.post('/api/v1/lessons/:id/duplicate', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = LessonParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '教案 ID 格式錯誤', request.id));
+    }
+    const rows = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sourceRows = await tx
+          .select()
+          .from(lessons)
+          .where(eq(lessons.id, params.data.id));
+        const source = sourceRows[0];
+        if (!source) return null;
+        return tx
+          .insert(lessons)
+          .values({
+            orgId: auth.orgId,
+            authorId: auth.sub,
+            title: `${source.title}（副本）`,
+            subject: source.subject,
+            gradeBand: source.gradeBand,
+            astJson: structuredClone(source.astJson),
+            visibility: 'private',
+            contentLicense: source.contentLicense,
+            forkedFromId: source.id,
+          })
+          .returning();
+      },
+    );
+    const row = rows?.[0];
+    if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到教案', request.id));
+    return reply.status(201).send(toLessonDto(row));
+  });
+
   app.delete('/api/v1/lessons/:id', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
