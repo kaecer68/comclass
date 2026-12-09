@@ -38,7 +38,7 @@ test.describe('M3.5 role portals', () => {
     await expect(page.getByText('學校工作台')).toBeVisible();
     // org_admin 同時具備教師身分，可進入教師工作台
     await page.goto('/teacher');
-    await expect(page.getByText('教師工作台')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '教師工作台' })).toBeVisible();
 
     // 學生入口引導使用 6 碼進班碼免登入
     await page.goto('/login?role=student');
