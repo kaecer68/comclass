@@ -357,3 +357,20 @@
 ### 後果
 - 斷網復原僅需重送 offset 之後的分片，單片 512KB 重送成本低。
 - iOS Safari 前景機會式同步於 PR-B（offline-sync 套件）實作，不依賴 Background Sync API。
+
+---
+
+## ADR-017：M5 課綱 RAG 降級策略與公開教案 Fork 治理
+
+- **狀態**：已接受（2026-12-09）
+- **背景**：課綱檢索需要向量模型，但自架／開發環境未必設定 embeddings 端點；公開教案跨機構衍生需在不關閉 FORCE RLS 的前提下開放唯讀。
+
+### 決策
+1. **RAG 雙模**：`curriculum_standards`（pgvector 1024 維 + pg_trgm）。設定 `EMBEDDING_BASE_URL/MODEL/API_KEY` 時走向量檢索；未設定時自動降級為 pg_trgm 詞彙相似度（`GET /api/v1/curriculum/search` 回傳 `mode: vector|lexical`）。兩模式皆以「課綱代碼 + 條文」為回傳單位。
+2. **公開教案讀取**：保留 FORCE RLS，新增第二條 permissive `lessons_public_read` SELECT policy（`visibility = 'public'`），與租戶隔離政策 OR 疊加；私有限定教案跨機構仍不可見（統一 404）。
+3. **授權鏈強制**：跨機構衍生僅限公開且非 `all_rights_reserved`；`cc_by_sa` 衍生必須 `cc_by_sa`、`cc_by_nc_sa` 衍生必須 `cc_by_nc_sa`、`cc_by` 衍生不得轉為保留所有權利。衍生一律落在衍生者機構為私有副本並記錄 `forked_from_id`（溯源樹）。
+4. **語料匯入**：`scripts/seed-curriculum.mjs` 以 upsert 匯入，正式語料以國家教育研究院公開資料為準；示例檔僅供開發。
+
+### 後果
+- 正面：無 AI 金鑰亦可運作與驗測；跨機構共享與隱私在同一 RLS 架構內完成。
+- 負面：詞彙模式對同義詞檢索較弱，教師認可率需以正式語料＋向量模式量測（M5 Exit Gate 於 M5-C 回歸）。

@@ -4,6 +4,7 @@ import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
 import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
 import { createExternalSignalPublisher } from './modules/sessions/external-signal.js';
+import { createEmbeddingClient } from './modules/ai/embeddings.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -17,10 +18,16 @@ const media = createMediaService({
   redisUrl: env.REDIS_URL,
 });
 const externalSignals = createExternalSignalPublisher(env.REDIS_URL);
+const embedding = createEmbeddingClient({
+  baseUrl: env.EMBEDDING_BASE_URL,
+  apiKey: env.EMBEDDING_API_KEY,
+  model: env.EMBEDDING_MODEL,
+});
 const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
   publishExternalSignal: externalSignals.publish,
+  embedding,
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,

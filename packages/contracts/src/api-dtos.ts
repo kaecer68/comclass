@@ -75,6 +75,7 @@ export const LessonSchema = z.object({
   contentLicense: ContentLicenseSchema,
   version: z.number().int().positive(),
   ast: LessonASTSchema,
+  forkedFromId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -514,6 +515,63 @@ export type MediaModerationStatus = z.infer<typeof MediaModerationStatusSchema>;
 export type MediaRetentionPolicy = z.infer<typeof MediaRetentionPolicySchema>;
 export type ModerateMediaInput = z.infer<typeof ModerateMediaSchema>;
 export type UpdateMediaRetentionInput = z.infer<typeof UpdateMediaRetentionSchema>;
+
+// ---- M5 教案工坊：課綱 RAG 與公開教案 Fork ----
+
+export const CurriculumSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(200),
+  subject: z.string().trim().min(1).max(40).optional(),
+  stage: z.string().trim().min(1).max(20).optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(5),
+});
+export type CurriculumSearchQuery = z.infer<typeof CurriculumSearchQuerySchema>;
+
+export const CurriculumStandardSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  subject: z.string(),
+  stage: z.string(),
+  domain: z.string().nullable(),
+  text: z.string(),
+  score: z.number(),
+});
+export type CurriculumStandard = z.infer<typeof CurriculumStandardSchema>;
+
+export const CurriculumSearchResponseSchema = z.object({
+  query: z.string(),
+  mode: z.enum(['vector', 'lexical']),
+  results: CurriculumStandardSchema.array(),
+});
+export type CurriculumSearchResponse = z.infer<typeof CurriculumSearchResponseSchema>;
+
+export const ForkLessonSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  contentLicense: z
+    .enum(['cc_by', 'cc_by_sa', 'cc_by_nc_sa', 'all_rights_reserved'])
+    .optional(),
+});
+export type ForkLessonInput = z.infer<typeof ForkLessonSchema>;
+
+export const PublicLessonSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  subject: z.string(),
+  gradeBand: z.string(),
+  contentLicense: z.enum(['cc_by', 'cc_by_sa', 'cc_by_nc_sa', 'all_rights_reserved']),
+  forkedFromId: z.string().nullable(),
+  version: z.number(),
+  updatedAt: z.string(),
+});
+export type PublicLesson = z.infer<typeof PublicLessonSchema>;
+
+export const LessonForkNodeSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  contentLicense: z.enum(['cc_by', 'cc_by_sa', 'cc_by_nc_sa', 'all_rights_reserved']),
+  forkedFromId: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type LessonForkNode = z.infer<typeof LessonForkNodeSchema>;
 
 // ---- M4 外景採集 ----
 export const FieldUploadAllowedMimeTypes = [

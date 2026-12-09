@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { LessonAST } from '@comclass/contracts';
@@ -61,6 +62,22 @@ export const lessons = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('lessons_org_idx').on(table.orgId)],
+);
+
+export const curriculumStandards = pgTable(
+  'curriculum_standards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull().unique(),
+    subject: text('subject').notNull(),
+    stage: text('stage').notNull(),
+    domain: text('domain'),
+    text: text('text').notNull(),
+    embedding: vector('embedding', { dimensions: 1024 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('curriculum_standards_subject_idx').on(table.subject, table.stage)],
 );
 
 export const sessions = pgTable(
