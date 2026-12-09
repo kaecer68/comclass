@@ -117,6 +117,11 @@ export function RoleShell({ children }: { children: ReactNode }) {
             <NavLink to={homePath} className={NAV_CLASS}>
               切換工作台
             </NavLink>
+            {role === 'super_admin' || role === 'org_admin' ? (
+              <NavLink to="/teacher" end className={NAV_CLASS}>
+                切換教師工作台
+              </NavLink>
+            ) : null}
           </motion.div>
         ) : null}
       </header>
@@ -139,6 +144,11 @@ export function RoleShell({ children }: { children: ReactNode }) {
             <NavLink to={homePath} className={NAV_CLASS}>
               切換工作台
             </NavLink>
+            {role === 'super_admin' || role === 'org_admin' ? (
+              <NavLink to="/teacher" end className={NAV_CLASS}>
+                切換教師工作台
+              </NavLink>
+            ) : null}
           </GlassPanel>
         </aside>
         <main className="min-w-0 flex-1">{children}</main>
