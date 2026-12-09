@@ -13,6 +13,7 @@ import { registerLessonRoutes } from './modules/lessons/routes.js';
 import { registerSessionRoutes } from './modules/sessions/routes.js';
 import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
+import { registerAdminRoutes } from './modules/admin/routes.js';
 import type { MediaService } from './modules/media/service.js';
 
 export interface ApiDeps {
@@ -42,6 +43,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerSessionRoutes(app, deps);
   registerWhiteboardRoutes(app, deps);
   registerMediaRoutes(app, deps);
+  registerAdminRoutes(app, deps);
 
   app.setNotFoundHandler((request, reply) => {
     return reply

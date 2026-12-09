@@ -276,9 +276,14 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             <p className="text-sm font-semibold text-accent-primary">備課工坊</p>
             <h1 className="text-3xl font-bold">建立課堂教案</h1>
           </div>
-          <Button onClick={() => void launch()} disabled={launching}>
-            {launching ? '開課中…' : '儲存並開課'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/admin')}>
+              機構管理
+            </Button>
+            <Button onClick={() => void launch()} disabled={launching}>
+              {launching ? '開課中…' : '儲存並開課'}
+            </Button>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
