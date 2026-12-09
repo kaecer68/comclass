@@ -83,6 +83,23 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      OIDC_REDIRECT_BASE_URL: ${OIDC_REDIRECT_BASE_URL:-}
+      OIDC_DEFAULT_ORG_SLUG: ${OIDC_DEFAULT_ORG_SLUG:-}
+      OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-student}
+      OIDC_ALLOWED_EMAIL_DOMAINS: ${OIDC_ALLOWED_EMAIL_DOMAINS:-}
+      OIDC_GOOGLE_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
+      OIDC_GOOGLE_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
+      OIDC_MICROSOFT_CLIENT_ID: ${OIDC_MICROSOFT_CLIENT_ID:-}
+      OIDC_MICROSOFT_CLIENT_SECRET: ${OIDC_MICROSOFT_CLIENT_SECRET:-}
+      OIDC_MICROSOFT_ISSUER: ${OIDC_MICROSOFT_ISSUER:-}
+      OIDC_GENERIC_CLIENT_ID: ${OIDC_GENERIC_CLIENT_ID:-}
+      OIDC_GENERIC_CLIENT_SECRET: ${OIDC_GENERIC_CLIENT_SECRET:-}
+      OIDC_GENERIC_ISSUER: ${OIDC_GENERIC_ISSUER:-}
+      OIDC_GENERIC_SCOPES: ${OIDC_GENERIC_SCOPES:-}
+      OIDC_DEX_CLIENT_ID: ${OIDC_DEX_CLIENT_ID:-comclass}
+      OIDC_DEX_CLIENT_SECRET: ${OIDC_DEX_CLIENT_SECRET:-}
+      OIDC_DEX_ISSUER: ${OIDC_DEX_ISSUER:-http://127.0.0.1:5556/dex}
     depends_on:
       postgres:
         condition: service_healthy
@@ -136,6 +153,16 @@ services:
     restart: unless-stopped
     volumes:
       - clamav_db:/var/lib/clamav
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    profiles: ["oidc"]
+    restart: unless-stopped
+    ports:
+      - "5556:5556"
+    volumes:
+      - ./dex/config.yaml:/etc/dex/config.yaml:ro
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
 
   worker:
     image: ${WORKER_IMAGE:-comclass-worker:latest}

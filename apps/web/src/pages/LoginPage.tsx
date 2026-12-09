@@ -1,7 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, setToken } from '../lib/api-client.js';
+
+export interface OidcProviderSummary {
+  id: string;
+  label: string;
+}
+
+export function extractOidcToken(hash: string): string | null {
+  return extractOidcFragment(hash).token;
+}
+
+export function extractOidcFragment(hash: string): { token: string | null; returnTo: string } {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const token = params.get('oidc_token');
+  const rawReturnTo = params.get('returnTo') ?? '/lessons/new';
+  const returnTo =
+    rawReturnTo.startsWith('/') &&
+    !rawReturnTo.startsWith('//') &&
+    !rawReturnTo.includes('\\') &&
+    ![...rawReturnTo].some((char) => char.charCodeAt(0) < 32)
+      ? rawReturnTo
+      : '/lessons/new';
+  return { token: token && token.length > 0 ? token : null, returnTo };
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -13,6 +36,35 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('Password123!');
   const [busy, setBusy] = useState(false);
+  const [providers, setProviders] = useState<OidcProviderSummary[]>([]);
+
+  useEffect(() => {
+    const fragment = extractOidcFragment(window.location.hash);
+    if (fragment.token) {
+      setToken(fragment.token);
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      navigate(fragment.returnTo, { replace: true });
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/v1/auth/oidc/providers')
+      .then(async (response) => (response.ok ? ((await response.json()) as { providers?: OidcProviderSummary[] }) : null))
+      .then((data) => {
+        if (active && data?.providers) setProviders(data.providers);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function startOidc(provider: OidcProviderSummary) {
+    window.location.assign(
+      `/api/v1/auth/oidc/${provider.id}/start?returnTo=${encodeURIComponent('/lessons/new')}`,
+    );
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -108,6 +160,23 @@ export function LoginPage() {
         >
           {mode === 'register' ? '已有帳號，改為登入' : '沒有帳號，建立教師帳號'}
         </Button>
+        {providers.length > 0 ? (
+          <section className="mt-5 border-t border-border-subtle pt-4">
+            <p className="text-sm font-semibold text-text-secondary">使用機構帳號登入</p>
+            <div className="mt-3 grid gap-2">
+              {providers.map((provider) => (
+                <Button
+                  key={provider.id}
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => startOidc(provider)}
+                >
+                  {provider.label}
+                </Button>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </GlassPanel>
     </main>
   );

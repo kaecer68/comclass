@@ -12,7 +12,16 @@ import {
 } from '@comclass/contracts';
 import type { AuthResponse, LoginInput, RegisterInput } from '@comclass/contracts';
 import { AppError } from '../../errors.js';
-import { signToken } from './jwt.js';
+import { signToken, type AuthClaims } from './jwt.js';
+import {
+  OIDC_STATE_COOKIE,
+  generatePkce,
+  readCookie,
+  resolveOidcUser,
+  safeReturnTo,
+  serializeStateCookie,
+  type OidcService,
+} from './oidc.js';
 
 const scryptAsync = promisify(scrypt);
 
@@ -32,7 +41,12 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
 
 export function registerAuthRoutes(
   app: FastifyInstance,
-  deps: { db: Database; jwtSecret: string; allowRegistration?: boolean },
+  deps: {
+    db: Database;
+    jwtSecret: string;
+    allowRegistration?: boolean;
+    oidc?: OidcService;
+  },
 ) {
   app.post(
     '/api/v1/auth/register',
@@ -46,6 +60,7 @@ export function registerAuthRoutes(
       }
 
       const body = request.body as RegisterInput;
+      const email = body.email.trim().toLowerCase();
       const orgId = randomUUID();
       const userId = randomUUID();
       const passwordHash = await hashPassword(body.password);
@@ -70,7 +85,7 @@ export function registerAuthRoutes(
           await tx.insert(users).values({
             id: userId,
             orgId,
-            email: body.email,
+            email,
             passwordHash,
             displayName: body.displayName,
             role: 'teacher',
@@ -93,7 +108,7 @@ export function registerAuthRoutes(
         user: {
           id: userId,
           orgId,
-          email: body.email,
+          email,
           displayName: body.displayName,
           role: 'teacher',
         },
@@ -110,13 +125,14 @@ export function registerAuthRoutes(
     },
     async (request, reply) => {
     const body = request.body as LoginInput;
+    const email = body.email.trim().toLowerCase();
     const lookup = await deps.db.execute<{
       id: string;
       org_id: string;
       password_hash: string | null;
       display_name: string;
       role: 'teacher' | 'student' | 'parent' | 'org_admin' | 'super_admin';
-    }>(sql`SELECT id, org_id, password_hash, display_name, role FROM auth_lookup_user(${body.email})`);
+    }>(sql`SELECT id, org_id, password_hash, display_name, role FROM auth_lookup_user(${email})`);
     const row = lookup.rows[0];
     if (!row?.password_hash || !(await verifyPassword(body.password, row.password_hash))) {
       throw new AppError('UNAUTHORIZED', '電子郵件或密碼錯誤', 401);
@@ -131,13 +147,111 @@ export function registerAuthRoutes(
       user: {
         id: row.id,
         orgId: row.org_id,
-        email: body.email,
+        email,
         displayName: row.display_name,
         role: row.role,
       },
     };
     return reply.send(AuthResponseSchema.parse(response));
   });
+
+  app.get('/api/v1/auth/oidc/providers', async () => ({
+    providers: deps.oidc?.listProviders() ?? [],
+  }));
+
+  app.get(
+    '/api/v1/auth/oidc/:provider/start',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+    const params = request.params as { provider: string };
+    const query = request.query as { returnTo?: string };
+    const service = deps.oidc;
+    const provider = service?.provider(params.provider);
+    if (!service || !provider) {
+      throw new AppError('NOT_FOUND', 'OIDC provider 未啟用', 404);
+    }
+
+    const returnTo = safeReturnTo(query.returnTo);
+    const pkce = generatePkce();
+    const stateToken = await service.createStateToken({
+      provider: provider.id,
+      state: pkce.state,
+      nonce: pkce.nonce,
+      codeVerifier: pkce.verifier,
+      redirectUri: provider.redirectUri,
+      returnTo,
+    });
+    const authorizationUrl = await service.authorizationUrl(
+      provider,
+      pkce.state,
+      pkce.nonce,
+      pkce.challenge,
+    );
+    const secure = isSecureRequest(request);
+    return reply
+      .header('cache-control', 'no-store')
+      .header('set-cookie', serializeStateCookie(stateToken, { secure }))
+      .redirect(authorizationUrl);
+    },
+  );
+
+  app.get(
+    '/api/v1/auth/oidc/:provider/callback',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+    const params = request.params as { provider: string };
+    const query = request.query as { code?: string; state?: string; error?: string };
+    const service = deps.oidc;
+    const provider = service?.provider(params.provider);
+    if (!service || !provider) {
+      throw new AppError('NOT_FOUND', 'OIDC provider 未啟用', 404);
+    }
+    if (query.error) {
+      throw new AppError('UNAUTHORIZED', 'OIDC 登入被取消或拒絕', 401);
+    }
+    if (typeof query.code !== 'string' || typeof query.state !== 'string') {
+      throw new AppError('VALIDATION_ERROR', 'OIDC callback 缺少 code 或 state', 400);
+    }
+
+    const cookie = readCookie(request.headers.cookie, OIDC_STATE_COOKIE);
+    if (!cookie) {
+      throw new AppError('VALIDATION_ERROR', '缺少 OIDC state cookie', 400);
+    }
+    const state = await service.readStateToken(cookie);
+    if (state.provider !== provider.id || state.state !== query.state) {
+      throw new AppError('VALIDATION_ERROR', 'OIDC state 不符', 400);
+    }
+
+    const tokenResponse = await service.exchangeCode(provider, query.code, state.codeVerifier);
+    if (typeof tokenResponse.id_token !== 'string') {
+      throw new AppError('UNAUTHORIZED', 'OIDC provider 未回傳 id_token', 401);
+    }
+    const identity = await service.verifyIdToken(provider, tokenResponse.id_token, state.nonce);
+    const user = await resolveOidcUser(deps.db, service.config, provider, identity);
+    const token = await signToken(
+      { sub: user.id, orgId: user.orgId, role: user.role as AuthClaims['role'] },
+      deps.jwtSecret,
+    );
+    const webUrl = new URL('/login', service.config.redirectBaseUrl);
+    webUrl.hash = `oidc_token=${encodeURIComponent(token)}&returnTo=${encodeURIComponent(
+      safeReturnTo(state.returnTo),
+    )}`;
+    return reply
+      .header('cache-control', 'no-store')
+      .header('referrer-policy', 'no-referrer')
+      .header(
+        'set-cookie',
+        serializeStateCookie('', { secure: isSecureRequest(request), clear: true }),
+      )
+      .redirect(webUrl.toString());
+    },
+  );
+}
+
+function isSecureRequest(request: { protocol?: string; headers: Record<string, unknown> }): boolean {
+  const forwarded = request.headers['x-forwarded-proto'];
+  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return request.protocol === 'https' || value === 'https';
 }
 
 function isUniqueViolation(error: unknown): boolean {

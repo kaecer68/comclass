@@ -2,9 +2,11 @@ import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
+import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
+const oidc = createOidcService(createOidcRuntime(env));
 const media = createMediaService({
   endpoint: env.S3_PUBLIC_ENDPOINT ?? env.S3_ENDPOINT,
   region: env.S3_REGION,
@@ -18,6 +20,7 @@ const app = buildApiApp({
   jwtSecret: env.JWT_SECRET,
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
+  oidc,
   media,
   logger: env.NODE_ENV === 'production',
 });

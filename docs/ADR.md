@@ -272,6 +272,24 @@
 - 負面：`ProjectedLessonBlockSchema` 與教師 AST schema 分離，未來新增 quiz 題型時必須同步更新兩處；投影狀態每次指令需複製一份，單房高頻指令需持續觀察 CPU。
 - 驗收：非教師投影與 REST 的 negative tests、持久化失敗重試測試、四終端 E2E 全數通過。
 
+## ADR-013：OIDC 邊界與信任模型（2026-12-09）
+
+- **狀態**：已接受（2026-12-09）
+- **決策依據**：M3 需要 Google／Microsoft／generic／自架 dex 的標準登入，但不得把 provider 回應直接當成 ComClass 授權。
+
+### 決策
+1. **Authorization Code + PKCE**：每次 start 產生 state、nonce、code_verifier；state/nonce/verifier/redirect URI 以 HMAC 簽章 JWT 放入 `HttpOnly; SameSite=Lax` cookie，TTL 10 分鐘。callback 先驗 state 與 cookie，再交換 code，最後驗 ID token 的 issuer、audience、exp、nonce 與 `email_verified`。
+2. **Issuer 只來自 env**：discovery/JWKS URL 不接受 request 參數；generic issuer 由 `OIDC_GENERIC_ISSUER` 設定。所有 endpoint 必須 HTTPS，只有 `127.0.0.1`／`localhost` 的 dex 可用 HTTP。discovery/JWKS 快取 5 分鐘並有 5 秒 timeout。
+3. **帳號連結**：以 `(oidc_provider, oidc_sub)` 為第一 identity；migration 0009 加 partial unique index 與 SECURITY DEFINER lookup。新使用者只能加入 `OIDC_DEFAULT_ORG_SLUG`，email 必須在 `OIDC_ALLOWED_EMAIL_DOMAINS`，role 預設 student（`OIDC_DEFAULT_ROLE=teacher` 可覆寫）。email 一律 trim + lower-case；register／login lookup 與 OIDC 既有 email 查詢使用 case-insensitive 比對，避免 `MixedCase@domain` 被誤建第二個帳號。同 org email 已存在時只在 email_verified 且沒有既有 provider/sub 時綁定；不同 provider/sub 回 409，不覆蓋。
+4. **Token 交付**：callback 不回 query token；302 到 web `/login#oidc_token=<app JWT>&returnTo=<safe path>`，並加 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`。fragment 不會隨 HTTP request 送到伺服器，但仍可能被瀏覽器擴充或歷史紀錄看到；前端只讀取一次、驗證 returnTo 只允許站內相對路徑，並立刻 replaceState 清掉 hash，禁止 console 輸出。
+5. **Microsoft email**：Entra ID token 可能沒有 `email_verified`；只有 provider=microsoft、issuer 合法、`tid` 非空，且 email 來自 `email`／`preferred_username` 時視為已驗證。Google/generic 仍必須 `email_verified=true`。
+6. **Rate limit**：OIDC start/callback 各 30 次/分鐘，避免 discovery 與 token exchange 被大量觸發。
+7. **Provider 啟用**：provider 必須有 client id/secret 才出現在 `/auth/oidc/providers`；未啟用 start/callback 回 404。啟用任一 provider 時 `OIDC_ALLOWED_EMAIL_DOMAINS` 與 `OIDC_DEFAULT_ORG_SLUG` 必須非空，否則啟動 fail fast。
+8. **本機 dex**：compose profile `oidc` 提供 dex；config 的 client secret／測試密碼是 development-only 值，不是正式 secret，正式環境一律由 Secret 注入。
+
+### 後果
+- 正面：OIDC provider 只證明身分，不直接授予 ComClass 角色；PKCE/state/nonce 與 issuer 白名單阻擋 code interception、CSRF、replay 與任意 issuer SSRF。
+- 負面：fragment token 交付需要前端一次性清理；多分頁同時登入可能覆寫同一 state cookie；Microsoft common issuer 需接受 tenant-specific issuer pattern。
 
 ---
 
