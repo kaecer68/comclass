@@ -12,6 +12,13 @@ import type {
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 import { uuidv7 } from '../lib/ws-client.js';
 
+const LICENSE_LABELS: Record<string, string> = {
+  cc_by: 'CC BY（姓名標示）',
+  cc_by_sa: 'CC BY-SA（相同方式分享）',
+  cc_by_nc_sa: 'CC BY-NC-SA（非商業）',
+  all_rights_reserved: '保留所有權利',
+};
+
 const TYPE_LABELS: Record<LessonBlockType, string> = {
   presentation: '講述投影',
   media_intro: '前導影音',
@@ -188,6 +195,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     Array<{ id: string; code: string; subject: string; stage: string; domain: string | null; text: string; score: number }>
   >([]);
   const [scaffoldBusyBlockId, setScaffoldBusyBlockId] = useState<string | null>(null);
+  const [forkedFromId, setForkedFromId] = useState<string | null>(null);
   const [forks, setForks] = useState<Awaited<ReturnType<typeof apiClient.listLessonForks>>>([]);
 
   useEffect(() => {
@@ -217,6 +225,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           setGradeBand(lesson.gradeBand);
           setVisibility(lesson.visibility);
           setContentLicense(lesson.contentLicense);
+          setForkedFromId(lesson.forkedFromId);
           setBlocks(lesson.ast.blocks as LessonBlock[]);
           // 從教案列表「開課」進入（?launch=1）：停留在編輯器並提示老師確認班級與模式，
           // 避免載入瞬間就以「未選班級 + live」直接跳走開課
@@ -234,12 +243,14 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
   function appendBlock(block: LessonBlock) {
     setBlocks((current) => [...current, { ...block, order: current.length }]);
+    setSelectedBlockId(block.id);
   }
 
   function removeBlock(id: string) {
     setBlocks((current) =>
       current.filter((block) => block.id !== id).map((block, index) => ({ ...block, order: index })),
     );
+    setSelectedBlockId((current) => (current === id ? null : current));
   }
 
   function moveBlock(id: string, direction: -1 | 1) {
@@ -328,6 +339,16 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     toast.show({ title: `已掛上 ${code}`, variant: 'success' });
   }
 
+  function removeCurriculumCode(blockId: string, code: string) {
+    setBlocks((current) =>
+      current.map((block) =>
+        block.id === blockId
+          ? { ...block, curriculumCodes: (block.curriculumCodes ?? []).filter((entry) => entry !== code) }
+          : block,
+      ),
+    );
+  }
+
   async function generateScaffold(block: LessonBlock) {
     if (block.type !== 'inquiry_task') return;
     const topic = block.payload.prompt?.trim() || title.trim();
@@ -342,6 +363,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
         {
           topic,
           subject: subject || undefined,
+          stage: gradeBand || undefined,
           curriculumCodes: block.curriculumCodes ?? [],
         },
         token,
@@ -470,6 +492,11 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           </p>
         ) : null}
 
+        {forkedFromId ? (
+          <p className="mt-4 rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold">
+            此教案衍生自上游教案；授權條款受相容性約束，儲存時將驗證（BY-SA／NC-SA 不得放寬）。
+          </p>
+        ) : null}
         <div className="mt-5 grid gap-4 md:grid-cols-5">
           <label className="grid gap-1 text-sm font-semibold">
             教案標題
@@ -625,7 +652,9 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             {forks.map((fork) => (
               <li key={fork.id} className="rounded-xl bg-surface-panel p-3 text-sm">
                 <span className="font-semibold">{fork.title}</span>
-                <span className="ml-2 text-text-muted">{fork.contentLicense}</span>
+                <span className="ml-2 text-text-muted">
+                  {LICENSE_LABELS[fork.contentLicense] ?? fork.contentLicense}
+                </span>
               </li>
             ))}
           </ul>
@@ -740,12 +769,14 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
               {block.curriculumCodes && block.curriculumCodes.length > 0 ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {block.curriculumCodes.map((code) => (
-                    <span
+                    <button
                       key={code}
-                      className="rounded-full bg-surface-panel px-3 py-1 text-sm font-semibold"
+                      aria-label={`移除課綱碼 ${code}`}
+                      className="min-h-12 rounded-full bg-surface-panel px-3 py-1 text-sm font-semibold"
+                      onClick={() => removeCurriculumCode(block.id, code)}
                     >
-                      {code}
-                    </span>
+                      {code} ×
+                    </button>
                   ))}
                 </div>
               ) : null}

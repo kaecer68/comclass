@@ -358,7 +358,8 @@ export function registerSessionRoutes(
           .orderBy(desc(sessions.createdAt));
         const lessonRows = await tx
           .select({ id: lessons.id, title: lessons.title })
-          .from(lessons);
+          .from(lessons)
+          .where(eq(lessons.orgId, auth.orgId));
         const courseRows = await tx
           .select({ id: courses.id, name: courses.name })
           .from(courses);

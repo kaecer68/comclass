@@ -75,6 +75,27 @@ describe('M5-B AI 三階鷹架', () => {
     expect(body.rationale).toContain('自-J-A1');
   });
 
+  it('同一使用者每分鐘上限 10 次，第 11 次回 429', async () => {
+    const token = await register(app, `scaffold-rl-${Date.now()}`);
+    const headers = { authorization: `Bearer ${token}` };
+    for (let i = 0; i < 10; i += 1) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/ai/scaffold',
+        headers,
+        payload: { topic: `水循環 ${i}` },
+      });
+      expect(res.statusCode).toBe(200);
+    }
+    const eleventh = await app.inject({
+      method: 'POST',
+      url: '/api/v1/ai/scaffold',
+      headers,
+      payload: { topic: '水循環 11' },
+    });
+    expect(eleventh.statusCode).toBe(429);
+  });
+
   it('未登入回 401；參數錯誤回 400', async () => {
     const anon = await app.inject({
       method: 'POST',

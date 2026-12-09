@@ -385,8 +385,9 @@
 ### 決策
 1. **三變數分流**：`EMBEDDING_MODEL`（1024 維，本機 Ollama `bge-m3` 或雲端）、`LLM_MODEL`（教案鷹架生成，LiteLLM `MiniMax-M3.1-Flash`）、`VISION_MODEL`（M5-C 多模態切片，LiteLLM `deepseek-v4-flash-vision-exp`）。三者共用 `AI_BASE_URL/AI_API_KEY`（`EMBEDDING_*` 可各自覆寫）。
 2. **OpenAI 相容客戶端**：`createLlmClient` 與 `createEmbeddingClient` 只依賴 `/chat/completions` 與 `/embeddings`；未設定端點或模型時回傳 null。
-3. **降級紀律**：`POST /api/v1/ai/scaffold` 回傳 `mode: ai|template`。LLM 未設定、非 200、超時或回傳非 JSON 時，以通用三階模板墊檔並明確標記 `mode: template`，不偽稱 AI 產出。
-4. **容器連線**：api/worker 以 `extra_hosts: host.docker.internal:host-gateway` 觸達主機 LiteLLM :4000 與 Ollama :11434。
+3. **VISION_MODEL 實測改派（2026-12-09）**：`deepseek-v4-flash-vision-exp` 雖可收 image_url，但 reasoning 佔滿 `max_tokens` 時 `finish_reason=length` 且 `content` 空；改以 LiteLLM 內 `MiniMax-M3.1-Flash` 為視覺模型（實測收圖、回繁中 JSON、finish=stop），並保留 deepseek 為備援。
+4. **降級紀律**：`POST /api/v1/ai/scaffold` 回傳 `mode: ai|template`。LLM 未設定、非 200、超時或回傳非 JSON 時，以通用三階模板墊檔並明確標記 `mode: template`，不偽稱 AI 產出。
+5. **容器連線**：api/worker 以 `extra_hosts: host.docker.internal:host-gateway` 觸達主機 LiteLLM :4000 與 Ollama :11434。
 
 ### 後果
 - 正面：教師 UI 在無 AI 金鑰的開發環境仍可操作；正式環境一鍵切換模型不需改程式。
