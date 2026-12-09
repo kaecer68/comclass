@@ -43,6 +43,9 @@
       "esbuild",
       "sharp",
       "esbuild-linux-64"
-    ]
+    ],
+    "overrides": {
+      "nanoid@3": "3.3.20"
+    }
   }
 }
