@@ -299,10 +299,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     setCurriculumBusy(true);
     try {
       const token = getToken();
-      const res = await apiClient.searchCurriculum(
-        { q, subject: subject || undefined, limit: 6 },
-        token,
-      );
+      // 課綱領域用字（自然科學）與教案科目（自然）未必一致，檢索不帶科目過濾以免漏檢
+      const res = await apiClient.searchCurriculum({ q, limit: 6 }, token);
       setCurriculumResults(res.results);
       setCurriculumMode(res.mode);
     } catch (error) {
@@ -612,6 +610,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
               </li>
             ))}
           </ul>
+        ) : curriculumMode ? (
+          <p className="mt-3 text-sm text-text-muted">查無符合條目，請換關鍵詞再試。</p>
         ) : (
           <p className="mt-3 text-sm text-text-muted">輸入關鍵詞後按「搜尋課綱」。</p>
         )}
