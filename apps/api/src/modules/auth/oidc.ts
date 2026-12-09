@@ -500,7 +500,7 @@ export async function resolveOidcUser(
     const existingRows = await tx
       .select()
       .from(users)
-      .where(eq(users.email, identity.email))
+      .where(sql`lower(${users.email}) = ${identity.email}`)
       .limit(1);
     const existing = existingRows[0];
     if (existing) {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createDb, organizations, users, withTenantContext } from '@comclass/db';
 import { buildApiApp } from '../app.js';
 import { createOidcService, readCookie, type OidcProvider, type OidcRuntime } from '../modules/auth/oidc.js';
@@ -196,7 +196,7 @@ describe('OIDC authorization code flow', () => {
   });
 
   it('binds an existing local user that has no provider yet', async () => {
-    const localEmail = `local-${runId}@edu.tw`;
+    const localEmail = `local-${runId}@EDU.TW`;
     await withTenantContext(db, { orgId, userId: null }, (tx) =>
       tx.insert(users).values({
         orgId,
@@ -206,11 +206,18 @@ describe('OIDC authorization code flow', () => {
       }),
     );
     const started = await start();
-    const response = await callback('generic', started.state, started.cookie, localEmail, `sub-local-${runId}`);
+    const response = await callback(
+      'generic',
+      started.state,
+      started.cookie,
+      localEmail.toLowerCase(),
+      `sub-local-${runId}`,
+    );
     expect(response.statusCode).toBe(302);
     const rows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
-      tx.select().from(users).where(eq(users.email, localEmail)),
+      tx.select().from(users).where(sql`lower(${users.email}) = ${localEmail.toLowerCase()}`),
     );
+    expect(rows).toHaveLength(1);
     expect(rows[0]!.oidcProvider).toBe('generic');
     expect(rows[0]!.oidcSub).toBe(`sub-local-${runId}`);
     expect(rows[0]!.role).toBe('teacher');

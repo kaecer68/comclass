@@ -60,6 +60,7 @@ export function registerAuthRoutes(
       }
 
       const body = request.body as RegisterInput;
+      const email = body.email.trim().toLowerCase();
       const orgId = randomUUID();
       const userId = randomUUID();
       const passwordHash = await hashPassword(body.password);
@@ -84,7 +85,7 @@ export function registerAuthRoutes(
           await tx.insert(users).values({
             id: userId,
             orgId,
-            email: body.email,
+            email,
             passwordHash,
             displayName: body.displayName,
             role: 'teacher',
@@ -107,7 +108,7 @@ export function registerAuthRoutes(
         user: {
           id: userId,
           orgId,
-          email: body.email,
+          email,
           displayName: body.displayName,
           role: 'teacher',
         },
@@ -124,13 +125,14 @@ export function registerAuthRoutes(
     },
     async (request, reply) => {
     const body = request.body as LoginInput;
+    const email = body.email.trim().toLowerCase();
     const lookup = await deps.db.execute<{
       id: string;
       org_id: string;
       password_hash: string | null;
       display_name: string;
       role: 'teacher' | 'student' | 'parent' | 'org_admin' | 'super_admin';
-    }>(sql`SELECT id, org_id, password_hash, display_name, role FROM auth_lookup_user(${body.email})`);
+    }>(sql`SELECT id, org_id, password_hash, display_name, role FROM auth_lookup_user(${email})`);
     const row = lookup.rows[0];
     if (!row?.password_hash || !(await verifyPassword(body.password, row.password_hash))) {
       throw new AppError('UNAUTHORIZED', '電子郵件或密碼錯誤', 401);
@@ -145,7 +147,7 @@ export function registerAuthRoutes(
       user: {
         id: row.id,
         orgId: row.org_id,
-        email: body.email,
+        email,
         displayName: row.display_name,
         role: row.role,
       },
