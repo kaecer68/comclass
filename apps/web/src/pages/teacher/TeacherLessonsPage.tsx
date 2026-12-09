@@ -41,6 +41,8 @@ export function TeacherLessonsPage() {
   const [curriculumQuery, setCurriculumQuery] = useState('');
   const [curriculumHits, setCurriculumHits] = useState<CurriculumHit[]>([]);
   const [publicLessons, setPublicLessons] = useState<PublicLesson[]>([]);
+  const [publicQuery, setPublicQuery] = useState('');
+  const [publicBusy, setPublicBusy] = useState(false);
 
   async function load() {
     const token = getToken();
@@ -74,6 +76,24 @@ export function TeacherLessonsPage() {
       }
     } catch (error) {
       toast.show({ title: '課綱檢索失敗', description: getErrorMessage(error), variant: 'error' });
+    }
+  }
+
+  async function searchPublicLessons() {
+    const token = getToken();
+    if (!token) return;
+    setPublicBusy(true);
+    try {
+      setPublicLessons(
+        await apiClient.listPublicLessons(
+          { q: publicQuery.trim() || undefined, limit: 12 },
+          token,
+        ),
+      );
+    } catch (error) {
+      toast.show({ title: '載入公開教案失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setPublicBusy(false);
     }
   }
 
@@ -154,6 +174,21 @@ export function TeacherLessonsPage() {
           <p className="mt-1 text-sm text-text-secondary">
             依授權條款可衍生（Fork）的社群教案；衍生後為你機構的私有副本並保留溯源。
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input
+              aria-label="公開教案關鍵詞"
+              className="min-h-12 min-w-64 flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+              placeholder="以標題關鍵詞搜尋公開教案"
+              value={publicQuery}
+              onChange={(event) => setPublicQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void searchPublicLessons();
+              }}
+            />
+            <Button variant="secondary" className="min-h-12" onClick={() => void searchPublicLessons()} disabled={publicBusy}>
+              {publicBusy ? '搜尋中…' : '搜尋公開教案'}
+            </Button>
+          </div>
           <div className="mt-3 grid gap-2">
             {publicLessons.length === 0 ? (
               <p className="text-sm text-text-secondary">目前沒有公開教案。</p>

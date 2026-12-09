@@ -180,6 +180,15 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [courseId, setCourseId] = useState('');
   const [startMode, setStartMode] = useState<SessionStatus>('live');
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const [curriculumQuery, setCurriculumQuery] = useState('');
+  const [curriculumBusy, setCurriculumBusy] = useState(false);
+  const [curriculumMode, setCurriculumMode] = useState<'vector' | 'lexical' | null>(null);
+  const [curriculumResults, setCurriculumResults] = useState<
+    Array<{ id: string; code: string; subject: string; stage: string; domain: string | null; text: string; score: number }>
+  >([]);
+  const [scaffoldBusyBlockId, setScaffoldBusyBlockId] = useState<string | null>(null);
+  const [forks, setForks] = useState<Awaited<ReturnType<typeof apiClient.listLessonForks>>>([]);
 
   useEffect(() => {
     const token = getToken();
@@ -192,6 +201,12 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       })
       .catch(() => undefined);
     if (editingLessonId) {
+      void apiClient
+        .listLessonForks(editingLessonId, token)
+        .then((rows) => {
+          if (active) setForks(rows);
+        })
+        .catch(() => undefined);
       void apiClient
         .getLesson(editingLessonId, token)
         .then((lesson) => {
@@ -273,6 +288,83 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
         block.id === id && block.type === 'quiz' ? updater(block) : block,
       ),
     );
+  }
+
+  async function runCurriculumSearch() {
+    const q = curriculumQuery.trim();
+    if (!q) {
+      toast.show({ title: '請先輸入課綱關鍵詞', variant: 'error' });
+      return;
+    }
+    setCurriculumBusy(true);
+    try {
+      const token = getToken();
+      const res = await apiClient.searchCurriculum(
+        { q, subject: subject || undefined, limit: 6 },
+        token,
+      );
+      setCurriculumResults(res.results);
+      setCurriculumMode(res.mode);
+    } catch (error) {
+      toast.show({ title: '課綱檢索失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setCurriculumBusy(false);
+    }
+  }
+
+  function attachCodeToBlock(code: string) {
+    if (!selectedBlockId) {
+      toast.show({ title: '請先在下方點「選取」要掛課綱碼的積木', variant: 'error' });
+      return;
+    }
+    setBlocks((current) =>
+      current.map((block) =>
+        block.id === selectedBlockId
+          ? {
+              ...block,
+              curriculumCodes: [...new Set([...(block.curriculumCodes ?? []), code])],
+            }
+          : block,
+      ),
+    );
+    toast.show({ title: `已掛上 ${code}`, variant: 'success' });
+  }
+
+  async function generateScaffold(block: LessonBlock) {
+    if (block.type !== 'inquiry_task') return;
+    const topic = block.payload.prompt?.trim() || title.trim();
+    if (!topic) {
+      toast.show({ title: '請先填積木題目或教案標題', variant: 'error' });
+      return;
+    }
+    setScaffoldBusyBlockId(block.id);
+    try {
+      const token = getToken();
+      const res = await apiClient.generateScaffold(
+        {
+          topic,
+          subject: subject || undefined,
+          curriculumCodes: block.curriculumCodes ?? [],
+        },
+        token,
+      );
+      setBlocks((current) =>
+        current.map((item) =>
+          item.id === block.id && item.type === 'inquiry_task'
+            ? { ...item, payload: { ...item.payload, tiers: res.tiers } }
+            : item,
+        ),
+      );
+      toast.show({
+        title: res.mode === 'ai' ? 'AI 已生成三階鷹架' : '已套用三階鷹架模板',
+        description: res.rationale || undefined,
+        variant: 'success',
+      });
+    } catch (error) {
+      toast.show({ title: '鷹架生成失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setScaffoldBusyBlockId(null);
+    }
   }
 
   function buildPayload(requireBlocks: boolean): CreateLessonInput | null {
@@ -473,6 +565,73 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
         </div>
       </GlassPanel>
 
+      <GlassPanel className="mt-4 rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">108 課綱對齊</h2>
+            <p className="mt-1 text-sm text-text-muted">
+              搜尋領綱條目，掛到下方選取的教學積木；向量模式由 bge-m3 提供語意檢索。
+            </p>
+          </div>
+          {curriculumMode ? (
+            <span className="rounded-full bg-surface-panel px-3 py-1 text-sm font-semibold">
+              {curriculumMode === 'vector' ? '語意檢索' : '詞彙檢索'}
+            </span>
+          ) : null}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            aria-label="課綱關鍵詞"
+            className="min-h-12 flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base"
+            value={curriculumQuery}
+            onChange={(event) => setCurriculumQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void runCurriculumSearch();
+            }}
+            placeholder="例如：水循環、一元一次方程式"
+          />
+          <Button variant="secondary" onClick={() => void runCurriculumSearch()} disabled={curriculumBusy}>
+            {curriculumBusy ? '檢索中…' : '搜尋課綱'}
+          </Button>
+        </div>
+        {curriculumResults.length > 0 ? (
+          <ul className="mt-3 grid gap-2">
+            {curriculumResults.map((item) => (
+              <li key={item.id} className="rounded-xl bg-surface-panel p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {item.code} · {item.subject}（{item.stage}）
+                    </p>
+                    <p className="mt-1 text-sm text-text-muted">{item.text}</p>
+                  </div>
+                  <Button variant="ghost" onClick={() => attachCodeToBlock(item.code)}>
+                    掛到選取積木
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-text-muted">輸入關鍵詞後按「搜尋課綱」。</p>
+        )}
+      </GlassPanel>
+
+      {forks.length > 0 ? (
+        <GlassPanel className="mt-4 rounded-2xl p-5">
+          <h2 className="text-xl font-bold">衍生溯源</h2>
+          <p className="mt-1 text-sm text-text-muted">這份教案被下列教案衍生（授權鏈已驗證）。</p>
+          <ul className="mt-3 grid gap-2">
+            {forks.map((fork) => (
+              <li key={fork.id} className="rounded-xl bg-surface-panel p-3 text-sm">
+                <span className="font-semibold">{fork.title}</span>
+                <span className="ml-2 text-text-muted">{fork.contentLicense}</span>
+              </li>
+            ))}
+          </ul>
+        </GlassPanel>
+      ) : null}
+
       <section className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-bold">
@@ -514,7 +673,12 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
         <div className="mt-4 grid gap-3">
           {blocks.map((block, index) => (
-            <GlassPanel key={block.id} className="rounded-2xl p-4">
+            <GlassPanel
+              key={block.id}
+              className={`rounded-2xl p-4 ${
+                selectedBlockId === block.id ? 'ring-2 ring-accent-primary' : ''
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-accent-primary px-3 py-1 text-sm font-bold text-on-accent">
@@ -523,6 +687,13 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   <span className="font-semibold">{TYPE_LABELS[block.type]}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={selectedBlockId === block.id ? 'primary' : 'ghost'}
+                    aria-label={`選取 ${block.title}`}
+                    onClick={() => setSelectedBlockId(block.id)}
+                  >
+                    {selectedBlockId === block.id ? '已選取' : '選取'}
+                  </Button>
                   <Button
                     variant="ghost"
                     aria-label={`上移 ${block.title}`}
@@ -565,6 +736,19 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   />
                 </label>
               </div>
+
+              {block.curriculumCodes && block.curriculumCodes.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {block.curriculumCodes.map((code) => (
+                    <span
+                      key={code}
+                      className="rounded-full bg-surface-panel px-3 py-1 text-sm font-semibold"
+                    >
+                      {code}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
 
               {block.type === 'whiteboard' ? (
                 <label className="mt-3 grid max-w-xs gap-1 text-sm font-semibold">
@@ -708,6 +892,62 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   >
                     新增簡答題
                   </Button>
+                </div>
+              ) : null}
+
+              {block.type === 'inquiry_task' ? (
+                <div className="mt-3 grid gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">三階差異化鷹架</p>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void generateScaffold(block)}
+                      disabled={scaffoldBusyBlockId === block.id}
+                    >
+                      {scaffoldBusyBlockId === block.id ? '生成中…' : 'AI 生成三階鷹架'}
+                    </Button>
+                  </div>
+                  <label className="grid gap-1 text-sm font-semibold">
+                    題目
+                    <input
+                      className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
+                      value={block.payload.prompt}
+                      onChange={(event) =>
+                        setBlocks((current) =>
+                          current.map((item) =>
+                            item.id === block.id && item.type === 'inquiry_task'
+                              ? { ...item, payload: { ...item.payload, prompt: event.target.value } }
+                              : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  {(['scaffold', 'standard', 'challenge'] as const).map((tier) => (
+                    <label key={tier} className="grid gap-1 text-sm font-semibold">
+                      {tier === 'scaffold' ? '基礎（提示）' : tier === 'standard' ? '標準（任務）' : '進階（挑戰）'}
+                      <textarea
+                        rows={3}
+                        className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-2 text-base font-normal"
+                        value={block.payload.tiers[tier]}
+                        onChange={(event) =>
+                          setBlocks((current) =>
+                            current.map((item) =>
+                              item.id === block.id && item.type === 'inquiry_task'
+                                ? {
+                                    ...item,
+                                    payload: {
+                                      ...item.payload,
+                                      tiers: { ...item.payload.tiers, [tier]: event.target.value },
+                                    },
+                                  }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
                 </div>
               ) : null}
 

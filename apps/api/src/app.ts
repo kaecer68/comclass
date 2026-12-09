@@ -21,6 +21,8 @@ import type { ExternalSignalPublisher } from './modules/sessions/external-signal
 import { registerFieldRoutes } from './modules/field/routes.js';
 import { registerCurriculumRoutes } from './modules/curriculum/routes.js';
 import type { EmbeddingClient } from './modules/ai/embeddings.js';
+import type { LlmClient } from './modules/ai/llm.js';
+import { registerAiRoutes } from './modules/ai/routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
@@ -32,6 +34,7 @@ export interface ApiDeps {
   media?: MediaService;
   publishExternalSignal?: ExternalSignalPublisher['publish'];
   embedding?: EmbeddingClient | null;
+  llm?: LlmClient | null;
   logger?: boolean;
 }
 
@@ -62,6 +65,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
       throw new Error('Media service is required for field routes');
     },
   })) as MediaService;
+  registerAiRoutes(app, { jwtSecret: deps.jwtSecret, llm: deps.llm ?? null });
   registerCurriculumRoutes(app, {
     db: deps.db,
     jwtSecret: deps.jwtSecret,

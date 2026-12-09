@@ -374,3 +374,20 @@
 ### 後果
 - 正面：無 AI 金鑰亦可運作與驗測；跨機構共享與隱私在同一 RLS 架構內完成。
 - 負面：詞彙模式對同義詞檢索較弱，教師認可率需以正式語料＋向量模式量測（M5 Exit Gate 於 M5-C 回歸）。
+
+---
+
+## ADR-018：M5-B AI 三階鷹架與三變數模型分流
+
+- **狀態**：已接受（2026-12-09）
+- **背景**：M5-B 需要 LLM 生成三階差異化鷹架；推理與視覺需求分屬不同模型，若共用單一 `AI_MODEL` 會在額度、模態與成本上相互牽制。
+
+### 決策
+1. **三變數分流**：`EMBEDDING_MODEL`（1024 維，本機 Ollama `bge-m3` 或雲端）、`LLM_MODEL`（教案鷹架生成，LiteLLM `MiniMax-M3.1-Flash`）、`VISION_MODEL`（M5-C 多模態切片，LiteLLM `deepseek-v4-flash-vision-exp`）。三者共用 `AI_BASE_URL/AI_API_KEY`（`EMBEDDING_*` 可各自覆寫）。
+2. **OpenAI 相容客戶端**：`createLlmClient` 與 `createEmbeddingClient` 只依賴 `/chat/completions` 與 `/embeddings`；未設定端點或模型時回傳 null。
+3. **降級紀律**：`POST /api/v1/ai/scaffold` 回傳 `mode: ai|template`。LLM 未設定、非 200、超時或回傳非 JSON 時，以通用三階模板墊檔並明確標記 `mode: template`，不偽稱 AI 產出。
+4. **容器連線**：api/worker 以 `extra_hosts: host.docker.internal:host-gateway` 觸達主機 LiteLLM :4000 與 Ollama :11434。
+
+### 後果
+- 正面：教師 UI 在無 AI 金鑰的開發環境仍可操作；正式環境一鍵切換模型不需改程式。
+- 負面：模板模式的鷹架較泛用，教師仍需改寫；AI 模式需量測 108 課綱對齊品質（M5 Exit Gate）。

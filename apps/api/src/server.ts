@@ -5,6 +5,7 @@ import { createMediaService } from './modules/media/service.js';
 import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
 import { createExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import { createEmbeddingClient } from './modules/ai/embeddings.js';
+import { createLlmClient } from './modules/ai/llm.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -23,11 +24,17 @@ const embedding = createEmbeddingClient({
   apiKey: env.EMBEDDING_API_KEY ?? env.AI_API_KEY,
   model: env.EMBEDDING_MODEL,
 });
+const llm = createLlmClient({
+  baseUrl: env.AI_BASE_URL,
+  apiKey: env.AI_API_KEY,
+  model: env.LLM_MODEL,
+});
 const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
   publishExternalSignal: externalSignals.publish,
   embedding,
+  llm,
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,

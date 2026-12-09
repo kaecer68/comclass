@@ -573,6 +573,31 @@ export const LessonForkNodeSchema = z.object({
 });
 export type LessonForkNode = z.infer<typeof LessonForkNodeSchema>;
 
+// ---- M5-B 教案工坊：三階鷹架生成 ----
+
+export const ScaffoldTierSchema = z.object({
+  scaffold: z.string().min(1),
+  standard: z.string().min(1),
+  challenge: z.string().min(1),
+});
+export type ScaffoldTier = z.infer<typeof ScaffoldTierSchema>;
+
+export const ScaffoldRequestSchema = z.object({
+  topic: z.string().trim().min(1).max(200),
+  subject: z.string().trim().min(1).max(40).optional(),
+  stage: z.string().trim().min(1).max(20).optional(),
+  curriculumCodes: z.array(z.string().trim().min(1)).max(8).default([]),
+});
+export type ScaffoldRequest = z.infer<typeof ScaffoldRequestSchema>;
+
+export const ScaffoldResponseSchema = z.object({
+  topic: z.string(),
+  tiers: ScaffoldTierSchema,
+  mode: z.enum(['ai', 'template']),
+  rationale: z.string(),
+});
+export type ScaffoldResponse = z.infer<typeof ScaffoldResponseSchema>;
+
 // ---- M4 外景採集 ----
 export const FieldUploadAllowedMimeTypes = [
   'image/jpeg',
