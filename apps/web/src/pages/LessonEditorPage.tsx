@@ -164,6 +164,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
   const { id: editingLessonId } = useParams();
   const [searchParams] = useSearchParams();
   const autoLaunchRef = useRef(false);
+  const [launchHint, setLaunchHint] = useState(false);
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('自然');
@@ -196,18 +197,11 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           setSubject(lesson.subject);
           setGradeBand(lesson.gradeBand);
           setBlocks(lesson.ast.blocks as LessonBlock[]);
-          // 從教案列表「開課」進入（?launch=1）：載入完成後直接開課
+          // 從教案列表「開課」進入（?launch=1）：停留在編輯器並提示老師確認班級與模式，
+          // 避免載入瞬間就以「未選班級 + live」直接跳走開課
           if (searchParams.get('launch') === '1' && !autoLaunchRef.current) {
             autoLaunchRef.current = true;
-            const payload: CreateLessonInput = {
-              title: lesson.title,
-              subject: lesson.subject,
-              gradeBand: lesson.gradeBand,
-              visibility: 'private',
-              contentLicense: 'cc_by_sa',
-              ast: lesson.ast,
-            };
-            void performLaunch(payload, lesson.id);
+            setLaunchHint(true);
           }
         })
         .catch(() => undefined);
@@ -373,6 +367,12 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             </Button>
           </div>
         </div>
+
+        {launchHint ? (
+          <p className="mt-4 rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-accent-primary">
+            已載入教案。請確認班級與開課模式後，按「儲存並開課」開始課堂。
+          </p>
+        ) : null}
 
         <div className="mt-5 grid gap-4 md:grid-cols-5">
           <label className="grid gap-1 text-sm font-semibold">

@@ -105,6 +105,7 @@ export function RoleShell({ children }: { children: ReactNode }) {
               <NavLink
                 key={link.to}
                 to={link.to}
+                end={link.to === homePath}
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
                   `${NAV_CLASS} ${isActive ? NAV_ACTIVE_CLASS : ''}`
@@ -127,6 +128,7 @@ export function RoleShell({ children }: { children: ReactNode }) {
               <NavLink
                 key={link.to}
                 to={link.to}
+                end={link.to === homePath}
                 className={({ isActive }) =>
                   `${NAV_CLASS} ${isActive ? NAV_ACTIVE_CLASS : ''}`
                 }

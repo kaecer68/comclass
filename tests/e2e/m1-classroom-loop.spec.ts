@@ -18,8 +18,8 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
   await teacher.getByLabel('電子郵件').fill(`e2e-${stamp}@edu.tw`);
   await teacher.getByLabel('密碼').fill('Password123!');
   await teacher.getByRole('button', { name: '註冊並開始備課' }).click();
-  // M3.5 起註冊後依角色分流到教師工作台
-  await expect(teacher).toHaveURL(/\/teacher$/);
+  // M3.5-fix 起新機構創始人為 org_admin，分流到學校工作台（同時可進 /teacher 備課）
+  await expect(teacher).toHaveURL(/\/school$/);
   await teacher.goto('/teacher/lessons/new');
 
   await teacher.getByLabel('教案標題').fill('E2E 水循環');

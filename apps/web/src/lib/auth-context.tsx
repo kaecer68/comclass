@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AuthMeResponse, AuthResponse, UserRole } from '@comclass/contracts';
 import { apiClient, clearToken, getErrorMessage, getToken, setToken } from './api-client.js';
@@ -50,9 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [org, setOrg] = useState<AuthMeResponse['org'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 用 ref 追蹤是否已有登入身分：refresh 依賴維持 []，
+  // 避免 setUser 改變 reference 導致 refresh 重建 → useEffect 重跑 → 無限迴圈狂打 /auth/me
+  const hasUserRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!getToken()) {
+      hasUserRef.current = false;
       setUser(null);
       setOrg(null);
       setLoading(false);
@@ -60,22 +64,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     // 已有登入身分時靜默重驗：不切回 loading，避免整頁閃爍並保留表單狀態
-    const hasUser = user !== null;
-    if (!hasUser) setLoading(true);
+    const silent = hasUserRef.current;
+    if (!silent) setLoading(true);
     try {
       const current = await apiClient.getMe();
+      hasUserRef.current = true;
       setUser(current.user);
       setOrg(current.org);
       setError(null);
     } catch (caught) {
+      hasUserRef.current = false;
       clearToken();
       setUser(null);
       setOrg(null);
       setError(getErrorMessage(caught));
     } finally {
-      if (!hasUser) setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -103,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: AuthLoginInput) => {
       const auth = await apiClient.login(input);
       setToken(auth.token);
+      hasUserRef.current = true;
       setUser(auth.user);
       setError(null);
       await refresh();
@@ -115,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: AuthRegisterInput) => {
       const auth = await apiClient.register(input);
       setToken(auth.token);
+      hasUserRef.current = true;
       setUser(auth.user);
       setError(null);
       await refresh();
@@ -124,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    hasUserRef.current = false;
     clearToken();
     setUser(null);
     setOrg(null);

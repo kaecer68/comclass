@@ -90,7 +90,9 @@ export function registerAuthRoutes(
             email,
             passwordHash,
             displayName: body.displayName,
-            role: 'teacher',
+            // 新機構創始人即為機構管理員，否則無人可核准親子綁定或管理角色；
+            // org_admin 同時可進 /school 與 /teacher（TEACHER_ROLES 已含）
+            role: 'org_admin',
           });
         });
       } catch (error) {
@@ -102,7 +104,7 @@ export function registerAuthRoutes(
       }
 
       const token = await signToken(
-        { sub: userId, orgId, role: 'teacher' },
+        { sub: userId, orgId, role: 'org_admin' },
         deps.jwtSecret,
       );
       const response: AuthResponse = {
@@ -112,7 +114,7 @@ export function registerAuthRoutes(
           orgId,
           email,
           displayName: body.displayName,
-          role: 'teacher',
+          role: 'org_admin',
         },
       };
       return reply.status(201).send(AuthResponseSchema.parse(response));

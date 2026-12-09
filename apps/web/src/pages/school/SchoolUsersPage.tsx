@@ -90,8 +90,8 @@ export function SchoolUsersPage() {
                 <select
                   className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
                   value={user.role}
-                  // 防呆：不可修改自己的角色，避免管理員誤把自己降權或鎖死
-                  disabled={busyId === user.id || user.id === me?.id}
+                  // 防呆：不可修改自己或平台治理員的角色，避免誤降權或鎖死
+                  disabled={busyId === user.id || user.id === me?.id || user.role === 'super_admin'}
                   onChange={(event) => void changeRole(user, event.target.value)}
                 >
                   <option value="org_admin">機構管理</option>

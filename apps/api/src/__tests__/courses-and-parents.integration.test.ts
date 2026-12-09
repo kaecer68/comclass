@@ -59,6 +59,27 @@ describe('M3.5-fix course enrollment and parent-link security boundaries', () =>
           .returning(),
     );
     const [stu, stu2, par] = seeded;
+    // 真正的教師（非管理員）帳號，用於驗證教師邊界
+    const [plainTeacher] = await withTenantContext(
+      db,
+      { orgId: teacherUser.orgId, userId: teacherUser.id },
+      (tx) =>
+        tx
+          .insert(users)
+          .values([
+            {
+              orgId: teacherUser.orgId,
+              email: `plain-t-${stamp}@edu.tw`,
+              displayName: '授課老師',
+              role: 'teacher',
+            },
+          ])
+          .returning(),
+    );
+    const plainTeacherToken = await signToken(
+      { sub: plainTeacher!.id, orgId: teacherUser.orgId, role: 'teacher' },
+      SECRET,
+    );
     const stuToken = await signToken(
       { sub: stu!.id, orgId: teacherUser.orgId, role: 'student' },
       SECRET,
@@ -93,7 +114,7 @@ describe('M3.5-fix course enrollment and parent-link security boundaries', () =>
     const teacherEnroll = await app.inject({
       method: 'POST',
       url: '/api/v1/courses/enroll-by-code',
-      headers: { authorization: `Bearer ${teacherToken}` },
+      headers: { authorization: `Bearer ${plainTeacherToken}` },
       payload: { enrollCode },
     });
     expect(teacherEnroll.statusCode).toBe(403);
@@ -150,7 +171,7 @@ describe('M3.5-fix course enrollment and parent-link security boundaries', () =>
     const teacherLink = await app.inject({
       method: 'POST',
       url: '/api/v1/parent-links',
-      headers: { authorization: `Bearer ${teacherToken}` },
+      headers: { authorization: `Bearer ${plainTeacherToken}` },
       payload: { parentUserId: par!.id, studentUserId: stu!.id },
     });
     expect(teacherLink.statusCode).toBe(403);
@@ -206,7 +227,7 @@ describe('M3.5-fix course enrollment and parent-link security boundaries', () =>
     const teacherLinks = await app.inject({
       method: 'GET',
       url: '/api/v1/parent-links',
-      headers: { authorization: `Bearer ${teacherToken}` },
+      headers: { authorization: `Bearer ${plainTeacherToken}` },
     });
     expect(teacherLinks.statusCode).toBe(403);
 

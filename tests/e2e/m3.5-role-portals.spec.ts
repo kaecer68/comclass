@@ -33,8 +33,11 @@ test.describe('M3.5 role portals', () => {
     await page.getByLabel('電子郵件').fill(`e2e-teacher-${stamp}@edu.tw`);
     await page.getByLabel('密碼').fill('Password123!');
     await page.getByRole('button', { name: '註冊並開始備課' }).click();
-    // M3.5 起註冊後依角色分流到教師工作台
-    await expect(page).toHaveURL(/\/teacher$/);
+    // M3.5-fix 起新機構創始人為 org_admin，分流到學校工作台
+    await expect(page).toHaveURL(/\/school$/);
+    await expect(page.getByText('學校工作台')).toBeVisible();
+    // org_admin 同時具備教師身分，可進入教師工作台
+    await page.goto('/teacher');
     await expect(page.getByText('教師工作台')).toBeVisible();
 
     // 學生入口引導使用 6 碼進班碼免登入

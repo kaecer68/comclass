@@ -516,7 +516,7 @@ export function registerCourseRoutes(
   });
 }
 
-function toMemberDto(enrollment: MemberRow, displayName: string, email: string): CourseMember {
+function toMemberDto(enrollment: MemberRow, displayName: string, email: string | null): CourseMember {
   return {
     userId: enrollment.userId,
     displayName,
