@@ -1,0 +1,251 @@
+{
+  "generatedAt": "2026-12-09T17:14:46.040Z",
+  "base": "https://comclass.goluck.uk",
+  "topics": 20,
+  "accepted": 20,
+  "acceptanceRatio": 1,
+  "threshold": 0.7,
+  "passed": true,
+  "results": [
+    {
+      "topic": "水循環與水資源",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-E-A1",
+      "reason": "概念直接且可觀察實驗",
+      "top3": [
+        "自-H-A2",
+        "自-E-A1",
+        "自-J-A1"
+      ]
+    },
+    {
+      "topic": "天氣與氣候變遷",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-H-B4",
+      "reason": "直接對應氣候變遷分析與因應",
+      "top3": [
+        "自-H-B4",
+        "自-E-B1",
+        "自-J-B3"
+      ]
+    },
+    {
+      "topic": "空氣與氣壓",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-J-C2",
+      "reason": "直接對應氣壓概念並可發展生活情境活動",
+      "top3": [
+        "自-H-C3",
+        "自-J-C2",
+        "自-E-C1"
+      ]
+    },
+    {
+      "topic": "電與電路",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-E-D1",
+      "reason": "直接對應簡易電路教學與活動",
+      "top3": [
+        "自-E-D1",
+        "自-H-D3",
+        "自-J-D2"
+      ]
+    },
+    {
+      "topic": "聲音與光",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-H-E3",
+      "reason": "直接涵蓋聲音與光之波動概念",
+      "top3": [
+        "自-H-E3",
+        "自-E-E1",
+        "自-J-E2"
+      ]
+    },
+    {
+      "topic": "力與運動",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-J-F2",
+      "reason": "牛頓運動定律直接對應",
+      "top3": [
+        "自-E-F1",
+        "自-J-F2",
+        "自-H-F3"
+      ]
+    },
+    {
+      "topic": "植物生長",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-H-G3",
+      "reason": "直接對應生長調控，可發展觀察活動",
+      "top3": [
+        "自-H-G3",
+        "自-E-G1",
+        "自-J-G2"
+      ]
+    },
+    {
+      "topic": "食物鏈與生態",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "自-J-H2",
+      "reason": "直接對應食物鏈與能量流動",
+      "top3": [
+        "自-J-H2",
+        "自-J-G2",
+        "自-E-H1"
+      ]
+    },
+    {
+      "topic": "一元一次方程式",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "數-J-A1",
+      "reason": "直接對應一元一次方程式",
+      "top3": [
+        "數-J-A1",
+        "數-H-A2",
+        "自-J-F2"
+      ]
+    },
+    {
+      "topic": "三角形與幾何推理",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "數-J-B2",
+      "reason": "三角形性質與全等推理直接對應",
+      "top3": [
+        "數-J-B2",
+        "數-H-B3",
+        "數-H-A2"
+      ]
+    },
+    {
+      "topic": "機率與統計",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "數-H-C3",
+      "reason": "直接對應機率模型與期望值教學",
+      "top3": [
+        "數-H-C3",
+        "社-H-D3",
+        "數-J-C2"
+      ]
+    },
+    {
+      "topic": "臺灣地理與城鄉發展",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "社-H-A3",
+      "reason": "直接對應城鄉發展差異分析",
+      "top3": [
+        "社-J-A2",
+        "社-H-A3",
+        "社-E-A1"
+      ]
+    },
+    {
+      "topic": "臺灣歷史與多元族群",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "社-J-B2",
+      "reason": "直接對應族群互動與歷史事件",
+      "top3": [
+        "社-J-B2",
+        "社-H-B3",
+        "多-J-A1"
+      ]
+    },
+    {
+      "topic": "公民與法治",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "社-J-C2",
+      "reason": "直接對應憲法、法治與人權",
+      "top3": [
+        "社-J-C2",
+        "社-E-C1",
+        "社-H-C3"
+      ]
+    },
+    {
+      "topic": "經濟與消費",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "社-E-D1",
+      "reason": "直接對應消費與理性選擇",
+      "top3": [
+        "社-J-D2",
+        "社-H-D3",
+        "社-E-D1"
+      ]
+    },
+    {
+      "topic": "閱讀理解與寫作",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "國-J-A2",
+      "reason": "可發展推論並以證據寫作",
+      "top3": [
+        "國-J-A2",
+        "國-H-A3",
+        "國-E-A1"
+      ]
+    },
+    {
+      "topic": "英語溝通",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "英-H-A3",
+      "reason": "聽力表達與討論皆符合",
+      "top3": [
+        "英-E-A1",
+        "英-J-A2",
+        "英-H-A3"
+      ]
+    },
+    {
+      "topic": "視覺藝術與美感",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "藝-E-B1",
+      "reason": "直接連結美感觀察與視覺創作",
+      "top3": [
+        "藝-E-B1",
+        "藝-J-B1",
+        "藝-H-C3"
+      ]
+    },
+    {
+      "topic": "音樂與表演",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "藝-H-C3",
+      "reason": "整合音樂戲劇肢體展演",
+      "top3": [
+        "藝-H-C3",
+        "藝-E-C1",
+        "藝-J-C2"
+      ]
+    },
+    {
+      "topic": "健康體適能與飲食",
+      "mode": "vector",
+      "acceptable": true,
+      "bestCode": "健體-H-A3",
+      "reason": "涵蓋營養需求與體適能訓練",
+      "top3": [
+        "健體-H-A3",
+        "健體-J-A2",
+        "自-J-H2"
+      ]
+    }
+  ]
+}

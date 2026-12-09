@@ -4,8 +4,7 @@
  * JSON: [{ code, subject, stage, domain?, text }]
  * 設定 EMBEDDING_BASE_URL/EMBEDDING_MODEL/EMBEDDING_API_KEY 時同步寫入向量（維度 1024）。
  */
-import { readFileSync } from 'node:fs';
-import pg from 'pg';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const path = process.argv[2];
 if (!path) {
@@ -13,8 +12,11 @@ if (!path) {
   process.exit(1);
 }
 const standards = JSON.parse(readFileSync(path, 'utf8'));
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-await client.connect();
+const sqlOut = process.env.SQL_OUT;
+const pg = sqlOut ? null : (await import('pg')).default;
+const client = sqlOut ? null : new pg.Client({ connectionString: process.env.DATABASE_URL });
+if (client) await client.connect();
+const statements = [];
 
 async function embed(text) {
   const baseUrl = process.env.EMBEDDING_BASE_URL;
@@ -40,19 +42,40 @@ let inserted = 0;
 for (const standard of standards) {
   const vector = await embed(standard.text);
   const literal = vector ? `[${vector.map((v) => v.toFixed(6)).join(',')}]` : null;
-  await client.query(
-    `INSERT INTO curriculum_standards (code, subject, stage, domain, text, embedding)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (code) DO UPDATE
-       SET subject = EXCLUDED.subject,
-           stage = EXCLUDED.stage,
-           domain = EXCLUDED.domain,
-           text = EXCLUDED.text,
-           embedding = COALESCE(EXCLUDED.embedding, curriculum_standards.embedding),
-           updated_at = now()`,
-    [standard.code, standard.subject, standard.stage, standard.domain ?? null, standard.text, literal],
-  );
+  const values = [standard.code, standard.subject, standard.stage, standard.domain ?? null, standard.text, literal];
+  if (sqlOut) {
+    const escape = (value) => (value === null ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`);
+    statements.push(
+      `INSERT INTO curriculum_standards (code, subject, stage, domain, text, embedding)
+VALUES (${values.map(escape).join(', ')})
+ON CONFLICT (code) DO UPDATE
+  SET subject = EXCLUDED.subject,
+      stage = EXCLUDED.stage,
+      domain = EXCLUDED.domain,
+      text = EXCLUDED.text,
+      embedding = COALESCE(EXCLUDED.embedding, curriculum_standards.embedding),
+      updated_at = now();`,
+    );
+  } else {
+    await client.query(
+      `INSERT INTO curriculum_standards (code, subject, stage, domain, text, embedding)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (code) DO UPDATE
+         SET subject = EXCLUDED.subject,
+             stage = EXCLUDED.stage,
+             domain = EXCLUDED.domain,
+             text = EXCLUDED.text,
+             embedding = COALESCE(EXCLUDED.embedding, curriculum_standards.embedding),
+             updated_at = now()`,
+      values,
+    );
+  }
   inserted += 1;
 }
-await client.end();
-console.log(`課綱語料匯入完成：${inserted} 條`);
+if (sqlOut) {
+  writeFileSync(sqlOut, statements.join('\n'));
+  console.log(`課綱語料 SQL 產生完成：${inserted} 條 → ${sqlOut}`);
+} else {
+  await client.end();
+  console.log(`課綱語料匯入完成：${inserted} 條`);
+}
