@@ -46,6 +46,27 @@ function templateTiers(input: ScaffoldRequest) {
   };
 }
 
+const SCAFFOLD_WINDOW_MS = 60_000;
+const SCAFFOLD_MAX_PER_WINDOW = 10;
+const scaffoldBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function takeScaffoldSlot(userId: string): boolean {
+  const now = Date.now();
+  if (scaffoldBuckets.size > 2000) {
+    for (const [key, entry] of scaffoldBuckets) {
+      if (entry.resetAt <= now) scaffoldBuckets.delete(key);
+    }
+  }
+  const bucket = scaffoldBuckets.get(userId);
+  if (!bucket || bucket.resetAt <= now) {
+    scaffoldBuckets.set(userId, { count: 1, resetAt: now + SCAFFOLD_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= SCAFFOLD_MAX_PER_WINDOW) return false;
+  bucket.count += 1;
+  return true;
+}
+
 export function registerAiRoutes(
   app: FastifyInstance,
   deps: { jwtSecret: string; llm?: LlmClient | null },
@@ -53,6 +74,11 @@ export function registerAiRoutes(
   app.post('/api/v1/ai/scaffold', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
+    if (!takeScaffoldSlot(auth.sub)) {
+      return reply
+        .status(429)
+        .send(createApiError('RATE_LIMITED', '鷹架生成次數過密，請稍後再試', request.id));
+    }
     const parsed = ScaffoldRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply

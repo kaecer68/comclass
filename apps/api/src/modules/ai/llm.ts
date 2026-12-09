@@ -8,7 +8,7 @@ export interface LlmClient {
   }): Promise<string | null>;
 }
 
-const LLM_TIMEOUT_MS = 20000;
+const LLM_TIMEOUT_MS = 35000;
 
 export function createLlmClient(input: {
   baseUrl?: string;
@@ -34,20 +34,22 @@ export function createLlmClient(input: {
             model,
             messages,
             temperature: options?.temperature ?? 0.6,
-            max_tokens: options?.maxTokens ?? 1800,
+            max_tokens: options?.maxTokens ?? 4096,
           }),
           signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
         });
         if (!response.ok) {
-          logger(`LLM 非 200（${response.status}），改用降級模板`);
+          const detail = (await response.text().catch(() => '')).slice(0, 300);
+          logger(`LLM 非 200（${response.status}）：${detail || '無回應內容'}，改用降級模板`);
           return null;
         }
         const payload = (await response.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
+          choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
         };
-        const content = payload.choices?.[0]?.message?.content;
+        const choice = payload.choices?.[0];
+        const content = choice?.message?.content;
         if (typeof content !== 'string' || content.trim().length === 0) {
-          logger('LLM 回應空內容，改用降級模板');
+          logger(`LLM 回應空內容（finish_reason=${choice?.finish_reason ?? 'unknown'}），改用降級模板`);
           return null;
         }
         return content;
