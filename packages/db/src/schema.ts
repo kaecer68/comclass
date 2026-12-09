@@ -69,6 +69,8 @@ export const sessions = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     orgId: uuid('org_id').notNull(),
     lessonId: uuid('lesson_id').notNull(),
+    courseId: uuid('course_id'),
+    scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
     lessonSnapshotJson: jsonb('lesson_snapshot_json').$type<LessonAST>().notNull(),
     leadTeacherId: uuid('lead_teacher_id').notNull(),
     status: text('status')
@@ -86,6 +88,70 @@ export const sessions = pgTable(
     uniqueIndex('sessions_join_code_uq').on(table.joinCode),
     uniqueIndex('sessions_pairing_code_uq').on(table.pairingCode),
     index('sessions_org_idx').on(table.orgId),
+  ],
+);
+
+
+export const courses = pgTable(
+  'courses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    name: text('name').notNull(),
+    subject: text('subject').notNull(),
+    gradeBand: text('grade_band').notNull(),
+    academicTerm: text('academic_term').notNull(),
+    enrollCode: text('enroll_code').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('courses_org_enroll_code_uq').on(table.orgId, table.enrollCode),
+    index('courses_org_idx').on(table.orgId),
+  ],
+);
+
+export const courseEnrollments = pgTable(
+  'course_enrollments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    courseRole: text('course_role')
+      .$type<'teacher' | 'co_teacher' | 'student'>()
+      .notNull(),
+    enrolledAt: timestamp('enrolled_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('course_enrollments_course_user_uq').on(table.courseId, table.userId),
+    index('course_enrollments_org_user_idx').on(table.orgId, table.userId),
+  ],
+);
+
+export const parentStudentLinks = pgTable(
+  'parent_student_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    parentUserId: uuid('parent_user_id').notNull(),
+    studentUserId: uuid('student_user_id').notNull(),
+    status: text('status')
+      .$type<'pending' | 'approved' | 'revoked'>()
+      .notNull()
+      .default('pending'),
+    approvedBy: uuid('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('parent_student_links_pair_uq').on(
+      table.orgId,
+      table.parentUserId,
+      table.studentUserId,
+    ),
   ],
 );
 
