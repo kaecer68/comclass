@@ -1,4 +1,5 @@
 import type {
+  LessonImportStatus,
   AdminOrg,
   AdminOverview,
   AuthMeResponse,
@@ -324,6 +325,41 @@ export const apiClient = {
       { method: 'POST', body: JSON.stringify(input) },
       authToken,
     );
+  },
+
+  initLessonImport(
+    input: { filename: string; mimeType: string; sizeBytes: number },
+    authToken?: string | null,
+  ) {
+    return request<{ id: string; chunkSize: number; maxBytes: number }>(
+      '/lessons/imports',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  uploadLessonImportChunk(id: string, offset: number, chunk: Blob, authToken: string) {
+    return request<{ receivedBytes: number }>(
+      `/lessons/imports/${id}/chunks/${offset}`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: chunk,
+      },
+      authToken,
+    );
+  },
+
+  finalizeLessonImport(id: string, authToken?: string | null) {
+    return request<LessonImportStatus>(`/lessons/imports/${id}/finalize`, { method: 'POST' }, authToken);
+  },
+
+  getLessonImport(id: string, authToken?: string | null) {
+    return request<LessonImportStatus>(`/lessons/imports/${id}`, {}, authToken);
+  },
+
+  applyLessonImport(id: string, authToken?: string | null) {
+    return request<{ lessonId: string }>(`/lessons/imports/${id}/apply`, { method: 'POST' }, authToken);
   },
 
   generateScaffold(

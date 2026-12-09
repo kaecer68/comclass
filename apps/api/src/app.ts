@@ -20,6 +20,7 @@ import type { MediaService } from './modules/media/service.js';
 import type { ExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import { registerFieldRoutes } from './modules/field/routes.js';
 import { registerCurriculumRoutes } from './modules/curriculum/routes.js';
+import { registerImportRoutes } from './modules/import/routes.js';
 import type { EmbeddingClient } from './modules/ai/embeddings.js';
 import type { LlmClient } from './modules/ai/llm.js';
 import { registerAiRoutes } from './modules/ai/routes.js';
@@ -35,6 +36,7 @@ export interface ApiDeps {
   publishExternalSignal?: ExternalSignalPublisher['publish'];
   embedding?: EmbeddingClient | null;
   llm?: LlmClient | null;
+  enqueueImport?: (orgId: string, jobId: string) => Promise<void>;
   logger?: boolean;
 }
 
@@ -66,6 +68,12 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     },
   })) as MediaService;
   registerAiRoutes(app, { jwtSecret: deps.jwtSecret, llm: deps.llm ?? null });
+  registerImportRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: lazyMedia,
+    enqueueImport: deps.enqueueImport ?? (async () => undefined),
+  });
   registerCurriculumRoutes(app, {
     db: deps.db,
     jwtSecret: deps.jwtSecret,

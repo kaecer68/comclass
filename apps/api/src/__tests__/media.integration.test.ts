@@ -31,6 +31,9 @@ describe('Media upload lifecycle', () => {
     async deleteTempObjects() {
       return undefined;
     },
+    async listTempKeys() {
+      return [];
+    },
     async enqueue(input: { orgId: string; assetId: string; action?: string }) {
       enqueued.push(input);
     },

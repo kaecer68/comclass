@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { Lesson } from '@comclass/contracts';
+import type { Lesson, LessonImportStatus } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
 
@@ -33,6 +33,22 @@ interface PublicLesson {
   updatedAt: string;
 }
 
+const IMPORT_MIME_BY_EXT: Record<string, string> = {
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+};
+const IMPORT_MAX_BYTES = 30 * 1024 * 1024;
+
+const IMPORT_STATUS_LABELS: Record<string, string> = {
+  uploading: '上傳中',
+  queued: '排隊等待轉檔…',
+  processing: '轉檔與切片中…',
+  draft: '草案就緒',
+  failed: '匯入失敗',
+  applied: '已套用',
+};
+
 export function TeacherLessonsPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -43,6 +59,18 @@ export function TeacherLessonsPage() {
   const [publicLessons, setPublicLessons] = useState<PublicLesson[]>([]);
   const [publicQuery, setPublicQuery] = useState('');
   const [publicBusy, setPublicBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [importProgress, setImportProgress] = useState(0);
+  const [importStatus, setImportStatus] = useState<LessonImportStatus | null>(null);
+  const importAbortRef = useRef(false);
+
+  useEffect(() => {
+    importAbortRef.current = false;
+    return () => {
+      importAbortRef.current = true;
+    };
+  }, []);
 
   async function load() {
     const token = getToken();
@@ -76,6 +104,71 @@ export function TeacherLessonsPage() {
       }
     } catch (error) {
       toast.show({ title: '課綱檢索失敗', description: getErrorMessage(error), variant: 'error' });
+    }
+  }
+
+  async function handleImportFile(file: File) {
+    const token = getToken();
+    if (!token) return;
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const mimeType = IMPORT_MIME_BY_EXT[ext];
+    if (!mimeType) {
+      toast.show({ title: '僅支援 PPTX／DOCX／PDF', variant: 'error' });
+      return;
+    }
+    if (file.size > IMPORT_MAX_BYTES) {
+      toast.show({ title: '檔案超過 30MB 上限', variant: 'error' });
+      return;
+    }
+    setImportBusy(true);
+    setImportProgress(0);
+    setImportStatus(null);
+    try {
+      const init = await apiClient.initLessonImport(
+        { filename: file.name, mimeType, sizeBytes: file.size },
+        token,
+      );
+      let offset = 0;
+      while (offset < file.size) {
+        const chunk = file.slice(offset, Math.min(offset + init.chunkSize, file.size));
+        await apiClient.uploadLessonImportChunk(init.id, offset, chunk, token);
+        offset += chunk.size;
+        setImportProgress(Math.min(100, Math.round((offset / file.size) * 100)));
+      }
+      await apiClient.finalizeLessonImport(init.id, token);
+      let settled = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        if (importAbortRef.current) return;
+        const status = await apiClient.getLessonImport(init.id, token);
+        setImportStatus(status);
+        if (status.status === 'draft' || status.status === 'failed') {
+          settled = true;
+          break;
+        }
+      }
+      if (!settled && !importAbortRef.current) {
+        toast.show({ title: '轉檔逾時', description: '請稍後重新整理查看，或重新匯入', variant: 'error' });
+      }
+    } catch (error) {
+      toast.show({ title: '匯入失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  async function applyImport() {
+    const token = getToken();
+    if (!token || !importStatus || applying) return;
+    setApplying(true);
+    try {
+      const result = await apiClient.applyLessonImport(importStatus.id, token);
+      toast.show({ title: '草案已套用為新教案', variant: 'success' });
+      navigate(`/teacher/lessons/${result.lessonId}/edit`);
+    } catch (error) {
+      toast.show({ title: '套用失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setApplying(false);
     }
   }
 
@@ -216,6 +309,71 @@ export function TeacherLessonsPage() {
               ))
             )}
           </div>
+        </GlassPanel>
+
+        <GlassPanel className="rounded-2xl p-5">
+          <h2 className="text-xl font-bold">匯入舊教案</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            PPTX／DOCX／PDF（上限 30MB、40 頁）。worker 於容器內轉檔與多模態切片，產出 AST 草案後由你確認套用，不覆蓋既有教案。
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <label className="min-h-12 cursor-pointer rounded-xl border border-border-subtle bg-surface-canvas px-4 py-3 text-sm font-semibold">
+              選擇檔案
+              <input
+                type="file"
+                accept=".pptx,.docx,.pdf"
+                className="sr-only"
+                disabled={importBusy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void handleImportFile(file);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+            <span className="text-sm text-text-secondary">
+              {importBusy
+                ? importStatus?.status === 'queued' || importStatus?.status === 'processing'
+                  ? IMPORT_STATUS_LABELS[importStatus.status]
+                  : `上傳中 ${importProgress}%`
+                : importStatus
+                  ? `狀態：${IMPORT_STATUS_LABELS[importStatus.status] ?? importStatus.status}`
+                  : '尚未匯入'}
+            </span>
+          </div>
+          {importStatus?.status === 'draft' && importStatus.draft ? (
+            <div className="mt-4 rounded-xl bg-surface-panel p-4">
+              <p className="font-semibold">
+                {importStatus.draft.title} · {importStatus.draft.subject} · {importStatus.draft.gradeBand}
+              </p>
+              <p className="mt-1 text-sm text-text-secondary">
+                {importStatus.pageCount ?? importStatus.draft.ast.blocks.length} 頁 ·{' '}
+                {importStatus.draft.mode === 'ai' ? 'AI 解析' : '降級模板'}
+                {importStatus.draft.notes ? ` · ${importStatus.draft.notes}` : ''}
+              </p>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {importStatus.draft.ast.blocks.slice(0, 8).map((block) => (
+                  <li key={block.id}>· {block.title}</li>
+                ))}
+                {importStatus.draft.ast.blocks.length > 8 ? (
+                  <li>…另有 {importStatus.draft.ast.blocks.length - 8} 個積木</li>
+                ) : null}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button className="min-h-12" disabled={applying} onClick={() => void applyImport()}>
+                  {applying ? '套用中…' : '套用為新教案'}
+                </Button>
+                <Button variant="ghost" className="min-h-12" onClick={() => setImportStatus(null)}>
+                  捨棄草案
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {importStatus?.status === 'failed' ? (
+            <p className="mt-3 rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold">
+              匯入失敗：{importStatus.error ?? '未知錯誤'}
+            </p>
+          ) : null}
         </GlassPanel>
 
         <div className="grid gap-3">
