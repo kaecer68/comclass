@@ -19,6 +19,7 @@ export type CommandResult =
       version: number;
       deduplicated?: boolean;
       event?: RoomEvent;
+      state?: InternalRoomState;
     }
   | {
       ok: false;
@@ -48,6 +49,18 @@ export class RoomActor {
 
   replaceState(state: InternalRoomState): void {
     this.state = state;
+  }
+
+  planCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
+    const previous = this.state;
+    const draft = structuredClone(previous);
+    this.state = draft;
+    try {
+      const result = this.applyCommand(viewer, command);
+      return result.ok ? { ...result, state: draft } : result;
+    } finally {
+      this.state = previous;
+    }
   }
 
   applyCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
