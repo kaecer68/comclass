@@ -4,6 +4,7 @@ import type {
   JoinSessionInput,
   JoinSessionResponse,
   PairProjectorResponse,
+  PreClassSummary,
   SessionCreationResponse,
   SessionGroupInput,
   SessionGroupsResponse,
@@ -120,10 +121,12 @@ export const apiClient = {
     });
   },
 
-  endSession(sessionId: string) {
-    return request<{ id: string; status: string }>(`/sessions/${sessionId}/end`, {
-      method: 'POST',
-    });
+  getPreClassSummary(sessionId: string, authToken?: string | null) {
+    return request<PreClassSummary>(
+      `/sessions/${sessionId}/pre-class-summary`,
+      {},
+      authToken,
+    );
   },
 
   getWhiteboardDocuments(sessionId: string, authToken?: string | null) {

@@ -1,6 +1,6 @@
 import { describe, expect, it, afterAll } from 'vitest';
 import { buildApiApp } from '../app.js';
-import { createDb } from '@comclass/db';
+import { createDb, quizSubmissions, withTenantContext } from '@comclass/db';
 
 describe('Session lifecycle & 6-digit pairing', () => {
   const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
@@ -137,4 +137,129 @@ describe('Session lifecycle & 6-digit pairing', () => {
     });
     expect(new Set(aliases).size).toBe(12);
   });
+
+  it('creates scheduled and pre-class sessions without leaking in-class content', async () => {
+    const stamp = Date.now();
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        orgName: '課前國小',
+        orgSlug: `pre-${stamp}`,
+        email: `pre-${stamp}@edu.tw`,
+        password: 'Password123!',
+        displayName: '課前老師',
+      },
+    });
+    const token = reg.json().token as string;
+
+    const lessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        title: '課前預習',
+        subject: '自然',
+        gradeBand: '國小',
+        ast: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              id: '0193f000-0000-7000-8000-0000000000a1',
+              type: 'quiz',
+              phase: 'pre_class',
+              order: 0,
+              title: '課前小測',
+              curriculumCodes: [],
+              payload: {
+                showResultAfterSubmit: true,
+                questions: [
+                  {
+                    id: 'q1',
+                    kind: 'single_choice',
+                    prompt: '水加熱會？',
+                    options: ['結冰', '蒸發'],
+                    correctIndex: 1,
+                  },
+                ],
+              },
+            },
+            {
+              id: '0193f000-0000-7000-8000-0000000000a2',
+              type: 'presentation',
+              phase: 'in_class',
+              order: 1,
+              title: '課中主講',
+              curriculumCodes: [],
+              payload: { slides: [{ title: '上課', markdown: '課中內容' }] },
+            },
+          ],
+        },
+      },
+    });
+    const lessonId = lessonRes.json().id as string;
+
+    const preClass = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId, startMode: 'pre_class' },
+    });
+    expect(preClass.statusCode).toBe(201);
+    expect(preClass.json().status).toBe('pre_class');
+    expect(preClass.json().activeBlockId).toBe('0193f000-0000-7000-8000-0000000000a1');
+
+    const join = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions/join',
+      payload: { joinCode: preClass.json().joinCode, displayName: '課前學生' },
+    });
+    expect(join.statusCode).toBe(200);
+    await withTenantContext(
+      db,
+      { orgId: reg.json().user.orgId, userId: reg.json().user.id },
+      async (tx) => {
+        await tx.insert(quizSubmissions).values({
+          sessionId: preClass.json().sessionId,
+          orgId: reg.json().user.orgId,
+          blockId: '0193f000-0000-7000-8000-0000000000a1',
+          participantId: join.json().participantId,
+          answersJson: { q1: 1 },
+          clientMutationId: `pre-class-summary-${stamp}`,
+        });
+      },
+    );
+    const summary = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${preClass.json().sessionId}/pre-class-summary`,
+      headers: { authorization: `Bearer ${preClass.json().wsToken}` },
+    });
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json().studentCount).toBe(1);
+    expect(summary.json().submittedStudentCount).toBe(1);
+    expect(summary.json().blocks[0].questions[0].responseCount).toBe(1);
+    expect(summary.json().blocks[0].questions[0].correctCount).toBe(1);
+    expect(summary.json().blocks[0].questions[0].optionCounts[1].count).toBe(1);
+
+    const scheduled = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId, startMode: 'scheduled' },
+    });
+    expect(scheduled.statusCode).toBe(201);
+    expect(scheduled.json().status).toBe('scheduled');
+    expect(scheduled.json().activeBlockId).toBeNull();
+
+    const live = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { lessonId },
+    });
+    expect(live.statusCode).toBe(201);
+    expect(live.json().status).toBe('live');
+    expect(live.json().activeBlockId).toBe('0193f000-0000-7000-8000-0000000000a2');
+  });
+
 });

@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   ProjectedRoomState,
+  PreClassSummary,
   ProjectedLessonBlock,
   ProjectedSubmission,
   WhiteboardDocumentsResponse,
@@ -27,11 +28,20 @@ export interface LeadConsoleViewProps {
   whiteboardToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
   onReloadWhiteboards?: () => void;
+  preClassSummary?: PreClassSummary | null;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
   return [...state.blocksSummary].sort((left, right) => left.order - right.order);
 }
+
+const STATUS_LABELS: Record<ProjectedRoomState['status'], string> = {
+  scheduled: '待開始',
+  pre_class: '課前預習',
+  live: '進行中',
+  paused: '暫停',
+  ended: '已下課 · 唯讀',
+};
 
 type ProjectedQuizBlock = Extract<ProjectedLessonBlock, { type: 'quiz' }>;
 
@@ -112,6 +122,67 @@ function QuizStatistics({
   );
 }
 
+function PreClassRadar({ summary }: { summary: PreClassSummary }) {
+  if (summary.blocks.length === 0) return null;
+  return (
+    <GlassPanel className="mt-3 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">課前學情雷達</h2>
+        <span className="text-sm text-text-secondary">
+          {summary.submittedStudentCount}/{summary.studentCount} 位學生已作答
+        </span>
+      </div>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        {summary.blocks.map((block) => (
+          <div key={block.blockId} className="rounded-2xl bg-surface-panel p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">{block.title}</h3>
+              <span className="text-sm text-text-secondary">{block.submittedCount} 份</span>
+            </div>
+            <div className="mt-2 grid gap-3">
+              {block.questions.map((question) => (
+                <div key={question.questionId}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold">{question.prompt}</p>
+                    <span className="text-xs text-text-secondary">
+                      正確 {question.correctCount}/{question.responseCount}
+                    </span>
+                  </div>
+                  {question.optionCounts ? (
+                    <div className="mt-2 grid gap-1">
+                      {question.optionCounts.map((option) => {
+                        const percentage =
+                          question.responseCount === 0
+                            ? 0
+                            : Math.round((option.count / question.responseCount) * 100);
+                        return (
+                          <div
+                            key={`${question.questionId}-${option.index}`}
+                            className="grid grid-cols-[minmax(5rem,1fr)_2fr_auto] items-center gap-2 text-sm"
+                          >
+                            <span className="truncate">{option.label}</span>
+                            <div className="h-2 overflow-hidden rounded-full bg-surface-canvas">
+                              <div
+                                className="h-2 rounded-full bg-accent-primary"
+                                style={{ width: `${percentage}%` }}
+                              />
+                            </div>
+                            <span className="tabular-nums">{option.count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </GlassPanel>
+  );
+}
+
 export function LeadConsoleView({
   state,
   onSendCommand,
@@ -119,6 +190,7 @@ export function LeadConsoleView({
   whiteboardToken,
   whiteboards = null,
   onReloadWhiteboards,
+  preClassSummary = null,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
 
@@ -149,6 +221,7 @@ export function LeadConsoleView({
   const activeIndex = blocks.findIndex((block) => block.id === state.activeBlockId);
   const raisedHands = state.participants.filter((participant) => participant.handRaised);
   const submissions = state.submissions ?? [];
+  const readOnly = state.status === 'ended';
 
   return (
     <main className="min-h-screen bg-surface-canvas p-3 text-text-primary lg:p-4">
@@ -157,12 +230,14 @@ export function LeadConsoleView({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant={state.screenLocked ? 'lock' : 'primary'}
+              disabled={readOnly}
               onClick={() => onSendCommand('control.set_lock', { locked: !state.screenLocked })}
             >
               {state.screenLocked ? '解除鎖屏' : '全域鎖屏'}
             </Button>
             <Button
               variant="secondary"
+              disabled={readOnly}
               onClick={() =>
                 onSendCommand('control.set_anonymous', {
                   anonymous: !state.projectorAnonymous,
@@ -175,6 +250,7 @@ export function LeadConsoleView({
               <Button
                 key={minutes}
                 variant="ghost"
+                disabled={readOnly}
                 onClick={() =>
                   onSendCommand('control.set_timer', {
                     durationSeconds: minutes * 60,
@@ -187,6 +263,7 @@ export function LeadConsoleView({
             ))}
             <Button
               variant="ghost"
+              disabled={readOnly}
               onClick={() => onSendCommand('control.set_timer', { endsAtMs: null, running: false })}
             >
               停止計時
@@ -194,14 +271,30 @@ export function LeadConsoleView({
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
             {countdown ? <span>倒數 {countdown}</span> : null}
+            <span>{STATUS_LABELS[state.status]}</span>
             <span>配對碼 {state.pairingCode}</span>
             <span>進班碼 {state.joinCode}</span>
-            <Button variant="danger" onClick={onEndSession}>
-              下課
+            {state.status === 'scheduled' ? (
+              <Button
+                variant="secondary"
+                onClick={() => onSendCommand('control.open_pre_class', {})}
+              >
+                開放課前預習
+              </Button>
+            ) : null}
+            {state.status === 'scheduled' || state.status === 'pre_class' ? (
+              <Button onClick={() => onSendCommand('control.start_session', {})}>
+                開始上課
+              </Button>
+            ) : null}
+            <Button variant="danger" disabled={readOnly} onClick={onEndSession}>
+              {readOnly ? '已下課' : '下課'}
             </Button>
           </div>
         </div>
       </GlassPanel>
+
+      {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[20%_55%_25%]">
         <GlassPanel className="rounded-2xl p-3">
@@ -212,6 +305,7 @@ export function LeadConsoleView({
                 key={block.id}
                 variant={index === activeIndex ? 'primary' : 'secondary'}
                 className="justify-start text-left"
+                disabled={readOnly}
                 onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
               >
                 <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
@@ -227,7 +321,9 @@ export function LeadConsoleView({
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold">目前內容</h2>
             <span className="rounded-full bg-accent-live px-3 py-1 text-sm font-bold text-on-accent">
-              {state.observerCount > 0 ? `觀課 ${state.observerCount} 人` : '進行中'}
+              {state.observerCount > 0
+                ? `觀課 ${state.observerCount} 人`
+                : STATUS_LABELS[state.status]}
             </span>
           </div>
 
@@ -292,6 +388,7 @@ export function LeadConsoleView({
                   <code className="text-sm text-text-secondary">{JSON.stringify(submission.answers)}</code>
                   <Button
                     variant="secondary"
+                    disabled={readOnly}
                     onClick={() =>
                       onSendCommand('control.spotlight', {
                         submissionId: submission.submissionId,
@@ -497,11 +594,32 @@ export function LeadConsolePage() {
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
+  const [preClassSummary, setPreClassSummary] = useState<PreClassSummary | null>(null);
   const whiteboards = useWhiteboardDocuments(
     id,
     whiteboardToken,
     state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
   );
+
+  useEffect(() => {
+    if (!whiteboardToken || !state) return;
+    if (state.status !== 'pre_class' && state.status !== 'ended') {
+      setPreClassSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void apiClient
+      .getPreClassSummary(id, whiteboardToken)
+      .then((summary) => {
+        if (!cancelled) setPreClassSummary(summary);
+      })
+      .catch(() => {
+        if (!cancelled) setPreClassSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, whiteboardToken, state?.status, state?.version]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(`comclass.lead.${id}`);
@@ -531,9 +649,10 @@ export function LeadConsolePage() {
       whiteboardToken={whiteboardToken}
       whiteboards={whiteboards.data}
       onReloadWhiteboards={whiteboards.reload}
+      preClassSummary={preClassSummary}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {
-        void apiClient.endSession(id).finally(() => client?.close());
+        client?.send('control.end_session', {});
       }}
     />
   );

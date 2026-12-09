@@ -3,6 +3,7 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   lessons,
+  quizSubmissions,
   sessionParticipants,
   sessions,
   users,
@@ -13,6 +14,7 @@ import {
   CreateSessionSchema,
   JoinSessionSchema,
   PairProjectorSchema,
+  PreClassSummarySchema,
   createApiError,
 } from '@comclass/contracts';
 import type {
@@ -24,9 +26,10 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireTeacher } from '../auth/guard.js';
+import { requireAuth, requireSessionScope, requireTeacher } from '../auth/guard.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
+import { summarizePreClass } from './pre-class-summary.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -43,6 +46,7 @@ export function registerSessionRoutes(
       const auth = await requireAuth(request, deps.jwtSecret);
       requireTeacher(auth);
       const body = request.body as CreateSessionInput;
+      const status = body.startMode;
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
@@ -68,6 +72,12 @@ export function registerSessionRoutes(
               const joinCode = generateJoinCode();
               const pairingCode = generatePairingCode();
               const snapshot = structuredClone(lesson.astJson);
+              const initialBlockId =
+                status === 'scheduled'
+                  ? null
+                  : status === 'pre_class'
+                    ? (snapshot.blocks.find((block) => block.phase === 'pre_class')?.id ?? null)
+                    : (snapshot.blocks.find((block) => block.phase === 'in_class')?.id ?? null);
 
               await tx.insert(sessions).values({
                 id: sessionId,
@@ -75,12 +85,12 @@ export function registerSessionRoutes(
                 lessonId: lesson.id,
                 lessonSnapshotJson: snapshot,
                 leadTeacherId: auth.sub,
-                status: 'live',
+                status,
                 joinCode,
                 pairingCode,
                 pairingExpiresAt: new Date(Date.now() + PAIRING_TTL_MS),
-                activeBlockId: snapshot.blocks[0]?.id ?? null,
-                startedAt: new Date(),
+                activeBlockId: initialBlockId,
+                startedAt: status === 'live' ? new Date() : null,
               });
 
               await tx.insert(sessionParticipants).values({
@@ -95,7 +105,15 @@ export function registerSessionRoutes(
                 isGuest: false,
               });
 
-              return { sessionId, participantId, joinCode, pairingCode, displayName };
+              return {
+                sessionId,
+                participantId,
+                joinCode,
+                pairingCode,
+                displayName,
+                status,
+                activeBlockId: initialBlockId,
+              };
             },
           );
 
@@ -119,6 +137,8 @@ export function registerSessionRoutes(
             joinCode: result.joinCode,
             pairingCode: result.pairingCode,
             wsToken: token,
+            status: result.status,
+            activeBlockId: result.activeBlockId,
           };
           return reply.status(201).send(response);
         } catch (error) {
@@ -264,6 +284,51 @@ export function registerSessionRoutes(
       return reply.send(response);
     },
   );
+
+  app.get('/api/v1/sessions/:id/pre-class-summary', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+    }
+    requireSessionScope(auth, params.data.id);
+
+    const summary = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        const participants = await tx
+          .select({ id: sessionParticipants.id, nodeRole: sessionParticipants.nodeRole })
+          .from(sessionParticipants)
+          .where(eq(sessionParticipants.sessionId, session.id));
+        const submissions = await tx
+          .select({
+            blockId: quizSubmissions.blockId,
+            participantId: quizSubmissions.participantId,
+            answersJson: quizSubmissions.answersJson,
+          })
+          .from(quizSubmissions)
+          .where(eq(quizSubmissions.sessionId, session.id));
+        return summarizePreClass({
+          sessionId: session.id,
+          status: session.status,
+          blocks: session.lessonSnapshotJson.blocks,
+          participants,
+          submissions,
+        });
+      },
+    );
+    return reply.send(PreClassSummarySchema.parse(summary));
+  });
 
   app.post('/api/v1/sessions/:id/end', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
