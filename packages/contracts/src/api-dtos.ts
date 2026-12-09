@@ -506,3 +506,41 @@ export type MediaModerationStatus = z.infer<typeof MediaModerationStatusSchema>;
 export type MediaRetentionPolicy = z.infer<typeof MediaRetentionPolicySchema>;
 export type ModerateMediaInput = z.infer<typeof ModerateMediaSchema>;
 export type UpdateMediaRetentionInput = z.infer<typeof UpdateMediaRetentionSchema>;
+
+// ---- M4 外景採集 ----
+export const InitFieldUploadSchema = z.object({
+  sessionId: z.string().min(1),
+  mimeType: z.string().min(3),
+  totalBytes: z.number().int().positive().max(200 * 1024 * 1024),
+  caption: z.string().trim().max(200).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+export type InitFieldUploadInput = z.infer<typeof InitFieldUploadSchema>;
+
+export const InitFieldUploadResponseSchema = z.object({
+  assetId: z.string().min(1),
+  chunkSize: z.number().int().positive(),
+  receivedBytes: z.number().int().nonnegative(),
+});
+export type InitFieldUploadResponse = z.infer<typeof InitFieldUploadResponseSchema>;
+
+export const FieldUploadStatusSchema = z.object({
+  assetId: z.string().min(1),
+  receivedBytes: z.number().int().nonnegative(),
+  totalBytes: z.number().int().positive(),
+  complete: z.boolean(),
+});
+export type FieldUploadStatus = z.infer<typeof FieldUploadStatusSchema>;
+
+export const FieldAssetItemSchema = z.object({
+  assetId: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+  caption: z.string().nullable(),
+  lat: z.number().nullable(),
+  lng: z.number().nullable(),
+  createdAt: z.string(),
+  downloadUrl: z.string().nullable(),
+});
+export type FieldAssetItem = z.infer<typeof FieldAssetItemSchema>;

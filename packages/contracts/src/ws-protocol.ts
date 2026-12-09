@@ -7,6 +7,22 @@ import {
   ProjectedLessonBlockSchema,
 } from './lesson-ast.js';
 
+export const FieldTaskSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  assignedAtMs: z.number().nonnegative(),
+});
+export type FieldTask = z.infer<typeof FieldTaskSchema>;
+
+export const FieldAssetSchema = z.object({
+  assetId: z.string().min(1),
+  atMs: z.number().nonnegative(),
+  caption: z.string().nullable(),
+  lat: z.number().nullable(),
+  lng: z.number().nullable(),
+});
+export type FieldAsset = z.infer<typeof FieldAssetSchema>;
+
 export const NodeRoleSchema = z.enum([
   'lead',
   'co_teacher',
@@ -32,8 +48,9 @@ export const SESSION_EXTERNAL_CHANNEL_PREFIX = 'comclass:session-external:';
 
 export const SessionExternalSignalSchema = z.object({
   sessionId: z.string().min(1),
-  status: SessionStatusSchema,
   nonce: z.string().min(1),
+  status: SessionStatusSchema.optional(),
+  fieldAsset: FieldAssetSchema.optional(),
 });
 export type SessionExternalSignal = z.infer<typeof SessionExternalSignalSchema>;
 
@@ -96,6 +113,10 @@ export interface InternalRoomState {
   submissionsByBlock: Record<string, Record<string, InternalSubmission>>;
   seenMutationIds: Record<string, number>;
   lastCommandAtMs?: number;
+  /** 教師指派給外景節點的當前任務卡 */
+  fieldTask: FieldTask | null;
+  /** 外景已送達的素材（REST finalize 後經外部訊號寫入） */
+  fieldAssets: FieldAsset[];
 }
 
 export const BlocksSummaryItemSchema = z.object({
@@ -153,6 +174,10 @@ export const ProjectedRoomStateSchema = z.object({
   joinCode: z.string().optional(),
   pairingCode: z.string().optional(),
   lastCommandAtMs: z.number().nonnegative().optional(),
+  /** 任務卡：lead / field / projector 可見 */
+  fieldTask: FieldTaskSchema.nullable().optional(),
+  /** 外景素材瀑布流：lead / projector 可見（學生端 0 曝光） */
+  fieldAssets: z.array(FieldAssetSchema).optional(),
 });
 
 export type ProjectedParticipant = z.infer<typeof ProjectedParticipantSchema>;
@@ -254,6 +279,23 @@ const ToggleHandCommandSchema = z.object({
   payload: z.object({ raised: z.boolean().optional() }).optional(),
 });
 
+const SetViewCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_view'),
+  payload: z.object({ view: ProjectorViewSchema }),
+});
+
+const AssignTaskCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.assign_task'),
+  payload: z.object({ text: z.string().trim().min(1) }),
+});
+
+const ClearTaskCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.clear_task'),
+});
+
 export const WsClientCommandSchema = z.discriminatedUnion('type', [
   HeartbeatCommandSchema,
   ResyncCommandSchema,
@@ -268,6 +310,9 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   AssignGroupCommandSchema,
   SubmitQuizCommandSchema,
   ToggleHandCommandSchema,
+  AssignTaskCommandSchema,
+  ClearTaskCommandSchema,
+  SetViewCommandSchema,
 ]);
 
 export type WsClientCommand = z.infer<typeof WsClientCommandSchema>;

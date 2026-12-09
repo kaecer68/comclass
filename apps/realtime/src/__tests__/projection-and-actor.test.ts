@@ -121,6 +121,8 @@ function makeFixtureState(): InternalRoomState {
       },
     },
     seenMutationIds: {},
+    fieldTask: null,
+    fieldAssets: [],
   };
 }
 

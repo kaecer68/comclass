@@ -18,6 +18,7 @@ import { registerCourseRoutes } from './modules/courses/routes.js';
 import { registerParentRoutes } from './modules/parents/routes.js';
 import type { MediaService } from './modules/media/service.js';
 import type { ExternalSignalPublisher } from './modules/sessions/external-signal.js';
+import { registerFieldRoutes } from './modules/field/routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
@@ -52,6 +53,18 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerAdminRoutes(app, deps);
   registerCourseRoutes(app, deps);
   registerParentRoutes(app, deps);
+  // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）
+  const lazyMedia = (deps.media ?? new Proxy({} as MediaService, {
+    get() {
+      throw new Error('Media service is required for field routes');
+    },
+  })) as MediaService;
+  registerFieldRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: lazyMedia,
+    publishExternalSignal: deps.publishExternalSignal,
+  });
 
   app.setNotFoundHandler((request, reply) => {
     return reply

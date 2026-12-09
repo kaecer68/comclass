@@ -46,6 +46,8 @@ const state = {
   },
   submissionsByBlock: {},
   seenMutationIds: {},
+  fieldTask: null,
+  fieldAssets: [],
 };
 
 describe('Room lease ownership', () => {

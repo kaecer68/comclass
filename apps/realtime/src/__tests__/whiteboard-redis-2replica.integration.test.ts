@@ -50,6 +50,8 @@ function makeApp() {
       participants: {},
       submissionsByBlock: {},
       seenMutationIds: {},
+      fieldTask: null,
+      fieldAssets: [],
     }) as InternalRoomState,
     persistEvent: async () => {},
     whiteboardRedisUrl: REDIS_URL,

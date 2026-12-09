@@ -52,7 +52,14 @@ export function registerSessionRoutes(
     jwtSecret: string;
     publishExternalSignal?: (signal: {
       sessionId: string;
-      status: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+      status?: 'scheduled' | 'pre_class' | 'live' | 'paused' | 'ended';
+      fieldAsset?: {
+        assetId: string;
+        atMs: number;
+        caption: string | null;
+        lat: number | null;
+        lng: number | null;
+      };
     }) => Promise<void>;
   },
 ) {
@@ -423,11 +430,13 @@ export function registerSessionRoutes(
   app.post('/api/v1/sessions/:id/enter', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     const params = SessionParamsSchema.safeParse(request.params);
-    if (!params.success) {
+    const body = z.object({ as: z.enum(['field']).optional() }).safeParse(request.body ?? {});
+    if (!params.success || !body.success) {
       return reply
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
+    const enterAsField = body.data.as === 'field';
 
     const entered = await withTenantContext(
       deps.db,
@@ -447,7 +456,7 @@ export function registerSessionRoutes(
         const user = userRows[0];
         if (!user) throw new AppError('NOT_FOUND', '找不到使用者', 404);
 
-        let nodeRole: 'lead' | 'student';
+        let nodeRole: 'lead' | 'student' | 'field';
         let displayName = user.displayName;
         let anonAlias = '';
         let participantId = '';
@@ -470,7 +479,7 @@ export function registerSessionRoutes(
           if (!(await canManageSession(tx, auth, session))) {
             throw new AppError('FORBIDDEN', '您無權進入這個課堂', 403);
           }
-          nodeRole = 'lead';
+          nodeRole = enterAsField ? 'field' : 'lead';
           if (!participant) {
             const insertedRows = await tx
               .insert(sessionParticipants)
@@ -511,7 +520,7 @@ export function registerSessionRoutes(
           if (!enrollmentRows[0]) {
             throw new AppError('FORBIDDEN', '您不在這個課堂的班級名冊', 403);
           }
-          nodeRole = 'student';
+          nodeRole = enterAsField ? 'field' : 'student';
           if (!participant) {
             const totals = await tx
               .select({ value: count() })

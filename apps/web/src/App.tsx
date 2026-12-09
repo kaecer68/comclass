@@ -5,6 +5,7 @@ import { LessonEditorPage } from './pages/LessonEditorPage.js';
 import { LeadConsolePage } from './pages/LeadConsolePage.js';
 import { ProjectorPage } from './pages/ProjectorPage.js';
 import { StudentSessionPage } from './pages/StudentSessionPage.js';
+import { FieldPage } from './pages/FieldPage.js';
 import { RoleGuard } from './components/RoleGuard.js';
 import { SchoolDashboardPage } from './pages/school/SchoolDashboardPage.js';
 import { SchoolCoursesPage } from './pages/school/SchoolCoursesPage.js';
@@ -192,6 +193,7 @@ export function App() {
       <Route path="/projector" element={<ProjectorPage />} />
       <Route path="/join" element={<StudentSessionPage />} />
       <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
+      <Route path="/field/:id" element={<FieldPage />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -74,6 +74,8 @@ export function createSessionLoader(
       let activeBlockId = session.activeBlockId ?? '';
       let timer: { endsAtMs: number; running: boolean } | null = null;
       let status = session.status;
+      let fieldTask: InternalRoomState['fieldTask'] = null;
+      const fieldAssets: InternalRoomState['fieldAssets'] = [];
       for (const event of eventRows) {
         if (event.verb === 'goto_block') {
           const blockId = event.payloadJson.blockId;
@@ -113,6 +115,41 @@ export function createSessionLoader(
           if (typeof blockId === 'string') activeBlockId = blockId;
         }
         if (event.verb === 'end_session') status = 'ended';
+        if (
+          event.verb === 'set_view' &&
+          (event.payloadJson.view === 'block' ||
+            event.payloadJson.view === 'spotlight' ||
+            event.payloadJson.view === 'field_stream' ||
+            event.payloadJson.view === 'field_map')
+        ) {
+          projectorView = event.payloadJson.view;
+        }
+        if (event.verb === 'assign_task') {
+          const taskId = event.payloadJson.id;
+          const text = event.payloadJson.text;
+          const assignedAtMs = event.payloadJson.assignedAtMs;
+          if (typeof taskId === 'string' && typeof text === 'string') {
+            fieldTask = {
+              id: taskId,
+              text,
+              assignedAtMs: typeof assignedAtMs === 'number' ? assignedAtMs : 0,
+            };
+          }
+        }
+        if (event.verb === 'clear_task') fieldTask = null;
+        if (event.verb === 'field.asset_sent') {
+          const assetId = event.payloadJson.assetId;
+          if (typeof assetId === 'string') {
+            fieldAssets.unshift({
+              assetId,
+              atMs:
+                typeof event.payloadJson.atMs === 'number' ? event.payloadJson.atMs : 0,
+              caption: typeof event.payloadJson.caption === 'string' ? event.payloadJson.caption : null,
+              lat: typeof event.payloadJson.lat === 'number' ? event.payloadJson.lat : null,
+              lng: typeof event.payloadJson.lng === 'number' ? event.payloadJson.lng : null,
+            });
+          }
+        }
         if (event.verb === 'session_status_changed') {
           const changed = event.payloadJson.status;
           if (
@@ -146,6 +183,8 @@ export function createSessionLoader(
         participants: participantMap,
         submissionsByBlock,
         seenMutationIds,
+        fieldTask,
+        fieldAssets: fieldAssets.slice(0, 50),
       };
     });
 }

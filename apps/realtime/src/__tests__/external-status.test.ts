@@ -40,6 +40,8 @@ function makeState(status: InternalRoomState['status']): InternalRoomState {
     participants: {},
     submissionsByBlock: {},
     seenMutationIds: {},
+    fieldTask: null,
+    fieldAssets: [],
   };
 }
 
