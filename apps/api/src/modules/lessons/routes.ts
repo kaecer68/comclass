@@ -10,7 +10,7 @@ import {
 } from '@comclass/contracts';
 import type { CreateLessonInput, UpdateLessonInput } from '@comclass/contracts';
 import { AppError } from '../../errors.js';
-import { requireAuth } from '../auth/guard.js';
+import { requireAuth, requireTeacher } from '../auth/guard.js';
 
 const LessonParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -42,6 +42,7 @@ export function registerLessonRoutes(
     { schema: { body: CreateLessonSchema } },
     async (request, reply) => {
       const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
       const body = request.body as CreateLessonInput;
       const rows = await withTenantContext(
         deps.db,
@@ -69,6 +70,7 @@ export function registerLessonRoutes(
 
   app.get('/api/v1/lessons', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
     const rows = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
@@ -79,6 +81,7 @@ export function registerLessonRoutes(
 
   app.get('/api/v1/lessons/:id', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
     const params = LessonParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
@@ -100,6 +103,7 @@ export function registerLessonRoutes(
     { schema: { body: UpdateLessonSchema } },
     async (request, reply) => {
       const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
       const params = LessonParamsSchema.safeParse(request.params);
       if (!params.success) {
         return reply
@@ -135,6 +139,7 @@ export function registerLessonRoutes(
 
   app.delete('/api/v1/lessons/:id', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
     const params = LessonParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply

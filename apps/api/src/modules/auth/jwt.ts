@@ -5,7 +5,7 @@ import type { NodeRole } from '@comclass/contracts';
 const AuthClaimsSchema = z.object({
   sub: z.string().min(1),
   orgId: z.string().min(1),
-  role: z.enum(['super_admin', 'org_admin', 'teacher', 'student', 'parent']),
+  role: z.enum(['super_admin', 'org_admin', 'teacher', 'student', 'parent', 'projector']),
   participantId: z.string().min(1).optional(),
   nodeRole: z
     .enum(['lead', 'co_teacher', 'projector', 'student', 'field', 'observer'])
@@ -19,7 +19,7 @@ const AuthClaimsSchema = z.object({
 export type AuthClaims = {
   sub: string;
   orgId: string;
-  role: 'super_admin' | 'org_admin' | 'teacher' | 'student' | 'parent';
+  role: 'super_admin' | 'org_admin' | 'teacher' | 'student' | 'parent' | 'projector';
   participantId?: string;
   nodeRole?: NodeRole;
   sessionId?: string;
