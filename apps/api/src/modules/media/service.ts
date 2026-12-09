@@ -1,4 +1,10 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Queue } from 'bullmq';
 import { MEDIA_QUEUE } from './constants.js';
@@ -16,6 +22,9 @@ export interface MediaService {
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
   createDownload(key: string): Promise<string>;
+  putTempObject(input: { key: string; body: Buffer }): Promise<void>;
+  getTempObject(key: string): Promise<Buffer>;
+  deleteTempObjects(prefix: string): Promise<void>;
   enqueue(input: {
     orgId: string;
     assetId: string;
@@ -70,6 +79,38 @@ export function createMediaService(input: {
         client,
         new GetObjectCommand({ Bucket: input.bucket, Key: key }),
         { expiresIn: 300 },
+      );
+    },
+    async putTempObject({ key, body }) {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          Body: body,
+          ContentType: 'application/octet-stream',
+        }),
+      );
+    },
+    async getTempObject(key) {
+      const result = await client.send(
+        new GetObjectCommand({ Bucket: input.bucket, Key: key }),
+      );
+      const bytes = await result.Body?.transformToByteArray();
+      return Buffer.from(bytes ?? []);
+    },
+    async deleteTempObjects(prefix) {
+      const listed = await client.send(
+        new ListObjectsV2Command({ Bucket: input.bucket, Prefix: prefix }),
+      );
+      const keys = (listed.Contents ?? [])
+        .map((item) => item.Key)
+        .filter((key): key is string => Boolean(key));
+      if (keys.length === 0) return;
+      await client.send(
+        new DeleteObjectsCommand({
+          Bucket: input.bucket,
+          Delete: { Objects: keys.map((Key) => ({ Key })) },
+        }),
       );
     },
     async enqueue({ orgId, assetId, action = 'process' }) {

@@ -19,6 +19,8 @@ export interface UploadHttpClient {
     chunk: Blob;
   }): Promise<{ receivedBytes: number }>;
   finalize(input: { assetId: string }): Promise<{ assetId: string; status: string }>;
+  /** 續傳前向伺服器校正已收位元組（伺服器重啟／分片遺失時以伺服器為準） */
+  status(input: { assetId: string }): Promise<{ receivedBytes: number }>;
 }
 
 export interface SyncEngineOptions {
@@ -60,39 +62,75 @@ export class FieldSyncEngine {
     };
   }
 
-  async enqueue(capture: Omit<PendingCapture, 'attempts' | 'sentBytes' | 'assetId'>): Promise<string> {
+  async enqueue(capture: Omit<PendingCapture, 'attempts' | 'sentBytes' | 'assetId' | 'failed'>): Promise<string> {
     const id = capture.id;
-    await this.db.pendingCaptures.add({ ...capture, attempts: 0, sentBytes: 0, assetId: null });
+    await this.db.pendingCaptures.add({
+      ...capture,
+      attempts: 0,
+      sentBytes: 0,
+      assetId: null,
+      failed: false,
+    });
     await this.counter.refresh();
     return id;
   }
 
+  private readonly onlineHandler = () => void this.syncNow();
+  private readonly visibilityHandler = () => {
+    if (document.visibilityState === 'visible') void this.syncNow();
+  };
+
   /** 啟動前景同步（重複呼叫為冪等） */
   start(): void {
     if (this.timer) return;
-    const trigger = () => void this.syncNow();
-    globalThis.addEventListener?.('online', trigger);
-    document?.addEventListener?.('visibilitychange', () => {
-      if (document.visibilityState === 'visible') trigger();
-    });
-    this.timer = setInterval(trigger, this.options.intervalMs);
+    globalThis.addEventListener?.('online', this.onlineHandler);
+    document?.addEventListener?.('visibilitychange', this.visibilityHandler);
+    this.timer = setInterval(() => void this.syncNow(), this.options.intervalMs);
     void this.counter.refresh();
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    globalThis.removeEventListener?.('online', this.onlineHandler);
+    document?.removeEventListener?.('visibilitychange', this.visibilityHandler);
+  }
+
+  /** 使用者手動重試：清除 failed 標記與重試計數（不刪素材） */
+  async retryFailed(): Promise<void> {
+    const rows = await this.db.pendingCaptures.toArray();
+    for (const row of rows) {
+      if (row.failed) {
+        await this.db.pendingCaptures.update(row.id, { failed: false, attempts: 0 });
+      }
+    }
+    await this.counter.refresh();
+    await this.syncNow();
+  }
+
+  /** 使用者明確捨棄失敗素材（唯一刪除路徑：需人為決定） */
+  async discardFailed(): Promise<void> {
+    const rows = await this.db.pendingCaptures.toArray();
+    for (const row of rows) {
+      if (row.failed) await this.db.pendingCaptures.delete(row.id);
+    }
+    await this.counter.refresh();
   }
 
   /** 依序上傳所有待傳素材；回傳成功/失敗數（對應 M4 斷網復原 5/5 驗收） */
   async syncNow(): Promise<{ sent: number; failed: number }> {
     if (this.running) return { sent: 0, failed: 0 };
+    // 離線期間不消耗重試次數：僅在真正可達網時才嘗試
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { sent: 0, failed: 0 };
+    }
     this.running = true;
     let sent = 0;
     let failed = 0;
     try {
       const rows = await this.db.pendingCaptures.orderBy('createdAt').toArray();
       for (const row of rows) {
+        if (row.failed) continue;
         const ok = await this.uploadOne(row);
         if (ok) sent += 1;
         else failed += 1;
@@ -110,6 +148,11 @@ export class FieldSyncEngine {
     try {
       let assetId = row.assetId;
       let chunkSize = 512 * 1024;
+      let sent0 = row.sentBytes;
+      if (assetId) {
+        const status = await this.options.http.status({ assetId });
+        sent0 = Math.max(sent0, status.receivedBytes);
+      }
       if (!assetId) {
         const init = await this.options.http.init({
           sessionId: row.sessionId,
@@ -123,7 +166,7 @@ export class FieldSyncEngine {
         await this.db.pendingCaptures.update(row.id, { assetId });
       }
       const buffer = await row.blob.arrayBuffer();
-      let sent = row.sentBytes;
+      let sent = sent0;
       while (sent < buffer.byteLength) {
         const chunk = new Blob([buffer.slice(sent, sent + chunkSize)]);
         const result = await this.options.http.sendChunk({ assetId: assetId!, offset: sent, chunk });
@@ -135,11 +178,11 @@ export class FieldSyncEngine {
       return true;
     } catch (error) {
       const attempts = row.attempts + 1;
-      // 超過最大重試：放棄此筆（計為已完成，避免 outbox 永久卡住登出護欄）
+      // 超過最大重試：標記失敗保留素材（0 遺失），由使用者手動重試或明確捨棄
       if (attempts >= this.options.maxAttempts) {
-        await this.db.pendingCaptures.delete(row.id);
-        this.options.logger?.(`field upload abandoned after ${attempts} attempts: ${String(error)}`);
-        return true;
+        await this.db.pendingCaptures.update(row.id, { failed: true, attempts });
+        this.options.logger?.(`field upload marked failed after ${attempts} attempts: ${String(error)}`);
+        return false;
       }
       await this.db.pendingCaptures.update(row.id, { attempts });
       this.options.logger?.(`field upload failed (attempt ${attempts}): ${String(error)}`);
@@ -148,8 +191,8 @@ export class FieldSyncEngine {
   }
 }
 
-/** 登出護欄：pendingCount > 0 時阻止登出 */
-export function canSafelyLogout(stats: { pendingCount: number }): boolean {
-  return stats.pendingCount === 0;
+/** 登出護欄：尚有未傳或失敗素材時阻止登出（失敗需使用者重試或明確捨棄） */
+export function canSafelyLogout(stats: { pendingCount: number; failedCount: number }): boolean {
+  return stats.pendingCount === 0 && stats.failedCount === 0;
 }
 

@@ -4,7 +4,25 @@ import { createServer } from 'node:http';
 // E2E 環境無 Garage/S3：以記憶體 stub 提供 PutObject/GetObject（僅供本 spec 使用）
 const objects = new Map<string, Buffer>();
 const s3Stub = createServer((req, res) => {
-  const key = req.url ?? '/';
+  const key = (req.url ?? '/').split('?')[0]!;
+  if (req.method === 'GET' && (req.url ?? '').includes('list-type=2')) {
+    const prefix = new URL(req.url ?? '/', 'http://127.0.0.1:3900').searchParams.get('prefix') ?? '';
+    const found = [...objects.keys()].filter((k) => k.includes(prefix));
+    const contents = found
+      .map((k) => `<Contents><Key>${encodeURIComponent(k)}</Key></Contents>`)
+      .join('');
+    res.writeHead(200, { 'content-type': 'application/xml' }).end(
+      `<ListBucketResult><Name>comclass</Name>${contents}</ListBucketResult>`,
+    );
+    return;
+  }
+  if (req.method === 'DELETE' || req.method === 'POST') {
+    // DeleteObjects（POST ?delete）與一般 DELETE 皆回 200
+    res.writeHead(200, { 'content-type': 'application/xml' }).end(
+      '<DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></DeleteResult>',
+    );
+    return;
+  }
   if (req.method === 'PUT') {
     const chunks: Buffer[] = [];
     req.on('data', (c) => chunks.push(c));

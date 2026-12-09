@@ -1,7 +1,3 @@
-import { existsSync, statSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -18,10 +14,13 @@ import { mediaAssets, sessions, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireAuth } from '../auth/guard.js';
+import type { AuthClaims } from '../auth/jwt.js';
+import { canManageSession } from '../sessions/routes.js';
 import type { MediaService } from '../media/service.js';
 import type { ExternalSignalPublisher } from '../sessions/external-signal.js';
 
 export const FIELD_CHUNK_SIZE = 512 * 1024;
+const FIELD_MAX_BYTES = 200 * 1024 * 1024;
 
 const UploadParamsSchema = z.object({ id: z.string().uuid() });
 const ChunkParamsSchema = z.object({
@@ -33,13 +32,8 @@ function round3(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function chunkPath(assetId: string): string {
-  return join(tmpdir(), `comclass-field-${assetId}`);
-}
-
-async function receivedBytesOf(assetId: string): Promise<number> {
-  const path = chunkPath(assetId);
-  return existsSync(path) ? statSync(path).size : 0;
+function chunkKey(assetId: string, offset: number): string {
+  return `field-tmp/${assetId}/${offset}`;
 }
 
 export function registerFieldRoutes(
@@ -113,9 +107,9 @@ export function registerFieldRoutes(
     return reply.send(
       FieldUploadStatusSchema.parse({
         assetId: asset.id,
-        receivedBytes: await receivedBytesOf(asset.id),
+        receivedBytes: asset.receivedBytes,
         totalBytes: asset.sizeBytes,
-        complete: asset.status !== 'pending' || (await receivedBytesOf(asset.id)) >= asset.sizeBytes,
+        complete: asset.status !== 'pending' || asset.receivedBytes >= asset.sizeBytes,
       }),
     );
   });
@@ -130,22 +124,48 @@ export function registerFieldRoutes(
     }
     const asset = await findFieldAsset(deps.db, auth, params.data.id);
     const data = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
-    const received = await receivedBytesOf(asset.id);
     const offset = params.data.offset;
-    if (offset > received) {
+    if (data.length === 0 || data.length > FIELD_CHUNK_SIZE) {
+      throw new AppError('VALIDATION_ERROR', '分片大小不符', 400);
+    }
+    if (offset + data.length > asset.sizeBytes) {
+      throw new AppError('VALIDATION_ERROR', '分片超出素材總量', 400);
+    }
+    if (asset.sizeBytes > FIELD_MAX_BYTES) {
+      throw new AppError('VALIDATION_ERROR', '素材過大', 400);
+    }
+    if (offset > asset.receivedBytes) {
       throw new AppError('CONFLICT', '分片順序不符，請由 offset 續傳', 409);
     }
-    if (offset + data.length <= received) {
+    if (offset + data.length <= asset.receivedBytes) {
       // 冪等：已收到的分片直接忽略
-      return reply.status(200).send({ receivedBytes: received });
+      return reply.status(200).send({ receivedBytes: asset.receivedBytes });
     }
-    if (offset !== received) {
+    if (offset !== asset.receivedBytes) {
       throw new AppError('CONFLICT', '分片 offset 與已接收長度不符', 409);
     }
-    const path = chunkPath(asset.id);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, data, { flag: received === 0 ? 'w' : 'a' });
-    return reply.status(200).send({ receivedBytes: received + data.length });
+    await deps.media.putTempObject({ key: chunkKey(asset.id, offset), body: data });
+    const advanced = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const updated = await tx
+          .update(mediaAssets)
+          .set({ receivedBytes: offset + data.length })
+          .where(
+            and(
+              eq(mediaAssets.id, asset.id),
+              eq(mediaAssets.receivedBytes, offset),
+            ),
+          )
+          .returning({ receivedBytes: mediaAssets.receivedBytes });
+        return updated[0]?.receivedBytes ?? null;
+      },
+    );
+    if (advanced === null) {
+      throw new AppError('CONFLICT', '分片並發衝突，請重送', 409);
+    }
+    return reply.status(200).send({ receivedBytes: advanced });
   });
 
   app.post('/api/v1/field-uploads/:id/finalize', async (request, reply) => {
@@ -158,13 +178,25 @@ export function registerFieldRoutes(
     if (asset.status !== 'pending') {
       return reply.send({ assetId: asset.id, status: asset.status });
     }
-    const received = await receivedBytesOf(asset.id);
-    if (received !== asset.sizeBytes) {
+    if (asset.receivedBytes !== asset.sizeBytes) {
       throw new AppError('CONFLICT', '素材尚未上傳完整', 409);
     }
-    const buffer = await readFile(chunkPath(asset.id));
+    const parts: Buffer[] = [];
+    let cursor = 0;
+    while (cursor < asset.sizeBytes) {
+      const part = await deps.media.getTempObject(chunkKey(asset.id, cursor));
+      if (part.length === 0) {
+        throw new AppError('CONFLICT', '分片缺失，請重送', 409);
+      }
+      parts.push(part);
+      cursor += part.length;
+    }
+    const buffer = Buffer.concat(parts);
+    if (buffer.length !== asset.sizeBytes) {
+      throw new AppError('CONFLICT', '素材長度不符，請重送', 409);
+    }
     await deps.media.putObject({ key: asset.originalKey, body: buffer, mimeType: asset.mimeType });
-    await rm(chunkPath(asset.id), { force: true });
+    await deps.media.deleteTempObjects(`field-tmp/${asset.id}/`);
     await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
@@ -197,10 +229,7 @@ export function registerFieldRoutes(
     if (!params.success) {
       return reply.status(400).send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    if (auth.sessionId && auth.sessionId !== params.data.id) {
-      throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
-    }
-    const rows = await withTenantContext(
+    const session = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
       async (tx) => {
@@ -208,10 +237,22 @@ export function registerFieldRoutes(
           .select()
           .from(sessions)
           .where(eq(sessions.id, params.data.id));
-        return found;
+        return found[0];
       },
     );
-    if (!rows[0]) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+    if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+    if (auth.sessionId) {
+      if (auth.sessionId !== session.id) {
+        throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
+      }
+    } else {
+      const allowed = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        (tx) => canManageSession(tx, auth, session),
+      );
+      if (!allowed) throw new AppError('FORBIDDEN', '無權檢視此課堂外景素材', 403);
+    }
     const assets = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
@@ -245,8 +286,8 @@ export function registerFieldRoutes(
     return reply.send(FieldAssetItemSchema.array().parse(items));
   });
 
-  async function findFieldAsset(db: Database, auth: { orgId: string }, assetId: string) {
-    const rows = await withTenantContext(
+  async function findFieldAsset(db: Database, auth: AuthClaims, assetId: string) {
+    const asset = await withTenantContext(
       db,
       { orgId: auth.orgId, userId: null },
       async (tx) => {
@@ -254,11 +295,17 @@ export function registerFieldRoutes(
           .select()
           .from(mediaAssets)
           .where(and(eq(mediaAssets.id, assetId), eq(mediaAssets.origin, 'field')));
-        return found;
+        return found[0];
       },
     );
-    const asset = rows[0];
+    // 統一 404 遮蔽：不區分「不存在」與「跨課堂」
     if (!asset) throw new AppError('NOT_FOUND', '找不到外景素材', 404);
+    if (!auth.sessionId || auth.sessionId !== asset.sessionId) {
+      throw new AppError('NOT_FOUND', '找不到外景素材', 404);
+    }
+    if (asset.uploaderParticipantId && asset.uploaderParticipantId !== auth.participantId) {
+      throw new AppError('NOT_FOUND', '找不到外景素材', 404);
+    }
     return asset;
   }
 }

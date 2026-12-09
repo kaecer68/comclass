@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import { roleHomePath, useAuth } from '../lib/auth-context.js';
+import { setupInstallPrompt, type InstallPromptState } from '../lib/install-prompt.js';
 
 const ENTRIES = [
   {
@@ -31,6 +33,18 @@ const ENTRIES = [
 
 export function LandingPage() {
   const { user, loading } = useAuth();
+  const installRef = useRef<InstallPromptState | null>(null);
+  const [installable, setInstallable] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+
+  useEffect(() => {
+    const prompt = setupInstallPrompt();
+    installRef.current = prompt;
+    setIsIos(prompt.isIos);
+    const onPrompt = () => setInstallable(true);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
   // 已登入使用者回到 / 時直接分流到所屬工作台，不停留在靜態門面頁
   if (!loading && user) {
     return <Navigate to={roleHomePath(user.role)} replace />;
@@ -56,6 +70,21 @@ export function LandingPage() {
             </Link>
           ))}
         </div>
+
+        {installable || isIos ? (
+          <GlassPanel className="flex flex-col items-start justify-between gap-4 rounded-2xl p-5 md:flex-row md:items-center">
+            <p className="text-sm font-semibold text-text-secondary">
+              {isIos && !installable
+                ? 'iOS：以 Safari 分享選單「加入主畫面」，即可像 App 一樣開啟課堂。'
+                : '安裝主畫面後可全螢幕開啟課堂，外景採集亦更順暢。'}
+            </p>
+            {installable ? (
+              <Button className="min-h-12 w-full md:w-auto" onClick={() => void installRef.current?.prompt()}>
+                安裝主畫面
+              </Button>
+            ) : null}
+          </GlassPanel>
+        ) : null}
 
         <GlassPanel className="flex flex-col items-start justify-between gap-4 rounded-2xl p-5 md:flex-row md:items-center">
           <p className="text-sm font-semibold text-text-secondary">

@@ -1,18 +1,41 @@
 import exifr from 'exifr';
 import sharp from 'sharp';
 
-export interface ProcessedImage {
+export interface ProcessedMedia {
   buffer: Buffer;
   mimeType: string;
   sizeBytes: number;
   exifStripped: boolean;
-  coarseGps: Record<string, number> | null;
+  coarseGps: { lat: number; lng: number } | null;
+}
+
+const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PASSTHROUGH_MIME_PREFIXES = ['video/', 'audio/'];
+
+export async function processMediaBuffer(
+  input: Buffer,
+  mimeType: string,
+): Promise<ProcessedMedia> {
+  if (IMAGE_MIME_TYPES.includes(mimeType)) {
+    return processImageBuffer(input, mimeType);
+  }
+  if (PASSTHROUGH_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix))) {
+    // 影音不轉碼：安全檢核後原樣入庫；EXIF 保留由掃描與外景端自行控制
+    return {
+      buffer: input,
+      mimeType,
+      sizeBytes: input.length,
+      exifStripped: false,
+      coarseGps: null,
+    };
+  }
+  throw new Error(`不支援的素材格式：${mimeType}`);
 }
 
 export async function processImageBuffer(
   input: Buffer,
   mimeType: string,
-): Promise<ProcessedImage> {
+): Promise<ProcessedMedia> {
   let pipeline = sharp(input, { failOn: 'error' }).rotate();
   let outputMime = mimeType;
 
@@ -42,8 +65,8 @@ export async function processImageBuffer(
     exifStripped: true,
     coarseGps: gps
       ? {
-          latitude: roundCoordinate(gps.latitude),
-          longitude: roundCoordinate(gps.longitude),
+          lat: roundCoordinate(gps.latitude),
+          lng: roundCoordinate(gps.longitude),
         }
       : null,
   };

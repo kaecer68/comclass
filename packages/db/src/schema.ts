@@ -297,6 +297,7 @@ export const mediaAssets = pgTable(
       .default('pending'),
     exifStripped: boolean('exif_stripped').notNull().default(false),
     coarseGpsJson: jsonb('coarse_gps_json').$type<Record<string, number> | null>(),
+    receivedBytes: integer('received_bytes').notNull().default(0),
     scanResult: text('scan_result'),
     moderationStatus: text('moderation_status')
       .$type<'pending' | 'approved' | 'rejected'>()

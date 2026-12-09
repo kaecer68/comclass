@@ -32,9 +32,21 @@ describe('M4 field resumable upload and asset list', () => {
   const putObjects: Array<{ key: string; body: Buffer; mimeType: string }> = [];
   const enqueued: Array<{ orgId: string; assetId: string; action?: string }> = [];
   const signals: Array<Record<string, unknown>> = [];
+  const tempObjects = new Map<string, Buffer>();
   const media = {
     async putObject(input: { key: string; body: Buffer; mimeType: string }) {
       putObjects.push(input);
+    },
+    async putTempObject(input: { key: string; body: Buffer }) {
+      tempObjects.set(input.key, input.body);
+    },
+    async getTempObject(key: string) {
+      return tempObjects.get(key) ?? Buffer.alloc(0);
+    },
+    async deleteTempObjects(prefix: string) {
+      for (const key of [...tempObjects.keys()]) {
+        if (key.startsWith(prefix)) tempObjects.delete(key);
+      }
     },
     async createUpload() {
       return { key: 'k', uploadUrl: 'http://x', expiresInSeconds: 300 };
@@ -207,5 +219,61 @@ describe('M4 field resumable upload and asset list', () => {
       headers: { authorization: `Bearer ${fieldToken}` },
     });
     expect(status.statusCode).toBe(200);
+
+    // MIME 白名單：pdf 直接 400
+    const badMime = await app.inject({
+      method: 'POST',
+      url: '/api/v1/field-uploads',
+      headers: { authorization: `Bearer ${fieldToken}` },
+      payload: { sessionId: session.sessionId, mimeType: 'application/pdf', totalBytes: 10 },
+    });
+    expect(badMime.statusCode).toBe(400);
+
+    // 分片超出素材總量 → 400
+    const smallInit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/field-uploads',
+      headers: { authorization: `Bearer ${fieldToken}` },
+      payload: { sessionId: session.sessionId, mimeType: 'image/jpeg', totalBytes: 100 },
+    });
+    const smallAsset = smallInit.json().assetId;
+    const oversize = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/field-uploads/${smallAsset}/chunks/0`,
+      headers,
+      payload: Buffer.alloc(200, 3),
+    });
+    expect(oversize.statusCode).toBe(400);
+
+    // 跨課堂：他班憑證讀取本素材 → 統一 404
+    const crossToken = await signToken(
+      {
+        sub: teacher.id,
+        orgId: teacher.orgId,
+        role: 'teacher',
+        sessionId: '0193f000-0000-7000-8000-0000000000aa',
+        participantId: '0193f000-0000-7000-8000-0000000000ab',
+        nodeRole: 'field',
+      },
+      SECRET,
+    );
+    const crossGet = await app.inject({
+      method: 'GET',
+      url: `/api/v1/field-uploads/${assetId}`,
+      headers: { authorization: `Bearer ${crossToken}` },
+    });
+    expect(crossGet.statusCode).toBe(404);
+
+    // 非管理者一般 JWT 檢視他班外景 → 403
+    const studentJwt = await signToken(
+      { sub: `student-${stamp}`, orgId: teacher.orgId, role: 'student' },
+      SECRET,
+    );
+    const forbiddenList = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${session.sessionId}/field-assets`,
+      headers: { authorization: `Bearer ${studentJwt}` },
+    });
+    expect([403, 404]).toContain(forbiddenList.statusCode);
   });
 });

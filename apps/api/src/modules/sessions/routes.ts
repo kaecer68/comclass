@@ -743,7 +743,7 @@ export function registerSessionRoutes(
   });
 }
 
-async function canManageSession(
+export async function canManageSession(
   tx: TenantTransaction,
   auth: AuthClaims,
   session: typeof sessions.$inferSelect,

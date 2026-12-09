@@ -169,3 +169,93 @@ describe('media asset processor', () => {
     expect(rows[0]?.status).toBe('deleted');
   });
 });
+
+describe('media asset processor — M4 video/audio and field GPS preservation', () => {
+  const dbUrl =
+    process.env.TEST_DATABASE_URL ??
+    'postgres://comclass_app:comclass_app@localhost:5432/comclass_test';
+  const { db, pool } = createDb(dbUrl);
+  const ORG = '0193f700-0000-7000-8000-0000000000c1';
+  const VIDEO_ASSET = '0193f700-0000-7000-8000-0000000000c2';
+  const GPS_ASSET = '0193f700-0000-7000-8000-0000000000c3';
+  let source: Buffer = Buffer.alloc(0);
+  let stored: { key: string; body: Uint8Array; contentType: string } | null = null;
+  const store: MediaObjectStore = {
+    async getObject() {
+      return source;
+    },
+    async putObject(input) {
+      stored = input;
+    },
+    async deleteObject() {},
+    async listKeys() {
+      return [];
+    },
+  };
+
+  beforeAll(async () => {
+    await db.insert(organizations).values({
+      id: ORG,
+      slug: 'media-processor-m4-org',
+      name: 'Media Processor M4',
+      plan: 'free_edu',
+    });
+    await withTenantContext(db, { orgId: ORG, userId: null }, async (tx) => {
+      await tx.insert(mediaAssets).values({
+        id: VIDEO_ASSET,
+        orgId: ORG,
+        sessionId: null,
+        uploaderParticipantId: null,
+        originalKey: 'uploads/test/clip.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: 1024,
+      });
+      await tx.insert(mediaAssets).values({
+        id: GPS_ASSET,
+        orgId: ORG,
+        sessionId: null,
+        uploaderParticipantId: null,
+        originalKey: 'uploads/test/field.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 0,
+        coarseGpsJson: { lat: 25.033, lng: 121.565 },
+        origin: 'field',
+      });
+    });
+  });
+
+  afterAll(async () => {
+    await withTenantContext(db, { orgId: ORG, userId: null }, async (tx) => {
+      await tx.delete(mediaAssets).where(eq(mediaAssets.id, VIDEO_ASSET));
+      await tx.delete(mediaAssets).where(eq(mediaAssets.id, GPS_ASSET));
+    });
+    await db.delete(organizations).where(eq(organizations.id, ORG));
+    await pool.end();
+  });
+
+  it('passes video through untranscoded and marks it ready', async () => {
+    source = Buffer.alloc(1024, 5);
+    await processMediaAsset(db, store, { orgId: ORG, assetId: VIDEO_ASSET });
+    expect(stored?.key.endsWith('.mp4')).toBe(true);
+    expect(stored?.contentType).toBe('video/mp4');
+    expect(stored?.body.length).toBe(1024);
+    const rows = await withTenantContext(db, { orgId: ORG, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, VIDEO_ASSET)),
+    );
+    expect(rows[0]?.status).toBe('ready');
+    expect(rows[0]?.exifStripped).toBe(false);
+  });
+
+  it('keeps the field-sent coarse GPS when the photo has no EXIF GPS', async () => {
+    source = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: { r: 200, g: 200, b: 200 } },
+    })
+      .jpeg()
+      .toBuffer();
+    await processMediaAsset(db, store, { orgId: ORG, assetId: GPS_ASSET });
+    const rows = await withTenantContext(db, { orgId: ORG, userId: null }, async (tx) =>
+      tx.select().from(mediaAssets).where(eq(mediaAssets.id, GPS_ASSET)),
+    );
+    expect(rows[0]?.coarseGpsJson).toEqual({ lat: 25.033, lng: 121.565 });
+  });
+});
