@@ -79,7 +79,7 @@ export function createWhiteboardHocuspocus(deps: {
   return new Hocuspocus<WhiteboardContext>({
     extensions,
     async onAuthenticate({ token, documentName, connectionConfig }) {
-      const verified = await jwtVerify(token, new TextEncoder().encode(deps.jwtSecret));
+      const verified = await jwtVerify(token, new TextEncoder().encode(deps.jwtSecret), { algorithms: ['HS256'] });
       const claims = WhiteboardClaimsSchema.parse(verified.payload);
       const access = await deps.authorizeDocument(claims, documentName);
 

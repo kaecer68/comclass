@@ -26,7 +26,7 @@ compose() {
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
-compose stop api realtime web caddy
+compose stop api realtime worker web caddy
 compose up -d postgres garage
 
 compose exec -T postgres dropdb -U "${POSTGRES_ADMIN_USER:-comclass_admin}" --if-exists "${POSTGRES_DB:-comclass}"

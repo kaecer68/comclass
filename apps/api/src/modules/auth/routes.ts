@@ -36,7 +36,10 @@ export function registerAuthRoutes(
 ) {
   app.post(
     '/api/v1/auth/register',
-    { schema: { body: RegisterSchema } },
+    {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: { body: RegisterSchema },
+    },
     async (request, reply) => {
       if (deps.allowRegistration === false) {
         throw new AppError('FORBIDDEN', '目前未開放公開註冊', 403);
@@ -99,7 +102,13 @@ export function registerAuthRoutes(
     },
   );
 
-  app.post('/api/v1/auth/login', { schema: { body: LoginSchema } }, async (request, reply) => {
+  app.post(
+    '/api/v1/auth/login',
+    {
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      schema: { body: LoginSchema },
+    },
+    async (request, reply) => {
     const body = request.body as LoginInput;
     const lookup = await deps.db.execute<{
       id: string;
