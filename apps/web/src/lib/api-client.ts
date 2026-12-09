@@ -269,6 +269,63 @@ export const apiClient = {
     return request(`/field-uploads/${assetId}/finalize`, { method: 'POST' }, authToken);
   },
 
+  searchCurriculum(
+    input: { q: string; subject?: string; stage?: string; limit?: number },
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams({ q: input.q });
+    if (input.subject) query.set('subject', input.subject);
+    if (input.stage) query.set('stage', input.stage);
+    if (input.limit) query.set('limit', String(input.limit));
+    return request<{
+      query: string;
+      mode: 'vector' | 'lexical';
+      results: Array<{
+        id: string;
+        code: string;
+        subject: string;
+        stage: string;
+        domain: string | null;
+        text: string;
+        score: number;
+      }>;
+    }>(`/curriculum/search?${query.toString()}`, {}, authToken);
+  },
+
+  listPublicLessons(
+    input: { q?: string; limit?: number } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.q) query.set('q', input.q);
+    if (input.limit) query.set('limit', String(input.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<
+      Array<{
+        id: string;
+        title: string;
+        subject: string;
+        gradeBand: string;
+        contentLicense: 'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved';
+        forkedFromId: string | null;
+        version: number;
+        updatedAt: string;
+      }>
+    >(`/lessons/public${suffix}`, {}, authToken);
+  },
+
+  forkLesson(
+    lessonId: string,
+    input: { title?: string; contentLicense?: string } = {},
+    authToken?: string | null,
+  ) {
+    return request<Lesson>(
+      `/lessons/${lessonId}/fork`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
   listFieldAssets(sessionId: string, authToken: string) {
     return request<FieldAssetItem[]>(`/sessions/${sessionId}/field-assets`, {}, authToken);
   },

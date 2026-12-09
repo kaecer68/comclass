@@ -153,6 +153,7 @@ describe('role portal pages', () => {
           duplicateCalled = true;
           return json({});
         }
+        if (url.includes('/lessons/public')) return json([]);
         if (url.includes('/lessons')) {
           return json([
             {

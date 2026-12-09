@@ -185,6 +185,9 @@ services:
       MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-30}
       MEDIA_REQUIRE_REVIEW: ${MEDIA_REQUIRE_REVIEW:-false}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
