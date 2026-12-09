@@ -71,7 +71,7 @@ export function createSessionLoader(
       let projectorAnonymous = true;
       let projectorView: 'block' | 'spotlight' | 'field_stream' | 'field_map' = 'block';
       let spotlightSubmissionId: string | null = null;
-      let activeBlockId = session.activeBlockId ?? blocks[0]?.id ?? '';
+      let activeBlockId = session.activeBlockId ?? '';
       let timer: { endsAtMs: number; running: boolean } | null = null;
       let status = session.status;
       for (const event of eventRows) {
@@ -101,6 +101,16 @@ export function createSessionLoader(
           spotlightSubmissionId =
             typeof submissionId === 'string' ? submissionId : null;
           projectorView = spotlightSubmissionId ? 'spotlight' : 'block';
+        }
+        if (event.verb === 'open_pre_class') {
+          status = 'pre_class';
+          const blockId = event.payloadJson.blockId;
+          if (typeof blockId === 'string') activeBlockId = blockId;
+        }
+        if (event.verb === 'start_session') {
+          status = 'live';
+          const blockId = event.payloadJson.blockId;
+          if (typeof blockId === 'string') activeBlockId = blockId;
         }
         if (event.verb === 'end_session') status = 'ended';
       }
@@ -150,6 +160,27 @@ export function createEventPersister(
           objectId: input.event.objectId,
           payloadJson: input.event.payload,
         });
+
+        if (input.event.verb === 'open_pre_class') {
+          await tx
+            .update(sessions)
+            .set({ status: 'pre_class' })
+            .where(eq(sessions.id, input.sessionId));
+        }
+
+        if (input.event.verb === 'start_session') {
+          await tx
+            .update(sessions)
+            .set({ status: 'live', startedAt: new Date() })
+            .where(eq(sessions.id, input.sessionId));
+        }
+
+        if (input.event.verb === 'end_session') {
+          await tx
+            .update(sessions)
+            .set({ status: 'ended', endedAt: new Date() })
+            .where(eq(sessions.id, input.sessionId));
+        }
 
         if (input.event.verb === 'assign_group') {
           const participantId = input.event.payload.participantId;

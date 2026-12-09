@@ -123,7 +123,7 @@ export const ProjectedRoomStateSchema = z.object({
   viewerRole: NodeRoleSchema,
   status: SessionStatusSchema,
   version: z.number().int().nonnegative(),
-  activeBlockId: z.string().min(1),
+  activeBlockId: z.string(),
   activeBlock: ProjectedLessonBlockSchema.nullable().optional(),
   blocksSummary: z.array(BlocksSummaryItemSchema),
   screenLocked: z.boolean(),
@@ -198,6 +198,18 @@ const SpotlightCommandSchema = z.object({
   payload: z.object({ submissionId: z.string().min(1).nullable() }),
 });
 
+const OpenPreClassCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.open_pre_class'),
+  payload: z.object({}).optional(),
+});
+
+const StartSessionCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.start_session'),
+  payload: z.object({}).optional(),
+});
+
 const EndSessionCommandSchema = z.object({
   ...requestBase,
   type: z.literal('control.end_session'),
@@ -237,6 +249,8 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   SetAnonymousCommandSchema,
   SetTimerCommandSchema,
   SpotlightCommandSchema,
+  OpenPreClassCommandSchema,
+  StartSessionCommandSchema,
   EndSessionCommandSchema,
   AssignGroupCommandSchema,
   SubmitQuizCommandSchema,

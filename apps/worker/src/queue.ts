@@ -9,6 +9,7 @@ import {
   processMediaAsset,
 } from './processor.js';
 import { createAllowAllScanner, createClamAvScanner } from './scanner.js';
+import { cleanupExpiredGuests } from './retention.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 
@@ -67,7 +68,10 @@ export async function startMediaWorker() {
   async function runMaintenance() {
     const expired = await cleanupExpiredAssets(db, store);
     const orphans = await cleanupOrphanObjects(db, store);
-    console.log(`media maintenance: expired=${expired} orphans=${orphans}`);
+    const guests = await cleanupExpiredGuests(db);
+    console.log(
+      `maintenance: expiredAssets=${expired} orphanObjects=${orphans} expiredGuests=${guests}`,
+    );
   }
 
   const maintenanceTimer = setInterval(() => {
