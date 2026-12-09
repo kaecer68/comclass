@@ -53,7 +53,7 @@ export const InternalSubmissionSchema = z.object({
   submissionId: z.string().min(1),
   blockId: z.string().min(1),
   participantId: z.string().min(1),
-  answers: z.record(z.unknown()),
+  answers: z.record(z.string(), z.unknown()),
   submittedAtMs: z.number().nonnegative(),
 });
 
@@ -109,13 +109,13 @@ export const ProjectedSubmissionSchema = z.object({
   blockId: z.string().min(1),
   participantId: z.string().min(1),
   authorLabel: z.string().min(1),
-  answers: z.record(z.unknown()),
+  answers: z.record(z.string(), z.unknown()),
 });
 
 export const SpotlightSchema = z.object({
   submissionId: z.string().min(1),
   authorLabel: z.string().min(1),
-  answers: z.record(z.unknown()),
+  answers: z.record(z.string(), z.unknown()),
 });
 
 export const ProjectedRoomStateSchema = z.object({
@@ -219,7 +219,7 @@ const SubmitQuizCommandSchema = z.object({
   clientMutationId: z.string().min(1),
   payload: z.object({
     blockId: z.string().min(1),
-    answers: z.record(z.unknown()),
+    answers: z.record(z.string(), z.unknown()),
   }),
 });
 
