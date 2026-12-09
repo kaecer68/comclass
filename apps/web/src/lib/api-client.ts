@@ -1,4 +1,6 @@
 import type {
+  AdminOrg,
+  AdminOverview,
   AuthResponse,
   CreateLessonInput,
   JoinSessionInput,
@@ -119,6 +121,21 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  getAdminOverview(authToken?: string | null) {
+    return request<AdminOverview>('/admin/overview', {}, authToken);
+  },
+
+  getAdminOrgs(authToken?: string | null) {
+    return request<{ orgs: AdminOrg[] }>('/admin/orgs', {}, authToken);
+  },
+
+  updateUserRole(userId: string, role: string, authToken?: string | null) {
+    return request<{ id: string; role: string }>(`/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }, authToken);
   },
 
   getPreClassSummary(sessionId: string, authToken?: string | null) {

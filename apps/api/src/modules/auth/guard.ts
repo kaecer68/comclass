@@ -30,6 +30,22 @@ export function requireTeacher(auth: AuthClaims): void {
   }
 }
 
+const ORG_ADMIN_ROLES = new Set<AuthClaims['role']>(['org_admin', 'super_admin']);
+
+export function requireOrgAdmin(auth: AuthClaims): void {
+  if (!ORG_ADMIN_ROLES.has(auth.role)) {
+    throw new AppError('FORBIDDEN', '僅機構管理員可執行此操作', 403);
+  }
+}
+
+const SUPER_ADMIN_ROLES = new Set<AuthClaims['role']>(['super_admin']);
+
+export function requireSuperAdmin(auth: AuthClaims): void {
+  if (!SUPER_ADMIN_ROLES.has(auth.role)) {
+    throw new AppError('FORBIDDEN', '僅平台治理員可執行此操作', 403);
+  }
+}
+
 export function requireSessionScope(auth: AuthClaims, sessionId: string): void {
   if (auth.sessionId !== sessionId) {
     throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);

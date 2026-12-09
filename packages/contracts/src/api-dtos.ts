@@ -77,6 +77,59 @@ export const LessonSchema = z.object({
   updatedAt: z.string(),
 });
 
+export const AdminOrgSchema = z.object({
+  id: z.string().min(1),
+  slug: z.string().min(1),
+  name: z.string().min(1),
+  plan: z.enum(['self_hosted', 'free_edu', 'hosted_ai']),
+  createdAt: z.string(),
+});
+
+export const AdminUserSchema = z.object({
+  id: z.string().min(1),
+  email: z.string().min(1),
+  displayName: z.string().min(1),
+  role: UserRoleSchema,
+  oidcProvider: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const AdminLessonCountsSchema = z.object({
+  private: z.number().int().nonnegative(),
+  orgPlc: z.number().int().nonnegative(),
+  public: z.number().int().nonnegative(),
+});
+
+export const AdminSessionSummarySchema = z.object({
+  id: z.string().min(1),
+  status: SessionStatusSchema,
+  joinCode: z.string().min(1),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+});
+
+export const AdminOverviewSchema = z.object({
+  viewerId: z.string().min(1),
+  viewerRole: UserRoleSchema,
+  org: AdminOrgSchema,
+  users: z.array(AdminUserSchema),
+  lessonCounts: AdminLessonCountsSchema,
+  recentSessions: z.array(AdminSessionSummarySchema),
+});
+
+export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
+export type AdminOrg = z.infer<typeof AdminOrgSchema>;
+export type AdminUser = z.infer<typeof AdminUserSchema>;
+
+export const AdminOrgListSchema = z.object({
+  orgs: z.array(AdminOrgSchema),
+});
+
+export const UpdateUserRoleSchema = z.object({
+  role: z.enum(['org_admin', 'teacher', 'student', 'parent']),
+});
+
 export const CreateSessionSchema = z.object({
   lessonId: z.string().min(1),
   startMode: z.enum(['live', 'pre_class', 'scheduled']).default('live'),

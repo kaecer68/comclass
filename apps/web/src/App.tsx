@@ -4,6 +4,7 @@ import { LessonEditorPage } from './pages/LessonEditorPage.js';
 import { LeadConsolePage } from './pages/LeadConsolePage.js';
 import { ProjectorPage } from './pages/ProjectorPage.js';
 import { StudentSessionPage } from './pages/StudentSessionPage.js';
+import { AdminPage } from './pages/AdminPage.js';
 
 export function App() {
   return (
@@ -11,6 +12,7 @@ export function App() {
       <Route path="/" element={<Navigate to="/lessons/new" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/lessons/new" element={<LessonEditorPage />} />
+      <Route path="/admin" element={<AdminPage />} />
       <Route path="/sessions/:id/lead" element={<LeadConsolePage />} />
       <Route path="/projector" element={<ProjectorPage />} />
       <Route path="/sessions/:id/projector" element={<ProjectorPage />} />

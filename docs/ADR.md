@@ -302,3 +302,22 @@
 - 正面：課前、課中、課後由同一狀態機管理；下課後伺服器端真正拒絕提交與控制指令；DB 狀態與事件一致；匿名資料有自動清理。
 - 負面：`scheduled` 房間在教師選積木前沒有內容；UI 必須顯示等待狀態。REST `/end` 仍是 out-of-band 路徑，文件與 UI 必須避免使用。
 - 驗收：RoomActor 狀態轉移與 ended 守衛測試、API startMode 測試、事件持久化 reload 測試、匿名清理測試；`pnpm test` 與四終端 E2E 通過。
+
+
+---
+
+## ADR-015：四層多租戶管理後台的權限邊界（2026-12-09）
+
+- **狀態**：已接受（2026-12-09）
+- **決策依據**：M3 需要四層多租戶管理介面，但第一版不能讓前端自行切換租戶或繞過 RLS。
+
+### 決策
+1. `GET /api/v1/admin/overview` 僅允許 `org_admin`、`super_admin`；所有查詢都在 `withTenantContext(auth.orgId)` 內執行，回傳目前機構、使用者清單、教案 visibility 計數與最近 20 堂課。
+2. `PATCH /api/v1/admin/users/:id/role` 僅允許 `org_admin`、`super_admin`；RLS 保證只能改自己機構的使用者；不能改自己；不可透過此路由授予 `super_admin`；每次變更寫入 `audit_logs`（`user.role_changed`）。
+3. `GET /api/v1/admin/orgs` 僅允許 `super_admin`，唯讀列出機構；本版不提供跨機構切換 context，避免以 query 參數繞過 RLS。跨機構治理與切換留到後續版本。
+4. Web `/admin` 以四張卡呈現：平台治理（super_admin 才顯示機構清單）、機構／學校（人員與課堂數）、教學社群／課程（教案 visibility 計數）、課堂會話（最近狀態與進班碼）；下方使用者表可改角色。
+
+### 後果
+- 正面：管理介面與 RLS 邊界一致；所有角色變更有稽核；平台層與機構層權限分離。
+- 負面：super_admin 目前只能看機構清單，不能直接切換其他機構的資料；PLC／課程層目前是教案 visibility 統計，尚未有獨立的 PLC 成員模型。
+- 驗收：teacher 呼叫 admin API 403、org_admin 改角色成功且寫入稽核、改自己 400、org_admin 呼叫 `/admin/orgs` 403、super_admin 可列出機構；API integration 通過。
