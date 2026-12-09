@@ -532,9 +532,12 @@ export const FieldUploadAllowedMimeTypes = [
 
 export const InitFieldUploadSchema = z.object({
   sessionId: z.string().min(1),
-  mimeType: z.string().refine((v) => (FieldUploadAllowedMimeTypes as readonly string[]).includes(v), {
-    message: '不支援的素材格式',
-  }),
+  mimeType: z
+    .string()
+    .transform((value) => value.split(';')[0]!.trim().toLowerCase())
+    .refine((value) => (FieldUploadAllowedMimeTypes as readonly string[]).includes(value), {
+      message: '不支援的素材格式',
+    }),
   totalBytes: z.number().int().positive().max(200 * 1024 * 1024),
   caption: z.string().trim().max(200).optional(),
   lat: z.number().min(-90).max(90).optional(),

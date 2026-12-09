@@ -141,6 +141,42 @@ describe('offline-sync outbox + foreground sync', () => {
     expect(await db.pendingCaptures.count()).toBe(0);
   });
 
+  it('server-authoritative offset: temp store reset resumes from 0', async () => {
+    const offsets: number[] = [];
+    let firstRound = true;
+    const http = makeHttp({
+      async status() {
+        return { receivedBytes: 0 };
+      },
+      async sendChunk({ offset, chunk }: { assetId: string; offset: number; chunk: Blob }) {
+        offsets.push(offset);
+        if (firstRound && offset === 512 * 1024) {
+          firstRound = false;
+          throw new Error('network drop');
+        }
+        return { receivedBytes: offset + chunk.size };
+      },
+    });
+    const engine = new FieldSyncEngine({ db, http, authToken: () => 'token', maxAttempts: 3 });
+    await engine.enqueue({
+      id: 'reset',
+      sessionId: 's1',
+      kind: 'video',
+      blob: makeBlob(1200 * 1024),
+      mimeType: 'video/mp4',
+      caption: null,
+      lat: null,
+      lng: null,
+      createdAt: 1,
+    });
+    await engine.syncNow();
+    const afterFirst = offsets.length;
+    await engine.syncNow();
+    // 伺服器暫存已清空（receivedBytes=0）：第二輪由 offset 0 重送，不以本機 max 為準
+    expect(offsets.slice(afterFirst)[0]).toBe(0);
+    expect(await db.pendingCaptures.count()).toBe(0);
+  });
+
   it('reconciles receivedBytes with server before resuming', async () => {
     const offsets: number[] = [];
     const http = makeHttp({

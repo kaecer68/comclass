@@ -229,6 +229,26 @@ describe('M4 field resumable upload and asset list', () => {
     });
     expect(badMime.statusCode).toBe(400);
 
+    // 瀏覽器 MediaRecorder 常帶 codecs 參數：audio/webm;codecs=opus 應正規化放行
+    const codecInit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/field-uploads',
+      headers: { authorization: `Bearer ${fieldToken}` },
+      payload: {
+        sessionId: session.sessionId,
+        mimeType: 'audio/webm;codecs=opus',
+        totalBytes: 1024,
+      },
+    });
+    expect(codecInit.statusCode).toBe(201);
+    const codecAsset = codecInit.json().assetId;
+    const codecEcho = await app.inject({
+      method: 'GET',
+      url: `/api/v1/field-uploads/${codecAsset}`,
+      headers: { authorization: `Bearer ${fieldToken}` },
+    });
+    expect(codecEcho.statusCode).toBe(200);
+
     // 分片超出素材總量 → 400
     const smallInit = await app.inject({
       method: 'POST',
