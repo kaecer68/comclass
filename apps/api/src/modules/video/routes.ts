@@ -192,6 +192,13 @@ export function registerVideoRoutes(
     publicBaseUrl?: string;
   },
 ) {
+  // LiveKit webhook 使用 application/webhook+json，Fastify 預設不解析而回 415。
+  app.addContentTypeParser(
+    'application/webhook+json',
+    { parseAs: 'buffer' },
+    (_request, body, done) => done(null, body),
+  );
+
   app.post('/api/v1/sessions/:id/livekit-token', async (request) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     if (!deps.livekit) {
@@ -1006,9 +1013,10 @@ export function registerVideoRoutes(
     if (!config?.apiKey || !config.apiSecret) {
       return reply.status(503).send({ ok: false });
     }
-    const raw =
-      (request as { rawBody?: Buffer }).rawBody ??
-      Buffer.from(JSON.stringify(request.body ?? {}));
+    const raw = Buffer.isBuffer(request.body)
+      ? request.body
+      : ((request as { rawBody?: Buffer }).rawBody ??
+        Buffer.from(JSON.stringify(request.body ?? {})));
     const payload = await verifyLiveKitWebhook(
       raw,
       request.headers.authorization,
