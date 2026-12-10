@@ -12,7 +12,7 @@ RUN pnpm --filter @comclass/worker build
 
 FROM node:22-alpine AS runtime
 # LibreOffice headless（舊教案轉檔）＋ poppler（PDF→PNG）＋ CJK 字型
-RUN apk add --no-cache libstdc++ libreoffice poppler-utils font-noto-cjk
+RUN apk add --no-cache libstdc++ libreoffice poppler-utils font-noto-cjk ffmpeg
 ENV NODE_ENV=production
 WORKDIR /app/apps/worker
 COPY --from=build --chown=node:node /app /app

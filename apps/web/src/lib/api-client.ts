@@ -53,6 +53,8 @@ import type {
   MediaAsset,
   MediaUploadTicket,
   VideoRecording,
+  VideoCaption,
+  CaptionSource,
   PlaybackSession,
   MakeupAssignment,
   OrgVideoPolicy,
@@ -823,6 +825,31 @@ export const apiClient = {
     return request<DeletionReceipt>(
       `/videos/${recordingId}/delete-receipt`,
       {},
+      authToken,
+    );
+  },
+
+  getRecordingCaptionSource(
+    recordingId: string,
+    language = 'zh-TW',
+    authToken?: string | null,
+  ) {
+    return request<CaptionSource>(
+      `/videos/${recordingId}/captions/${encodeURIComponent(language)}/source`,
+      {},
+      authToken,
+    );
+  },
+
+  updateRecordingCaption(
+    recordingId: string,
+    language: string,
+    vtt: string,
+    authToken?: string | null,
+  ) {
+    return request<{ caption: VideoCaption }>(
+      `/videos/${recordingId}/captions/${encodeURIComponent(language)}`,
+      { method: 'PATCH', body: JSON.stringify({ vtt }) },
       authToken,
     );
   },
