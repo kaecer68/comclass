@@ -73,7 +73,7 @@ AS $$
   SELECT r.id, r.org_id, r.status, r.captions_status
   FROM video_recordings r
   WHERE r.status IN ('ready', 'failed', 'withdrawn', 'deleted')
-    AND r.local_cleaned_at IS NULL
+    AND (r.local_cleaned_at IS NULL OR r.status = 'withdrawn')
   ORDER BY r.updated_at ASC
   LIMIT 100
 $$;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -160,7 +160,7 @@ describe('video deletion queue', () => {
         createdBy: USER_ID,
         title: '零資產撤回',
         status: 'withdrawn',
-        withdrawnAt: new Date(),
+        withdrawnAt: new Date(Date.now() - 16 * 60 * 1000),
         hlsPrefix: 'recordings/test/zero/',
         deleteReceiptJson: { queuedAt: new Date().toISOString(), assets: [] },
       });
@@ -238,6 +238,50 @@ describe('video deletion queue', () => {
         .where(eq(videoRecordings.id, READY_PENDING_ID)),
     );
     expect(afterSecond[0]?.localCleanedAt).toBeTruthy();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('清理窗口超過 100 筆仍會前進', async () => {
+    const ids = Array.from(
+      { length: 101 },
+      (_, index) => `0193fa00-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx.insert(videoRecordings).values(
+        ids.map((id) => ({
+          id,
+          orgId: ORG_ID,
+          sessionId: SESSION_ID,
+          createdBy: USER_ID,
+          title: '清理窗口',
+          status: 'failed' as const,
+        })),
+      );
+    });
+    const root = await mkdtemp(path.join(os.tmpdir(), 'comclass-cleanup-window-'));
+    for (const id of ids) await mkdir(path.join(root, ORG_ID, id), { recursive: true });
+    await processPendingDeletionAssets({
+      db,
+      store: { async deleteObject() {} },
+      localRootDir: root,
+    });
+    await processPendingDeletionAssets({
+      db,
+      store: { async deleteObject() {} },
+      localRootDir: root,
+    });
+    const remaining = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx
+        .select({ id: videoRecordings.id })
+        .from(videoRecordings)
+        .where(
+          and(
+            inArray(videoRecordings.id, ids),
+            isNull(videoRecordings.localCleanedAt),
+          ),
+        ),
+    );
+    expect(remaining).toHaveLength(0);
     await rm(root, { recursive: true, force: true });
   });
 

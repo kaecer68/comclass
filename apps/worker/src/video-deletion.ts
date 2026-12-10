@@ -64,6 +64,7 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
       .select({
         status: videoRecordings.status,
         receipt: videoRecordings.deleteReceiptJson,
+        withdrawnAt: videoRecordings.withdrawnAt,
       })
       .from(videoRecordings)
       .where(eq(videoRecordings.id, recordingId));
@@ -76,7 +77,12 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
     const receipt = recording.receipt as Record<string, unknown> | null;
     const queued = typeof receipt?.queuedAt === 'string';
     const allDeleted = assets.every((asset) => asset.status === 'deleted');
-    if (!allDeleted || (assets.length === 0 && !queued)) return;
+    const zeroAssetReady =
+      assets.length === 0 &&
+      queued &&
+      recording.withdrawnAt !== null &&
+      Date.now() - recording.withdrawnAt.getTime() >= 15 * 60 * 1000;
+    if (!allDeleted || (assets.length === 0 && !zeroAssetReady)) return;
     const completedAt = new Date();
     await tx
       .update(videoRecordings)
@@ -146,12 +152,16 @@ export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promi
     } catch {
       continue;
     }
-    await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
-      tx
-        .update(videoRecordings)
-        .set({ localCleanedAt: new Date() })
-        .where(eq(videoRecordings.id, row.recording_id)),
-    );
+    try {
+      await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
+        tx
+          .update(videoRecordings)
+          .set({ localCleanedAt: new Date() })
+          .where(eq(videoRecordings.id, row.recording_id)),
+      );
+    } catch {
+      continue;
+    }
     cleaned += 1;
   }
   return cleaned;
@@ -160,8 +170,16 @@ export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promi
 export async function processPendingDeletionAssets(
   config: VideoDeletionConfig,
 ): Promise<{ deleted: number; failed: number; skipped: number }> {
-  await cleanupLocalRecordings(config);
-  await cleanupWithdrawnRecordings(config);
+  try {
+    await cleanupLocalRecordings(config);
+  } catch (error) {
+    console.error('video local cleanup failed', error);
+  }
+  try {
+    await cleanupWithdrawnRecordings(config);
+  } catch (error) {
+    console.error('video withdrawal cleanup failed', error);
+  }
   const pending = await config.db.execute<PendingAsset>(
     sql`SELECT asset_id, org_id, recording_id, object_key, attempts FROM list_pending_video_deletion_assets()`,
   );
