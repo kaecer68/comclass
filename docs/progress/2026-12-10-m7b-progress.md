@@ -91,6 +91,7 @@
 - 以登入帳號持課堂 WS token 加入的訪客學生，可用該 token 換取 LiveKit token；token 的 sessionId／org 不符回 403。
 - 生產實測：教師以 Chrome 假攝影機加入，local video 1280×720 readyState=4；LiveKit Twirp 經 Caddy 回 401（路由可達）。
 - M7B-4／5：API 116、worker 30 測試綠；iPad WebKit／Pixel Chromium 設定檔 HLS seek 與字幕載入成功；生產撤回後 7 秒完成 18 件資產刪除。
-- 已知限制：尚無實體 iPadOS Safari／Android Chrome 裝置可測；TURN relay 30000–40000 埠映射尚未實機驗證。
+- 已知限制：尚無實體 iPadOS Safari／Android Chrome 裝置可測。
+- TURN relay 預設範圍為 30000–40000。曾嘗試在 compose 映射整段 1 萬個 UDP 埠，OrbStack 建立映射時卡住並使 LiveKit 無法啟動，已回復；需另設計 host network 或較小範圍映射，再以 NAT 後裝置驗證。
 - 修復 realtime room lease：最後一個 WebSocket 離線時釋放 Redis lease 與 actor，避免 2 replica 下其他節點永遠收到 4409；新增整合測試（owner 離線後另一節點可接手）。
 - M7B-0 全量 gates 綠；API 116、web 55、realtime 30、worker 23、db 8、contracts 33。
