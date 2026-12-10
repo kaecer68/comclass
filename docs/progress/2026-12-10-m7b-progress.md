@@ -28,6 +28,13 @@
 - `POST /api/v1/sessions/:id/livekit-token`
 - `POST /api/v1/videos/egress/webhook`（LiveKit JWT + sha256 驗簽）
 
+## M7B-2（施工中）
+
+- 新增 `livekit/egress` 服務與 `egress_out` 共享 volume；Egress 以 room composite 產生本地 HLS 到 `/out/<org>/<recording>/`。
+- LiveKit server webhook 指向 API `/api/v1/videos/egress/webhook`。
+- Worker 每 5 秒掃描 `processing` 錄影，將本地 HLS 上傳到 Garage 的 `recordings/<org>/<id>/hls/`，成功後標 `ready` 並寫入時長／大小；找不到檔案逾 60 分鐘標 `failed`。
+- 新增 migration 0022 `list_processing_video_recordings()` SECURITY DEFINER，供 worker 跨 org 取待處理清單。
+
 ## 決策
 
 - LiveKit 以單節點自架：TCP 7880/7881、UDP 7882、TURN UDP 3478；Caddy `handle_path /livekit/*` 去前綴。`LIVEKIT_URL` 用 HTTPS／WSS 公開路徑。
