@@ -24,6 +24,7 @@ function roleNavLinks(role: string) {
       { to: '/school/courses', label: '班級管理' },
       { to: '/school/users', label: '人員與角色' },
       { to: '/school/portfolios', label: '全校歷程' },
+      { to: '/school/ai', label: 'AI 治理' },
     ];
   }
   if (role === 'teacher') {

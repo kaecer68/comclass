@@ -1,6 +1,11 @@
 import type {
   LessonImportStatus,
   ImpactAttestationStatus,
+  AiAuditResponse,
+  AiByokList,
+  AiByokMetadata,
+  AiTaskRegistryEntry,
+  AiTaskRegistryList,
   AiTutorResponse,
   AiTutorSettings,
   AdminOrg,
@@ -409,6 +414,51 @@ export const apiClient = {
     authToken?: string | null,
   ) {
     return request<AiTutorResponse>('/ai/tutor', { method: 'POST', body: JSON.stringify(input) }, authToken);
+  },
+
+  getByokKeys(authToken?: string | null) {
+    return request<AiByokList>('/ai/byok', {}, authToken);
+  },
+
+  createByokKey(
+    input: { label: string; apiKey: string; provider?: string },
+    authToken?: string | null,
+  ) {
+    return request<AiByokMetadata>(
+      '/ai/byok',
+      { method: 'PUT', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  revokeByokKey(id: string, authToken?: string | null) {
+    return request<AiByokMetadata>(`/ai/byok/${id}`, { method: 'DELETE' }, authToken);
+  },
+
+  getAiRegistry(authToken?: string | null) {
+    return request<AiTaskRegistryList>('/admin/ai/registry', {}, authToken);
+  },
+
+  patchAiRegistry(
+    id: string,
+    input: {
+      enabled?: boolean;
+      approvalStatus?: 'approved' | 'pending' | 'blocked';
+      costTier?: 'low' | 'medium' | 'high';
+      notes?: string | null;
+    },
+    authToken?: string | null,
+  ) {
+    return request<AiTaskRegistryEntry>(
+      `/admin/ai/registry/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  getAiAudit(limit?: number, authToken?: string | null) {
+    const query = typeof limit === 'number' ? `?limit=${encodeURIComponent(String(limit))}` : '';
+    return request<AiAuditResponse>(`/admin/ai/audit${query}`, {}, authToken);
   },
 
   listImpactAttestations(authToken?: string | null) {

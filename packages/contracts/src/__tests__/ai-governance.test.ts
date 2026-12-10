@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AiAuditEventSchema,
+  AiAuditQuerySchema,
+  AiAuditResponseSchema,
   AiByokCreateSchema,
   AiByokMetadataSchema,
   AiStageSchema,
@@ -79,5 +82,59 @@ describe('M6-A AI 治理契約', () => {
         hintLevel: 3,
       }).hintLevel,
     ).toBe(3);
+  });
+
+  it('AiAuditResponseSchema 解析稽核摘要並拒絕敏感或未知欄位', () => {
+    const payload = {
+      windowDays: 7,
+      summary: {
+        total: 1,
+        blocked: 1,
+        allowed: 0,
+        byDecision: { blocked: 1 },
+        byEventType: { ai_tutor_chat: 1 },
+      },
+      events: [
+        {
+          id: '0193b6d1-0000-7000-8000-000000000005',
+          createdAt: '2026-12-10T00:00:00.000Z',
+          eventType: 'ai_tutor_chat',
+          taskKey: 'tutor_socratic',
+          model: null,
+          decision: 'blocked',
+          reason: 'precheck:prompt_injection',
+        },
+      ],
+    };
+    const parsed = AiAuditResponseSchema.parse(payload);
+    expect(parsed.summary.total).toBe(1);
+    expect(parsed.summary.blocked).toBe(1);
+    expect(parsed.events[0]?.decision).toBe('blocked');
+
+    // 頂層、summary 與事件層級都拒絕額外欄位
+    expect(AiAuditResponseSchema.safeParse({ ...payload, extra: true }).success).toBe(false);
+    expect(
+      AiAuditResponseSchema.safeParse({
+        ...payload,
+        summary: { ...payload.summary, secret: 1 },
+      }).success,
+    ).toBe(false);
+    const event = payload.events[0]!;
+    expect(AiAuditEventSchema.safeParse({ ...event, inputHash: 'abc' }).success).toBe(false);
+    expect(AiAuditEventSchema.safeParse({ ...event, outputHash: 'abc' }).success).toBe(false);
+    expect(AiAuditEventSchema.safeParse({ ...event, prompt: 'system prompt' }).success).toBe(false);
+    expect(AiAuditEventSchema.safeParse({ ...event, reply: '答案是 42' }).success).toBe(false);
+    expect(
+      AiAuditEventSchema.safeParse({ ...event, decision: 'unknown-decision' }).success,
+    ).toBe(true);
+  });
+
+  it('AiAuditQuerySchema 限制 limit 範圍並提供預設值', () => {
+    expect(AiAuditQuerySchema.parse({}).limit).toBe(50);
+    expect(AiAuditQuerySchema.parse({ limit: '10' }).limit).toBe(10);
+    expect(AiAuditQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(AiAuditQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
+    expect(AiAuditQuerySchema.safeParse({ limit: 'abc' }).success).toBe(false);
+    expect(AiAuditQuerySchema.safeParse({ limit: '1.5' }).success).toBe(false);
   });
 });
