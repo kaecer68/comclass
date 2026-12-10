@@ -5,7 +5,7 @@
 - **M7B-1（本次）**：資料模型、機構影音政策、錄影生命週期 API、播放 token、HLS proxy、字幕、補課指派與進度、撤回與刪除收據、教師錄影面板、學生課後回放頁。
 - **M7B-0（本次）**：LiveKit server 與 Caddy `/livekit` 路由、課堂 token API、教師／學生音視訊面板。Egress 共享 volume 與 worker 上傳仍待 M7B-2。
 - **M7B-2（待接）**：Egress 啟動／停止 websocket webhook、共享 volume、worker 上傳 Garage、失聯對帳。
-- **M7B-3（待接）**：STT adapter、VTT 產生、教師校訂。
+- **M7B-3（完成，main `744f71a`）**：音訊抽取、STT adapter、VTT、教師校訂；STT 未設定時不影響播放。
 - **M7B-4／5（部分完成）**：播放器、續看、缺席自動補課已做；iPadOS Safari／Android Chrome 實機與 24h 刪除 SLA 尚待驗。
 
 ## 已落地 API
@@ -38,6 +38,21 @@
 - PR #85：webhook `Authorization` 同時接受原始 JWT 與 `Bearer`；新增 `egress-init` 將 `egress_out` 交給 egress uid 1001，修正 `mkdir /out/<org>: permission denied`。
 - Worker 每 5 秒掃描 `processing` 錄影，將本地 HLS 上傳到 Garage 的 `recordings/<org>/<id>/hls/`，成功後標 `ready` 並寫入時長／大小；找不到檔案逾 60 分鐘標 `failed`。
 - 新增 migration 0022 `list_processing_video_recordings()` SECURITY DEFINER，供 worker 跨 org 取待處理清單。
+
+### M7B-3（完成，main `744f71a`）
+
+- PR #87：worker 以 ffmpeg 從本機 HLS 抽 16k mono WAV，呼叫 OpenAI 相容 `/audio/transcriptions`（`verbose_json`），產生 WebVTT 與逐字稿並上傳 Garage。
+- `video_captions` 獨立狀態：`pending → processing → ready/failed`；錄影 `ready` 不等待字幕，字幕失敗只影響字幕。
+- migration 0023 `list_caption_pending_video_recordings()`：worker 跨 org 取 3 筆待產字幕錄影。
+- API：`GET /videos/:id/captions/:language/source`、`PATCH /videos/:id/captions/:language`；教師可校訂 VTT，契約驗證時間碼格式、遞增與非空文字。
+- Web：錄影面板顯示字幕狀態與「校訂字幕」編輯器。
+- `STT_BASE_URL/API_KEY/MODEL/LANGUAGE` 留空即停用；worker image 已含 ffmpeg。
+
+#### M7B-3 生產 E2E（2026-12-10）
+
+- 以本機 mock STT（`/v1/audio/transcriptions`）實測錄影 `8bf1c921...`：worker 抽出 1,851,452 bytes WAV、收到 segments、上傳 `recordings/.../captions/zh-TW.vtt`。
+- DB `captions_status=ready`、`video_captions.status=ready`；playback session 回傳字幕 URL，GET VTT 200，內容含 `00:00:00.000 --> 00:00:03.000`。
+- 測試後已移除 mock 設定與假字幕資料，`captions_status` 回到 `pending`。
 
 ### M7B-2 生產 E2E（2026-12-10）
 
