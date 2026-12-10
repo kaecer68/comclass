@@ -1,0 +1,151 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import {
+  createDb,
+  lessons,
+  organizations,
+  sessions,
+  users,
+  videoDeletionAssets,
+  videoRecordings,
+  withTenantContext,
+} from '@comclass/db';
+import { deletionRetryDelayMs, processPendingDeletionAssets } from '../video-deletion.js';
+
+const ORG_ID = '0193f900-0000-7000-8000-000000000001';
+const USER_ID = '0193f900-0000-7000-8000-000000000002';
+const LESSON_ID = '0193f900-0000-7000-8000-000000000003';
+const SESSION_ID = '0193f900-0000-7000-8000-000000000004';
+const RECORDING_ID = '0193f900-0000-7000-8000-000000000005';
+const ASSET_OK = '0193f900-0000-7000-8000-000000000006';
+const ASSET_FAIL = '0193f900-0000-7000-8000-000000000007';
+
+describe('video deletion queue', () => {
+  const dbUrl =
+    process.env.TEST_DATABASE_URL ??
+    'postgres://comclass_app:comclass_app@localhost:5432/comclass_test';
+  const { db, pool } = createDb(dbUrl);
+  let shouldFail = true;
+  const deleted: string[] = [];
+
+  beforeAll(async () => {
+    await db
+      .insert(organizations)
+      .values({
+        id: ORG_ID,
+        slug: 'video-deletion-org',
+        name: 'Video Deletion',
+        plan: 'free_edu',
+      })
+      .onConflictDoNothing();
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx.delete(videoRecordings).where(eq(videoRecordings.sessionId, SESSION_ID));
+      await tx.delete(sessions).where(eq(sessions.id, SESSION_ID));
+      await tx.delete(lessons).where(eq(lessons.id, LESSON_ID));
+      await tx.delete(users).where(eq(users.id, USER_ID));
+      await tx.insert(users).values({
+        id: USER_ID,
+        orgId: ORG_ID,
+        email: 'deletion-teacher@edu.tw',
+        displayName: '刪除老師',
+        role: 'teacher',
+      });
+      await tx.insert(lessons).values({
+        id: LESSON_ID,
+        orgId: ORG_ID,
+        authorId: USER_ID,
+        title: '刪除測試',
+        subject: '資訊',
+        gradeBand: '高中',
+        astJson: { schemaVersion: 1, blocks: [] },
+        visibility: 'private',
+        contentLicense: 'all_rights_reserved',
+      });
+      await tx.insert(sessions).values({
+        id: SESSION_ID,
+        orgId: ORG_ID,
+        lessonId: LESSON_ID,
+        lessonSnapshotJson: { schemaVersion: 1, blocks: [] },
+        leadTeacherId: USER_ID,
+        status: 'ended',
+        joinCode: 'DEL001',
+        pairingCode: 'DEL002',
+        pairingExpiresAt: new Date(Date.now() + 60_000),
+      });
+      await tx.insert(videoRecordings).values({
+        id: RECORDING_ID,
+        orgId: ORG_ID,
+        sessionId: SESSION_ID,
+        createdBy: USER_ID,
+        title: '待刪除錄影',
+        status: 'withdrawn',
+        withdrawnAt: new Date(),
+        hlsPrefix: 'recordings/test/hls/',
+      });
+      await tx.insert(videoDeletionAssets).values([
+        {
+          id: ASSET_OK,
+          orgId: ORG_ID,
+          recordingId: RECORDING_ID,
+          objectKey: 'recordings/test/hls/ok.ts',
+          kind: 'hls',
+        },
+        {
+          id: ASSET_FAIL,
+          orgId: ORG_ID,
+          recordingId: RECORDING_ID,
+          objectKey: 'recordings/test/hls/fail.ts',
+          kind: 'hls',
+        },
+      ]);
+    });
+  });
+
+  afterAll(async () => {
+    await db.delete(organizations).where(eq(organizations.id, ORG_ID));
+    await pool.end();
+  });
+
+  it('重試失敗資產，全部刪除後才標 deleted', async () => {
+    const store = {
+      async deleteObject(key: string) {
+        if (shouldFail && key.includes('fail')) throw new Error('S3 暫時失敗');
+        deleted.push(key);
+      },
+    };
+    const first = await processPendingDeletionAssets({ db, store });
+    expect(first.failed).toBeGreaterThanOrEqual(1);
+    expect(first.deleted).toBeGreaterThanOrEqual(1);
+    let recording = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx.select().from(videoRecordings).where(eq(videoRecordings.id, RECORDING_ID)),
+    );
+    expect(recording[0]?.status).toBe('withdrawn');
+
+    shouldFail = false;
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx
+        .update(videoDeletionAssets)
+        .set({ nextAttemptAt: new Date(Date.now() - 1000) })
+        .where(eq(videoDeletionAssets.id, ASSET_FAIL));
+    });
+    const second = await processPendingDeletionAssets({ db, store });
+    expect(second.deleted).toBeGreaterThanOrEqual(1);
+    recording = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx.select().from(videoRecordings).where(eq(videoRecordings.id, RECORDING_ID)),
+    );
+    expect(recording[0]?.status).toBe('deleted');
+    const assets = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx.select().from(videoDeletionAssets).where(eq(videoDeletionAssets.recordingId, RECORDING_ID)),
+    );
+    expect(assets.every((asset) => asset.status === 'deleted')).toBe(true);
+    expect(deleted).toEqual(
+      expect.arrayContaining(['recordings/test/hls/ok.ts', 'recordings/test/hls/fail.ts']),
+    );
+  });
+
+  it('退避時間遞增且不超過 24 小時', () => {
+    expect(deletionRetryDelayMs(1)).toBe(2 * 60 * 1000);
+    expect(deletionRetryDelayMs(2)).toBe(4 * 60 * 1000);
+    expect(deletionRetryDelayMs(20)).toBe(24 * 60 * 60 * 1000);
+  });
+});

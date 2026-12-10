@@ -114,12 +114,26 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
     try {
       const receipt = await apiClient.withdrawRecording(recording.id, token);
       toast.show({
-        title: receipt.status === 'deleted' ? '已撤回並刪除' : '已撤回，刪除待重試',
-        variant: receipt.status === 'deleted' ? 'success' : 'error',
+        title: receipt.status === 'deleted' ? '已撤回並刪除' : '已撤回，24 小時內完成刪除',
+        variant: 'success',
       });
       await load();
     } catch (error) {
       toast.show({ title: '撤回失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function retryDelete(recording: VideoRecording) {
+    const token = getToken();
+    if (!token) return;
+    setBusyId(recording.id);
+    try {
+      await apiClient.retryRecordingDeletion(recording.id, token);
+      toast.show({ title: '已重新排入刪除佇列', variant: 'success' });
+    } catch (error) {
+      toast.show({ title: '重試刪除失敗', description: getErrorMessage(error), variant: 'error' });
     } finally {
       setBusyId(null);
     }
@@ -237,6 +251,16 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     onClick={() => void withdraw(recording)}
                   >
                     撤回
+                  </Button>
+                ) : null}
+                {recording.status === 'withdrawn' ? (
+                  <Button
+                    variant="ghost"
+                    className="min-h-12"
+                    disabled={busyId === recording.id}
+                    onClick={() => void retryDelete(recording)}
+                  >
+                    重試刪除
                   </Button>
                 ) : null}
               </div>

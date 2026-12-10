@@ -343,11 +343,21 @@ describe('M7B 錄影、播放與補課後端', () => {
       payload: {},
     });
     expect(withdrawn.statusCode).toBe(200);
-    expect(withdrawn.json().status).toBe('deleted');
-    expect(withdrawn.json().assets.every((asset: { status: string }) => asset.status === 'deleted')).toBe(
-      true,
-    );
-    expect(deleted.length).toBeGreaterThanOrEqual(3);
+    expect(withdrawn.json().status).toBe('withdrawn');
+    expect(withdrawn.json().deletionDueAt).toBeTruthy();
+    expect(
+      withdrawn.json().assets.every((asset: { status: string }) => asset.status === 'pending'),
+    ).toBe(true);
+    expect(deleted.length).toBe(0);
+
+    const retry = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/delete-retry`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(retry.statusCode).toBe(200);
+    expect(retry.json().status).toBe('withdrawn');
 
     const afterWithdraw = await app.inject({ method: 'GET', url: session.url });
     expect(afterWithdraw.statusCode).toBe(404);

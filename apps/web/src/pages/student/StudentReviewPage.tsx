@@ -70,7 +70,12 @@ export function StudentReviewPage() {
                 </span>
               ) : null}
             </div>
-            <VideoPlayer recordingId={selected.id} title={selected.title} />
+            <VideoPlayer
+              recordingId={selected.id}
+              title={selected.title}
+              initialSeconds={selectedMakeup?.watchedSeconds ?? 0}
+              trackProgress={Boolean(selectedMakeup)}
+            />
           </GlassPanel>
         ) : (
           <GlassPanel className="rounded-3xl p-6">

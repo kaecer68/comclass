@@ -906,7 +906,7 @@ export function registerVideoRoutes(
       await deps.egress.stop(loaded.egressId).catch(() => undefined);
     }
     if (!deps.videoStore) return receiptFor(deps.db, auth, loaded.id);
-    await deleteAssets(deps, auth, loaded);
+    await enqueueDeletionAssets(deps, auth, loaded);
     return receiptFor(deps.db, auth, loaded.id);
   });
 
@@ -916,6 +916,37 @@ export function registerVideoRoutes(
     const params = VideoParamsSchema.safeParse(request.params);
     if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
     return receiptFor(deps.db, auth, params.data.id);
+  });
+
+  app.post('/api/v1/videos/:id/delete-retry', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+    const loaded = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => loadManagedRecording(tx, auth, params.data.id),
+    );
+    if (loaded.status === 'deleted') return receiptFor(deps.db, auth, loaded.id);
+    if (loaded.status !== 'withdrawn') {
+      throw new AppError('CONFLICT', '只有已撤回錄影可重試刪除', 409);
+    }
+    if (deps.videoStore) await enqueueDeletionAssets(deps, auth, loaded);
+    await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+      await tx
+        .update(videoDeletionAssets)
+        .set({
+          status: 'pending',
+          attempts: 0,
+          lastError: null,
+          nextAttemptAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(videoDeletionAssets.recordingId, loaded.id));
+      await writeAudit(tx, auth, 'video.recording.delete_retried', loaded.id, {});
+    });
+    return receiptFor(deps.db, auth, loaded.id);
   });
 
   app.get('/api/v1/videos/:id/hls/*', async (request, reply) => {
@@ -1210,6 +1241,9 @@ async function receiptFor(db: Database, auth: AuthClaims, recordingId: string) {
       status: recording.status,
       withdrawnAt: recording.withdrawnAt?.toISOString() ?? null,
       deletedAt: recording.deletedAt?.toISOString() ?? null,
+      deletionDueAt: recording.withdrawnAt
+        ? new Date(recording.withdrawnAt.getTime() + 24 * 60 * 60 * 1000).toISOString()
+        : null,
       assets: assets.map((asset) => ({
         objectKey: asset.objectKey,
         kind: asset.kind,
@@ -1222,7 +1256,7 @@ async function receiptFor(db: Database, auth: AuthClaims, recordingId: string) {
   });
 }
 
-async function deleteAssets(
+async function enqueueDeletionAssets(
   deps: { db: Database; jwtSecret: string; videoStore?: VideoStore },
   auth: AuthClaims,
   recording: RecordingRow,
@@ -1250,77 +1284,39 @@ async function deleteAssets(
   }
 
   await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+    const now = new Date();
     for (const [key, kind] of keys) {
       await tx
         .insert(videoDeletionAssets)
-        .values({ orgId: auth.orgId, recordingId: recording.id, objectKey: key, kind })
+        .values({
+          orgId: auth.orgId,
+          recordingId: recording.id,
+          objectKey: key,
+          kind,
+          nextAttemptAt: now,
+          updatedAt: now,
+        })
         .onConflictDoNothing();
     }
-  });
-
-  let failed = 0;
-  for (const [key] of keys) {
-    try {
-      await store.deleteObject(key);
-      await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-        await tx
-          .update(videoDeletionAssets)
-          .set({
-            status: 'deleted',
-            deletedAt: new Date(),
-            attempts: sql`${videoDeletionAssets.attempts} + 1`,
-            lastError: null,
-          })
-          .where(
-            and(
-              eq(videoDeletionAssets.recordingId, recording.id),
-              eq(videoDeletionAssets.objectKey, key),
-            ),
-          );
-      });
-    } catch (error) {
-      failed += 1;
-      await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-        await tx
-          .update(videoDeletionAssets)
-          .set({
-            status: 'failed',
-            attempts: sql`${videoDeletionAssets.attempts} + 1`,
-            lastError: error instanceof Error ? error.message : '刪除失敗',
-          })
-          .where(
-            and(
-              eq(videoDeletionAssets.recordingId, recording.id),
-              eq(videoDeletionAssets.objectKey, key),
-            ),
-          );
-      });
-    }
-  }
-
-  await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-    const assets = await tx
-      .select()
-      .from(videoDeletionAssets)
-      .where(eq(videoDeletionAssets.recordingId, recording.id));
-    const allDeleted = failed === 0 && assets.every((asset) => asset.status === 'deleted');
-    const receipt = {
-      recordingId: recording.id,
-      assets: assets.map((asset) => ({
-        objectKey: asset.objectKey,
-        kind: asset.kind,
-        status: asset.status,
-        deletedAt: asset.deletedAt?.toISOString() ?? null,
-      })),
-      completedAt: allDeleted ? new Date().toISOString() : null,
-    };
+    const dueAt = recording.withdrawnAt
+      ? new Date(recording.withdrawnAt.getTime() + 24 * 60 * 60 * 1000).toISOString()
+      : null;
     await tx
       .update(videoRecordings)
       .set({
-        status: allDeleted ? 'deleted' : 'withdrawn',
-        deleteReceiptJson: receipt,
-        deletedAt: allDeleted ? new Date() : null,
-        updatedAt: new Date(),
+        deleteReceiptJson: {
+          recordingId: recording.id,
+          assets: [...keys].map(([objectKey, kind]) => ({
+            objectKey,
+            kind,
+            status: 'pending',
+            deletedAt: null,
+          })),
+          deletionDueAt: dueAt,
+          completedAt: null,
+          queuedAt: now.toISOString(),
+        },
+        updatedAt: now,
       })
       .where(eq(videoRecordings.id, recording.id));
   });
