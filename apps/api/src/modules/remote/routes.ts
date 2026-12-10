@@ -746,6 +746,7 @@ export function registerRemoteRoutes(
               and(
                 eq(sessionParticipants.sessionId, session.id),
                 eq(sessionParticipants.userId, params.data.userId),
+                eq(sessionParticipants.nodeRole, 'student'),
               ),
             );
           if (!participantRows[0]) {
@@ -961,6 +962,9 @@ async function admitWaiting(
 }> {
   return withTenantContext(db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
     const session = await loadManagedSession(tx, auth, sessionId);
+    if (session.status === 'ended') {
+      throw new AppError('CONFLICT', '課堂已結束，不可再核准遠距參與', 409);
+    }
     const waitingRows = await tx
       .select()
       .from(sessionWaitingRoom)

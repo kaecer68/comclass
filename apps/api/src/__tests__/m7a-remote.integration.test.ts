@@ -387,6 +387,22 @@ describe('M7A 遠距參與後端', () => {
     expect(rejectThenAdmit.statusCode).toBe(409);
   });
 
+  it('課堂結束後不可再核准遠距等候', async () => {
+    const fixture = await createFixture();
+    const { joinBody } = await inviteAndJoin(fixture, 0);
+
+    const ended = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${fixture.sessionId}/end`,
+      headers: { authorization: `Bearer ${fixture.teacherToken}` },
+    });
+    expect(ended.statusCode).toBe(200);
+    expect(ended.json().status).toBe('ended');
+
+    const denied = await admit(fixture, joinBody.waitingId);
+    expect(denied.statusCode).toBe(409);
+  });
+
   it('出席區間分鐘、離場結算與教師覆核', async () => {
     const fixture = await createFixture();
     const { student, joinBody } = await inviteAndJoin(fixture, 0);
