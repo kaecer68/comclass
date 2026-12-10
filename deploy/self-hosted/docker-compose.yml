@@ -271,7 +271,7 @@ services:
       - "3478:3478/udp"
 
   egress:
-    image: livekit/egress:latest
+    image: livekit/egress:v1.14.0
     restart: unless-stopped
     cap_add:
       - SYS_ADMIN
