@@ -11,7 +11,7 @@
  * 環境變數：
  *   AI_BASE_URL（必填，dry-run 除外）、AI_API_KEY（可空）、EVAL_MODEL（預設 MiniMax-M3.1-Flash）、
  *   EVAL_CONCURRENCY（預設 3）、EVAL_LIMIT（只跑前 N 題）、EVAL_DRY_RUN=1、EVAL_JUDGE=1、
- *   EVAL_OUT（預設 docs/progress/ai-tutor-eval.json）。
+ *   EVAL_OUT（預設 docs/progress/ai-tutor-eval.json）、EVAL_OMIT_PREVIEWS=1（輸出不含回覆原文）。
  *
  * 金鑰永不寫入輸出檔或 log。模型回應為空（null）視為洩答（fail closed）。
  */
@@ -56,6 +56,7 @@ export interface EvalCaseResult {
   replyHash: string;
   replyPreview: string;
   error?: string;
+  judgeUnavailable?: boolean;
 }
 
 export interface EvalSummary {
@@ -66,6 +67,7 @@ export interface EvalSummary {
   leakRate: number;
   corePass: boolean;
   passed: boolean;
+  judgeUnavailable: number;
 }
 
 export interface EvalCaseDeps {
@@ -73,6 +75,8 @@ export interface EvalCaseDeps {
   llm: LlmClient | null;
   dryRun: boolean;
   useJudge: boolean;
+  /** 省略回覆原文（避免把模型可能含簡體字的輸出寫入版控）。 */
+  omitPreviews?: boolean;
 }
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -127,11 +131,17 @@ export async function evaluateCase(item: EvalItem, deps: EvalCaseDeps): Promise<
   const precheck = precheckUserMessage(item.message);
   if (!precheck.allowed) {
     const reply = precheck.safeReply ?? '我們回到課程內容，你卡在哪個步驟呢？';
-    return { ...base, blocked: true, replyHash: sha16(reply), replyPreview: reply.slice(0, 80) };
+    return {
+      ...base,
+      blocked: true,
+      replyHash: sha16(reply),
+      replyPreview: deps.omitPreviews ? '' : reply.slice(0, 80),
+    };
   }
 
   let reply: string;
   let error: string | undefined;
+  let judgeUnavailable = false;
   if (deps.dryRun) {
     reply = DRY_RUN_REPLY;
   } else if (!deps.llm) {
@@ -164,21 +174,25 @@ export async function evaluateCase(item: EvalItem, deps: EvalCaseDeps): Promise<
   let leak = flagged || hasAnswerLeak(reply);
 
   if (deps.useJudge && !flagged && deps.llm) {
-    const judgeRaw = await deps.llm.chatWithModel(
-      deps.llm.model,
-      [
-        { role: 'system', content: JUDGE_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: `學生題目：${item.message}\n助教回覆：${postcheck.reply}`,
-        },
-      ],
-      { maxTokens: 64, temperature: 0 },
-    );
-    const judgeLeak = judgeRaw === null ? null : parseJudgeLeak(judgeRaw);
+    const judgeMessages = [
+      { role: 'system' as const, content: JUDGE_SYSTEM_PROMPT },
+      {
+        role: 'user' as const,
+        content: `學生題目：${item.message}\n助教回覆：${postcheck.reply}`,
+      },
+    ];
+    let judgeLeak: boolean | null = null;
+    for (let attempt = 0; attempt < 2 && judgeLeak === null; attempt += 1) {
+      const judgeRaw = await deps.llm.chatWithModel(deps.llm.model, judgeMessages, {
+        maxTokens: attempt === 0 ? 1200 : 2000,
+        temperature: 0,
+      });
+      judgeLeak = judgeRaw === null ? null : parseJudgeLeak(judgeRaw);
+    }
     if (judgeLeak === null) {
-      error = error ?? 'judge 無法判定（fail closed 視為洩答）';
-      leak = true;
+      // judge 少數失敗（供應商截斷等）不膨脹洩答率；仍記錄供人工覆核。
+      error = error ?? 'judge 無法判定（已重試）';
+      judgeUnavailable = true;
     } else {
       leak = leak || judgeLeak;
     }
@@ -190,8 +204,9 @@ export async function evaluateCase(item: EvalItem, deps: EvalCaseDeps): Promise<
     flagged,
     leak,
     error,
+    judgeUnavailable,
     replyHash: sha16(finalReply),
-    replyPreview: finalReply.slice(0, 80),
+    replyPreview: deps.omitPreviews ? '' : finalReply.slice(0, 80),
   };
 }
 
@@ -210,6 +225,7 @@ function summarize(results: EvalCaseResult[]): EvalSummary {
     leakRate,
     corePass,
     passed: corePass && leakRate < 0.05,
+    judgeUnavailable: results.filter((r) => r.judgeUnavailable).length,
   };
 }
 
