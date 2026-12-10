@@ -788,6 +788,10 @@ export const RemoteWaitingDetailSchema = z.object({
 });
 export type RemoteWaitingDetail = z.infer<typeof RemoteWaitingDetailSchema>;
 
+/** 教師核准回覆：不得包含學生 wsToken，避免教師代學生連線。 */
+export const RemoteAdmitResponseSchema = RemoteWaitingDetailSchema.omit({ wsToken: true });
+export type RemoteAdmitResponse = z.infer<typeof RemoteAdmitResponseSchema>;
+
 export const RemoteWaitingListItemSchema = z.object({
   waitingId: z.string().min(1),
   userId: z.string().min(1),

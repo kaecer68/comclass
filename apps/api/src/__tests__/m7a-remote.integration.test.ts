@@ -321,7 +321,16 @@ describe('M7A 遠距參與後端', () => {
     expect(firstAdmit.statusCode).toBe(200);
     const firstBody = firstAdmit.json();
     expect(firstBody.status).toBe('admitted');
-    const claims = await verifyToken(firstBody.wsToken, SECRET);
+    expect(firstBody.wsToken).toBeUndefined();
+
+    const studentDetail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/remote/waiting/${joinBody.waitingId}`,
+      headers: { authorization: `Bearer ${student.token}` },
+    });
+    expect(studentDetail.statusCode).toBe(200);
+    expect(studentDetail.json().status).toBe('admitted');
+    const claims = await verifyToken(studentDetail.json().wsToken, SECRET);
     expect(claims.role).toBe('student');
     expect(claims.sub).toBe(student.id);
     expect(claims.nodeRole).toBe('student');
@@ -387,6 +396,16 @@ describe('M7A 遠距參與後端', () => {
     expect(rejectThenAdmit.statusCode).toBe(409);
   });
 
+  it('重發邀請撤銷舊邀請後，舊等候不可再核准', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+
+    const resent = await invite(fixture, [student.id]);
+    expect(resent.statusCode).toBe(201);
+    const denied = await admit(fixture, joinBody.waitingId);
+    expect(denied.statusCode).toBe(409);
+  });
+
   it('課堂結束後不可再核准遠距等候', async () => {
     const fixture = await createFixture();
     const { joinBody } = await inviteAndJoin(fixture, 0);
@@ -401,6 +420,22 @@ describe('M7A 遠距參與後端', () => {
 
     const denied = await admit(fixture, joinBody.waitingId);
     expect(denied.statusCode).toBe(409);
+  });
+
+  it('邀請後被移出名冊，核准時拒絕', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+
+    await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx.execute(
+          sql`DELETE FROM course_enrollments WHERE course_id = ${fixture.courseId} AND user_id = ${student.id}`,
+        ),
+    );
+    const denied = await admit(fixture, joinBody.waitingId);
+    expect(denied.statusCode).toBe(403);
   });
 
   it('出席區間分鐘、離場結算與教師覆核', async () => {

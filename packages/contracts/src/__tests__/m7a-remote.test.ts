@@ -4,6 +4,7 @@ import {
   InternalParticipantSchema,
   RemoteInviteCreateSchema,
   RemoteJoinSchema,
+  RemoteAdmitResponseSchema,
   WsClientCommandSchema,
 } from '../index.js';
 
@@ -41,6 +42,18 @@ describe('M7A 遠距參與契約', () => {
     expect(RemoteJoinSchema.safeParse({ token: 'short' }).success).toBe(false);
     expect(AttendanceUpdateSchema.safeParse({ mode: 'excused', reason: '病假' }).success).toBe(true);
     expect(AttendanceUpdateSchema.safeParse({ mode: 'unknown' }).success).toBe(false);
+  });
+
+  it('教師核准回覆不含學生 wsToken', () => {
+    const parsed = RemoteAdmitResponseSchema.parse({
+      waitingId: 'w1',
+      sessionId: 's1',
+      status: 'admitted',
+      participantId: 'p1',
+      decidedAt: null,
+      wsToken: 'should-be-stripped',
+    });
+    expect(parsed).not.toHaveProperty('wsToken');
   });
 
   it('發言權 WS 指令可解析', () => {

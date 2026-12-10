@@ -7,6 +7,7 @@ import {
   AttendanceUpdateSchema,
   RemoteInviteCreateSchema,
   RemoteInviteListSchema,
+  RemoteAdmitResponseSchema,
   RemoteJoinResponseSchema,
   RemoteJoinSchema,
   RemoteLeaveResponseSchema,
@@ -137,10 +138,33 @@ function attendanceMinutes(
   const cap = Math.min(Date.now(), sessionEndedAt?.getTime() ?? Number.POSITIVE_INFINITY);
   let totalMs = 0;
   for (const interval of intervals) {
-    const end = interval.leftAt ? interval.leftAt.getTime() : cap;
+    const end = Math.min(interval.leftAt?.getTime() ?? cap, cap);
     totalMs += Math.max(0, end - interval.joinedAt.getTime());
   }
   return Math.floor(totalMs / 60_000);
+}
+
+async function assertStillEnrolled(
+  tx: TenantTransaction,
+  session: { courseId: string | null },
+  userId: string,
+): Promise<void> {
+  if (!session.courseId) {
+    throw new AppError('FORBIDDEN', '此課堂未綁定班級名冊', 403);
+  }
+  const rows = await tx
+    .select({ id: courseEnrollments.id })
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.courseId, session.courseId),
+        eq(courseEnrollments.userId, userId),
+        eq(courseEnrollments.courseRole, 'student'),
+      ),
+    );
+  if (!rows[0]) {
+    throw new AppError('FORBIDDEN', '學生已不在本班名冊，邀請失效', 403);
+  }
 }
 
 export function registerRemoteRoutes(
@@ -291,7 +315,7 @@ export function registerRemoteRoutes(
           }
 
           const sessionRows = await tx
-            .select({ id: sessions.id, status: sessions.status })
+            .select({ id: sessions.id, status: sessions.status, courseId: sessions.courseId })
             .from(sessions)
             .where(eq(sessions.id, invite.sessionId));
           const session = sessionRows[0];
@@ -299,6 +323,7 @@ export function registerRemoteRoutes(
           if (session.status === 'ended') {
             throw new AppError('CONFLICT', '課堂已結束', 409);
           }
+          await assertStillEnrolled(tx, session, auth.sub);
 
           const existingRows = await tx
             .select()
@@ -463,27 +488,13 @@ export function registerRemoteRoutes(
       }
 
       const admitted = await admitWaiting(deps.db, auth, params.data.id, params.data.waitingId);
-      const wsToken = await signToken(
-        {
-          sub: admitted.userId,
-          orgId: auth.orgId,
-          role: 'student',
-          sessionId: admitted.sessionId,
-          participantId: admitted.participantId,
-          nodeRole: 'student',
-          displayName: admitted.displayName,
-          anonAlias: admitted.anonAlias,
-          inPhysicalRoom: false,
-        },
-        deps.jwtSecret,
-      );
+      // 學生 wsToken 只由學生本人的 waiting status 端點取得，不得回給教師。
       return reply.send(
-        RemoteWaitingDetailSchema.parse({
+        RemoteAdmitResponseSchema.parse({
           waitingId: admitted.waitingId,
           sessionId: admitted.sessionId,
           status: 'admitted',
           participantId: admitted.participantId,
-          wsToken,
           decidedAt: admitted.decidedAt,
         }),
       );
@@ -984,6 +995,19 @@ async function admitWaiting(
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${session.id}, 0))`,
     );
+
+    const inviteRows = await tx
+      .select()
+      .from(sessionRemoteInvites)
+      .where(eq(sessionRemoteInvites.id, waiting.inviteId))
+      .for('update');
+    const invite = inviteRows[0];
+    if (!invite) throw new AppError('NOT_FOUND', '找不到邀請', 404);
+    if (waiting.status !== 'admitted' && invite.status !== 'pending') {
+      throw new AppError('CONFLICT', '邀請已失效，請重新發送', 409);
+    }
+    await assertStillEnrolled(tx, session, waiting.userId);
+
     const participantRows = await tx
       .select()
       .from(sessionParticipants)
