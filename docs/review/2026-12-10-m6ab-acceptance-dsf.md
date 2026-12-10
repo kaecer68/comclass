@@ -4,7 +4,7 @@
 
 審查者：**deepseek-v4.1-flash**（本次替代審查）
 
-替代原因：依本次任務指示，原定 MiniMax-M4 與 kimi-k3 曾嘗試，但供應商回 **429 額度上限**而失敗；本報告由 deepseek-v4.1-flash 完成。檔名沿用原定的 `...-k3.md`，以維持交付路徑一致。
+替代原因：依本次任務指示，原定 MiniMax-M4 與 kimi-k3 曾嘗試，但供應商回 **429 額度上限**而失敗；本報告由 deepseek-v4.1-flash 完成。檔名標示實際審查者 `...-dsf.md`，避免與 k3 混淆。
 
 審查基線：`main` `f7ed351`（`fix(web): hide revoke action for revoked BYOK keys and record M6-D production verification (#69)`）。
 
