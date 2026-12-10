@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage.js';
 import { LandingPage } from './pages/LandingPage.js';
 import { LessonEditorPage } from './pages/LessonEditorPage.js';
@@ -15,6 +15,7 @@ import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage.js';
 import { TeacherCoursesPage } from './pages/teacher/TeacherCoursesPage.js';
 import { TeacherLessonsPage } from './pages/teacher/TeacherLessonsPage.js';
 import { TeacherImpactPage } from './pages/teacher/TeacherImpactPage.js';
+import { ImpactVerifyPage } from './pages/ImpactVerifyPage.js';
 import { TeacherSessionsPage } from './pages/teacher/TeacherSessionsPage.js';
 import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage.js';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage.js';
@@ -28,9 +29,15 @@ import { ParentReportsPage } from './pages/parent/ParentReportsPage.js';
 const SCHOOL_ROLES = ['super_admin', 'org_admin'] as const;
 const TEACHER_ROLES = ['super_admin', 'org_admin', 'teacher'] as const;
 
+function ImpactVerifyPageRoute() {
+  const { id } = useParams<{ id: string }>();
+  return <ImpactVerifyPage id={id ?? ''} />;
+}
+
 export function App() {
   return (
     <Routes>
+      <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
 

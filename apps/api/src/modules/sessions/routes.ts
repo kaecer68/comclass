@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   courseEnrollments,
@@ -631,7 +631,7 @@ export function registerSessionRoutes(
             if (!session.startedAt) set.startedAt = new Date();
           } else if (body.status === 'pre_class' && !session.activeBlockId) {
             set.activeBlockId = firstPreClass;
-          } else if (body.status === 'ended') {
+          } else if (body.status === 'ended' && !session.endedAt) {
             set.endedAt = new Date();
           }
 
@@ -645,9 +645,14 @@ export function registerSessionRoutes(
               activeBlockId: sessions.activeBlockId,
               startedAt: sessions.startedAt,
               endedAt: sessions.endedAt,
+              orgId: sessions.orgId,
+              lessonId: sessions.lessonId,
+              courseId: sessions.courseId,
+              leadTeacherId: sessions.leadTeacherId,
             });
           const row = rows[0];
           if (!row) throw new AppError('INTERNAL_ERROR', '更新課堂狀態失敗', 500);
+          if (body.status === 'ended') await computeSessionMetrics(tx, row);
           return {
             id: row.id,
             status: row.status,
@@ -735,7 +740,11 @@ export function registerSessionRoutes(
           .update(sessions)
           .set({ status: 'ended', endedAt: new Date() })
           .where(
-            and(eq(sessions.id, params.data.id), eq(sessions.leadTeacherId, auth.sub)),
+            and(
+              eq(sessions.id, params.data.id),
+              eq(sessions.leadTeacherId, auth.sub),
+              ne(sessions.status, 'ended'),
+            ),
           )
           .returning({
             id: sessions.id,
@@ -748,7 +757,13 @@ export function registerSessionRoutes(
             endedAt: sessions.endedAt,
           });
         if (updated[0]) await computeSessionMetrics(tx, updated[0]);
-        return updated;
+        if (updated[0]) return updated;
+        // 已結束課堂不得覆寫 endedAt（防重呼延長時長）；直接回現有結果
+        const existing = await tx
+          .select({ id: sessions.id, status: sessions.status })
+          .from(sessions)
+          .where(and(eq(sessions.id, params.data.id), eq(sessions.leadTeacherId, auth.sub)));
+        return existing;
       },
     );
     const row = rows[0];

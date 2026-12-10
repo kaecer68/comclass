@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   ImpactAttestationCreateSchema,
@@ -83,6 +83,28 @@ export function registerImpactRoutes(
     },
   );
 
+  app.get('/api/v1/impact/attestations', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const rows = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) =>
+        tx
+          .select()
+          .from(impactAttestations)
+          .where(
+            and(
+              eq(impactAttestations.orgId, auth.orgId),
+              eq(impactAttestations.userId, auth.sub),
+            ),
+          )
+          .orderBy(desc(impactAttestations.createdAt))
+          .limit(20),
+    );
+    return reply.send(rows.map(toStatus));
+  });
+
   app.get('/api/v1/impact/attestations/:id', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
@@ -152,7 +174,12 @@ export function registerImpactRoutes(
     if (!row?.pdfKey) {
       return reply.status(404).send(createApiError('NOT_FOUND', '找不到證明 PDF', request.id));
     }
-    const pdf = await deps.media.getTempObject(row.pdfKey);
+    let pdf: Buffer;
+    try {
+      pdf = await deps.media.getTempObject(row.pdfKey);
+    } catch {
+      return reply.status(404).send(createApiError('NOT_FOUND', '證明 PDF 已不存在', request.id));
+    }
     reply.header('content-type', 'application/pdf');
     reply.header('content-disposition', `inline; filename="impact-${row.id}.pdf"`);
     return reply.send(pdf);
