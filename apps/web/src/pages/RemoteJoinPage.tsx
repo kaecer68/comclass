@@ -23,6 +23,7 @@ export function RemoteJoinPage() {
   const [busy, setBusy] = useState(false);
   const waitingIdRef = useRef<string | null>(null);
   const joinedRef = useRef(false);
+  const pollFailureRef = useRef(0);
 
   const returnTo = `/remote/join${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 
@@ -71,6 +72,7 @@ export function RemoteJoinPage() {
         .getRemoteWaiting(waitingId)
         .then((detail) => {
           if (cancelled) return;
+          pollFailureRef.current = 0;
           if (detail.status === 'admitted') {
             if (!detail.wsToken) {
               setPhase('error');
@@ -91,11 +93,19 @@ export function RemoteJoinPage() {
         })
         .catch((error) => {
           if (cancelled) return;
-          toast.show({
-            title: '等候狀態更新失敗',
-            description: getErrorMessage(error),
-            variant: 'error',
-          });
+          pollFailureRef.current += 1;
+          if (pollFailureRef.current >= 5) {
+            setPhase('error');
+            setMessage('無法取得等候狀態，請確認網路後重新整理頁面。');
+            return;
+          }
+          if (pollFailureRef.current === 1) {
+            toast.show({
+              title: '等候狀態更新失敗',
+              description: getErrorMessage(error),
+              variant: 'error',
+            });
+          }
         });
     };
     poll();

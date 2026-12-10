@@ -319,7 +319,7 @@ export function RemoteParticipationPanel({
         )}
         <Button
           className="mt-2"
-          disabled={busy !== null || selected.length === 0}
+          disabled={busy !== null || selected.length === 0 || sessionStatus === 'ended'}
           onClick={() => void createInvites()}
         >
           {busy === 'invite' ? '建立中…' : `發送遠距邀請（${selected.length}）`}
