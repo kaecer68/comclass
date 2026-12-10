@@ -184,6 +184,8 @@ services:
       context: ../..
       dockerfile: deploy/docker/worker.Dockerfile
     restart: unless-stopped
+    group_add:
+      - '0'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     environment:

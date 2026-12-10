@@ -150,7 +150,11 @@ export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promi
         recursive: true,
         force: true,
       });
-    } catch {
+    } catch (error) {
+      console.error('video local cleanup failed', {
+        recordingId: row.recording_id,
+        error,
+      });
       continue;
     }
     try {
