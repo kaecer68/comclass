@@ -9,6 +9,7 @@ export const ApiErrorCodeSchema = z.enum([
   'RATE_LIMITED',
   'PAIRING_EXPIRED',
   'INTERNAL_ERROR',
+  'AI_BYOK_UNAVAILABLE',
 ]);
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
