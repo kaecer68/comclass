@@ -252,14 +252,16 @@ services:
           port_range_start: 7882
           port_range_end: 7892
           use_external_ip: true
+        redis:
+          address: redis:6379
         turn:
           enabled: true
-          domain: ${DOMAIN:-localhost}
+          domain: ${LIVEKIT_TURN_DOMAIN:-localhost}
           udp_port: 3478
         webhook:
           api_key: ${LIVEKIT_API_KEY}
           urls:
-            - https://${DOMAIN:-localhost}/api/v1/videos/egress/webhook
+            - ${PUBLIC_BASE_URL:-https://localhost}/api/v1/videos/egress/webhook
         logging:
           level: info
     ports:
