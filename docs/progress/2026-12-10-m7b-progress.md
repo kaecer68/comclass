@@ -79,7 +79,8 @@
   - ingest／字幕上傳前以 `FOR SHARE` 重查錄影狀態；撤回與上傳序列化，避免撤回後才寫入 S3。
   - 撤回清理本機 `egress_out` 目錄；`ready`／`failed` 本機副本由 cleanup scan 清理；零資產撤回以收據 `queuedAt` 判定完成，不再永久停在 `withdrawn`。
   - 上傳鎖改 `FOR UPDATE` 並逐檔上傳，避免鎖升級死鎖與整支錄影讀入記憶體。
-  - `local_cleaned_at` 標記已清目錄，避免清理窗口永遠停在最舊 100 筆。
+  - `local_cleaned_at` 標記已清目錄，避免清理窗口永遠停在最舊 100 筆；撤回中仍每 tick 重掃，零資產 finalize 留 15 分鐘給 Egress 收尾。
+  - 本機清理失敗不會阻擋 S3 刪除佇列。
   - `egress_ended` webhook 只允許 `requested/recording/processing` 轉 `processing`，不得復活 `ready/deleted`。
 - 同步修 P1：`delete-retry` 不重設已刪除資產；刪除重試延長至 24 小時（退避上限 30 分）；LiveKit 學生／observer 名稱改用 `anonAlias`；API 的 `LIVEKIT_EGRESS_LOCAL_PREFIX` 預設改 `/out`。
 - 尚未修：補課進度可被 seek／任意 POST 繞過、自動補課觸發鏈、REST/WS 發言權同步、LiveKit token 撤銷、同意／保留期死碼、TURN 容量與映射、HLS fMP4。
