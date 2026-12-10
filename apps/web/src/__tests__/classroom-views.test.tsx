@@ -171,6 +171,130 @@ describe('Three core classroom views', () => {
     expect(screen.getByRole('button', { name: '舉手求助' }).className).toContain('min-h-12');
   });
 
+  it('StudentSessionView 顯示發言權狀態並可請求發言', () => {
+    const sendCmd = vi.fn();
+    const state: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'student',
+      status: 'live',
+      version: 4,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: null,
+      observerCount: 0,
+      participants: [
+        {
+          participantId: 'stu1',
+          displayName: 'S-01',
+          anonAlias: 'S-01',
+          role: 'student',
+          connected: true,
+          handRaised: false,
+          speakingAllowed: false,
+          speakingRequested: false,
+          isSelf: true,
+        },
+      ],
+      myHandRaised: false,
+    };
+    render(
+      <ToastProvider>
+        <StudentSessionView state={state} onSendCommand={sendCmd} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '請求發言' }));
+    expect(sendCmd).toHaveBeenCalledWith('student.request_speaking', {});
+  });
+
+  it('StudentSessionView 已取得發言權時不再顯示請求按鈕', () => {
+    const sendCmd = vi.fn();
+    const state: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'student',
+      status: 'live',
+      version: 5,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: null,
+      observerCount: 0,
+      participants: [
+        {
+          participantId: 'stu1',
+          displayName: 'S-01',
+          anonAlias: 'S-01',
+          role: 'student',
+          connected: true,
+          handRaised: false,
+          speakingAllowed: true,
+          speakingRequested: false,
+          isSelf: true,
+        },
+      ],
+      myHandRaised: false,
+    };
+    render(
+      <ToastProvider>
+        <StudentSessionView state={state} onSendCommand={sendCmd} />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByText('發言權已開啟')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '請求發言' })).toBeNull();
+    expect(sendCmd).not.toHaveBeenCalled();
+  });
+
+  it('StudentSessionView 已請求發言時顯示等待老師狀態', () => {
+    const sendCmd = vi.fn();
+    const state: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'student',
+      status: 'live',
+      version: 6,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: null,
+      observerCount: 0,
+      participants: [
+        {
+          participantId: 'stu1',
+          displayName: 'S-01',
+          anonAlias: 'S-01',
+          role: 'student',
+          connected: true,
+          handRaised: false,
+          speakingAllowed: false,
+          speakingRequested: true,
+          isSelf: true,
+        },
+      ],
+      myHandRaised: false,
+    };
+    render(
+      <ToastProvider>
+        <StudentSessionView state={state} onSendCommand={sendCmd} />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByText('已請求，等待老師')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '請求發言' })).toBeNull();
+  });
+
   it('StudentSessionView does not carry answers into a different active block', () => {
     const sendCmd = vi.fn();
     const firstState: ProjectedRoomState = {

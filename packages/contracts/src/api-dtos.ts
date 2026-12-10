@@ -850,6 +850,28 @@ export const AttendanceUpdateSchema = z.object({
 });
 export type AttendanceUpdateInput = z.infer<typeof AttendanceUpdateSchema>;
 
+export const AttendanceUpdateResponseSchema = z.object({
+  userId: z.string().min(1),
+  mode: AttendanceModeSchema,
+  reason: z.string().nullable(),
+  source: AttendanceSourceSchema,
+  reviewStatus: AttendanceReviewStatusSchema,
+  reviewedAt: z.string().nullable(),
+});
+export type AttendanceUpdateResponse = z.infer<typeof AttendanceUpdateResponseSchema>;
+
+/** 教師端遠距面板使用的本班名冊：只有 courseEnrollments 的 student 角色。 */
+export const RemoteRosterStudentSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+});
+export type RemoteRosterStudent = z.infer<typeof RemoteRosterStudentSchema>;
+
+export const RemoteRosterSchema = z.object({
+  students: z.array(RemoteRosterStudentSchema),
+});
+export type RemoteRoster = z.infer<typeof RemoteRosterSchema>;
+
 export const SpeakingRequestSchema = z.object({
   sessionId: z.string().uuid(),
 });

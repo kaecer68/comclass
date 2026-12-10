@@ -31,6 +31,17 @@ import type {
   ParentOverview,
   PairProjectorResponse,
   PreClassSummary,
+  AttendanceList,
+  AttendanceMode,
+  AttendanceUpdateResponse,
+  RemoteInviteList,
+  RemoteJoinResponse,
+  RemoteRoster,
+  RemoteWaitingDetail,
+  RemoteWaitingList,
+  SpeakingList,
+  SpeakingRequestResponse,
+  SpeakingSetResponse,
   ReviewParentLinkInput,
   SessionCreationResponse,
   SessionGroupInput,
@@ -635,6 +646,104 @@ export const apiClient = {
 
   getMediaAsset(assetId: string, authToken?: string | null) {
     return request<MediaAsset>(`/media/${assetId}`, {}, authToken);
+  },
+
+  getRemoteRoster(sessionId: string, authToken?: string | null) {
+    return request<RemoteRoster>(`/sessions/${sessionId}/remote-roster`, {}, authToken);
+  },
+
+  createRemoteInvites(
+    sessionId: string,
+    userIds: string[],
+    authToken?: string | null,
+  ) {
+    return request<RemoteInviteList>(
+      `/sessions/${sessionId}/remote-invites`,
+      { method: 'POST', body: JSON.stringify({ userIds }) },
+      authToken,
+    );
+  },
+
+  listRemoteWaiting(sessionId: string, authToken?: string | null) {
+    return request<RemoteWaitingList>(`/sessions/${sessionId}/remote/waiting`, {}, authToken);
+  },
+
+  admitRemoteWaiting(sessionId: string, waitingId: string, authToken?: string | null) {
+    return request<RemoteWaitingDetail>(
+      `/sessions/${sessionId}/remote/waiting/${waitingId}/admit`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  rejectRemoteWaiting(sessionId: string, waitingId: string, authToken?: string | null) {
+    return request<RemoteWaitingDetail>(
+      `/sessions/${sessionId}/remote/waiting/${waitingId}/reject`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  getRemoteWaiting(waitingId: string, authToken?: string | null) {
+    return request<RemoteWaitingDetail>(`/remote/waiting/${waitingId}`, {}, authToken);
+  },
+
+  joinRemote(token: string, authToken?: string | null) {
+    return request<RemoteJoinResponse>(
+      '/remote/join',
+      { method: 'POST', body: JSON.stringify({ token }) },
+      authToken,
+    );
+  },
+
+  listAttendance(sessionId: string, authToken?: string | null) {
+    return request<AttendanceList>(`/sessions/${sessionId}/attendance`, {}, authToken);
+  },
+
+  updateAttendance(
+    sessionId: string,
+    userId: string,
+    input: { mode: AttendanceMode; reason?: string },
+    authToken?: string | null,
+  ) {
+    return request<AttendanceUpdateResponse>(
+      `/sessions/${sessionId}/attendance/${userId}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  listSpeaking(sessionId: string, authToken?: string | null) {
+    return request<SpeakingList>(`/sessions/${sessionId}/speaking`, {}, authToken);
+  },
+
+  setSpeaking(
+    sessionId: string,
+    participantId: string,
+    allowed: boolean,
+    authToken?: string | null,
+  ) {
+    return request<SpeakingSetResponse>(
+      `/sessions/${sessionId}/speaking/${participantId}`,
+      { method: 'POST', body: JSON.stringify({ allowed }) },
+      authToken,
+    );
+  },
+
+  leaveRemote(sessionId: string, authToken?: string | null) {
+    return request<{ closed: boolean; minutes: number }>(
+      '/remote/leave',
+      { method: 'POST', body: JSON.stringify({ sessionId }) },
+      authToken,
+    );
+  },
+
+  requestSpeaking(sessionId: string, authToken?: string | null) {
+    return request<SpeakingRequestResponse>(
+      '/remote/speaking/request',
+      { method: 'POST', body: JSON.stringify({ sessionId }) },
+      authToken,
+    );
   },
 };
 

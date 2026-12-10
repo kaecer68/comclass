@@ -55,6 +55,19 @@ export function StudentSessionView({
     );
   }
 
+  // 發言權僅對學生節點有意義；其他角色不顯示發言控制。
+  const self =
+    state.viewerRole === 'student'
+      ? state.participants.find((participant) => participant.isSelf)
+      : undefined;
+  const speakingAllowed = self?.speakingAllowed ?? false;
+  const speakingRequested = self?.speakingRequested ?? false;
+
+  function requestSpeaking() {
+    if (speakingAllowed || speakingRequested) return;
+    onSendCommand('student.request_speaking', {});
+  }
+
   return (
     <main className="relative min-h-screen bg-surface-canvas p-4 pb-28 text-text-primary">
       <GlassPanel className="rounded-2xl p-3">
@@ -69,6 +82,28 @@ export function StudentSessionView({
             {countdown ? <span>倒數 {countdown}</span> : null}
             <span>同步版本 {state.version}</span>
           </div>
+          {self ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {speakingAllowed ? (
+                <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
+                  發言權已開啟
+                </span>
+              ) : speakingRequested ? (
+                <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
+                  已請求，等待老師
+                </span>
+              ) : (
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  disabled={readOnly}
+                  onClick={requestSpeaking}
+                >
+                  請求發言
+                </Button>
+              )}
+            </div>
+          ) : null}
         </div>
       </GlassPanel>
 

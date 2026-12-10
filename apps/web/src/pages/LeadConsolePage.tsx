@@ -15,6 +15,7 @@ import { getToken } from '../lib/api-client.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
+import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -493,6 +494,13 @@ export function LeadConsoleView({
                 </div>
               ))}
           </div>
+          <RemoteParticipationPanel
+            sessionId={state.sessionId}
+            sessionStatus={state.status}
+            onSetSpeaking={(participantId, allowed) =>
+              onSendCommand('control.set_speaking', { participantId, allowed })
+            }
+          />
           <h2 className="mt-5 text-lg font-bold">待協助學生</h2>
           <div className="mt-2 grid gap-2">
             {raisedHands.length === 0 ? <p className="text-text-secondary">目前無人舉手</p> : null}

@@ -592,6 +592,92 @@ describe('M7A 遠距參與後端', () => {
     ).toBe(401);
   });
 
+  it('遠距名冊只回本班學生：教師本人與非名冊者不列入', async () => {
+    const fixture = await createFixture();
+    const stamp = Date.now();
+
+    const coTeacher = await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx
+          .insert(users)
+          .values({
+            orgId: fixture.orgId,
+            email: `co-${stamp}@edu.tw`,
+            displayName: '王副導',
+            role: 'teacher',
+          })
+          .returning(),
+    );
+    await withTenantContext(db, { orgId: fixture.orgId, userId: fixture.teacher.id }, (tx) =>
+      tx.insert(courseEnrollments).values({
+        orgId: fixture.orgId,
+        courseId: fixture.courseId,
+        userId: coTeacher[0]!.id,
+        courseRole: 'co_teacher',
+      }),
+    );
+
+    const roster = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${fixture.sessionId}/remote-roster`,
+      headers: { authorization: `Bearer ${fixture.teacherToken}` },
+    });
+    expect(roster.statusCode).toBe(200);
+    const students = roster.json().students as Array<{ userId: string; displayName: string }>;
+    expect(students.map((row) => row.userId).sort()).toEqual(
+      [fixture.students[0]!.id, fixture.students[1]!.id].sort(),
+    );
+    expect(students.map((row) => row.displayName).sort()).toEqual(['乙生', '甲生']);
+    expect(students.some((row) => row.userId === coTeacher[0]!.id)).toBe(false);
+    expect(students.some((row) => row.userId === fixture.teacher.id)).toBe(false);
+    expect(students.some((row) => row.userId === fixture.outsider.id)).toBe(false);
+  });
+
+  it('遠距名冊權限：跨班 404、學生 403、未登入 401', async () => {
+    const fixture = await createFixture();
+    const stamp = Date.now();
+
+    const sameOrgTeachers = await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx
+          .insert(users)
+          .values({
+            orgId: fixture.orgId,
+            email: `roster-t2-${stamp}@edu.tw`,
+            displayName: '陳老師',
+            role: 'teacher',
+          })
+          .returning(),
+    );
+    const sameOrgToken = await signToken(
+      { sub: sameOrgTeachers[0]!.id, orgId: fixture.orgId, role: 'teacher' },
+      SECRET,
+    );
+    const crossClass = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${fixture.sessionId}/remote-roster`,
+      headers: { authorization: `Bearer ${sameOrgToken}` },
+    });
+    expect(crossClass.statusCode).toBe(404);
+
+    const asStudent = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${fixture.sessionId}/remote-roster`,
+      headers: { authorization: `Bearer ${fixture.students[0]!.token}` },
+    });
+    expect(asStudent.statusCode).toBe(403);
+
+    const anonymous = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${fixture.sessionId}/remote-roster`,
+    });
+    expect(anonymous.statusCode).toBe(401);
+  });
+
   it('跨班與跨機構課堂一律 404', async () => {
     const fixture = await createFixture();
     const { joinBody } = await inviteAndJoin(fixture, 0);
