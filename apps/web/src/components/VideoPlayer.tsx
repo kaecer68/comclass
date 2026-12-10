@@ -6,9 +6,16 @@ import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 interface VideoPlayerProps {
   recordingId: string;
   title: string;
+  initialSeconds?: number;
+  trackProgress?: boolean;
 }
 
-export function VideoPlayer({ recordingId, title }: VideoPlayerProps) {
+export function VideoPlayer({
+  recordingId,
+  title,
+  initialSeconds = 0,
+  trackProgress = true,
+}: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSentRef = useRef(0);
   const currentRef = useRef(0);
@@ -32,23 +39,26 @@ export function VideoPlayer({ recordingId, title }: VideoPlayerProps) {
     return () => {
       active = false;
       const video = videoRef.current;
-      if (video && currentRef.current > 0) {
+      if (trackProgress && video && currentRef.current > 0) {
         void apiClient.updateVideoProgress(recordingId, Math.floor(currentRef.current), token).catch(() => undefined);
       }
     };
-  }, [recordingId]);
+  }, [recordingId, trackProgress]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playback) return;
-    const stored = Number(localStorage.getItem(`comclass.video.${recordingId}`) ?? '0');
+    const stored = Math.max(
+      Number(localStorage.getItem(`comclass.video.${recordingId}`) ?? '0'),
+      initialSeconds,
+    );
     const onLoaded = () => {
       if (stored > 0 && stored < video.duration - 3) video.currentTime = stored;
     };
     const onTime = () => {
       currentRef.current = video.currentTime;
       localStorage.setItem(`comclass.video.${recordingId}`, String(Math.floor(video.currentTime)));
-      if (video.currentTime - lastSentRef.current >= 15) {
+      if (trackProgress && video.currentTime - lastSentRef.current >= 15) {
         lastSentRef.current = video.currentTime;
         const token = getToken();
         if (token) {
@@ -76,7 +86,7 @@ export function VideoPlayer({ recordingId, title }: VideoPlayerProps) {
       video.removeEventListener('timeupdate', onTime);
       hls?.destroy();
     };
-  }, [playback, recordingId]);
+  }, [playback, recordingId, initialSeconds, trackProgress]);
 
   if (error) {
     return <p className="rounded-xl border border-danger px-3 py-2 text-sm text-danger">{error}</p>;

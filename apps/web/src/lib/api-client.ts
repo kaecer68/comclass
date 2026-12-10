@@ -829,6 +829,14 @@ export const apiClient = {
     );
   },
 
+  retryRecordingDeletion(recordingId: string, authToken?: string | null) {
+    return request<DeletionReceipt>(
+      `/videos/${recordingId}/delete-retry`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
   getRecordingCaptionSource(
     recordingId: string,
     language = 'zh-TW',

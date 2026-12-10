@@ -2,6 +2,7 @@ import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { startImpactWorker, startImportWorker, startMediaWorker } from './queue.js';
 import { startVideoIngestWorker } from './video-ingest.js';
+import { createS3DeletionStore, startVideoDeletionWorker } from './video-deletion.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -9,6 +10,17 @@ const { db, pool } = createDb(env.DATABASE_URL);
 const media = await startMediaWorker({ db });
 const importer = await startImportWorker({ db });
 const impact = await startImpactWorker({ db });
+const videoDeletion = startVideoDeletionWorker({
+  db,
+  store: createS3DeletionStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  }),
+});
+
 const videoIngest = env.EGRESS_OUTPUT_DIR
   ? startVideoIngestWorker({
       db,
@@ -40,6 +52,7 @@ async function shutdown(signal: string) {
     importer.worker.close().catch((error) => errors.push(error)),
     impact.worker.close().catch((error) => errors.push(error)),
     Promise.resolve(videoIngest?.close()).catch((error) => errors.push(error)),
+    Promise.resolve(videoDeletion.close()).catch((error) => errors.push(error)),
   ]);
   await pool.end().catch((error) => errors.push(error));
   if (errors.length > 0) {

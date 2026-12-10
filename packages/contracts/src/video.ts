@@ -226,6 +226,7 @@ export const DeletionReceiptSchema = z.object({
   status: VideoRecordingStatusSchema,
   withdrawnAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
+  deletionDueAt: z.string().nullable(),
   assets: z.array(DeletionAssetSchema),
 });
 
