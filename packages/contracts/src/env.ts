@@ -84,6 +84,10 @@ export const EnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional(),
   ),
+  BYOK_MASTER_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
   IMPACT_SIGNING_PRIVATE_KEY_B64: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional(),
