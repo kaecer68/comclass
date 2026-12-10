@@ -740,3 +740,150 @@ export const ImpactVerificationSchema = z.object({
   pdfUrl: z.string(),
 });
 export type ImpactVerification = z.infer<typeof ImpactVerificationSchema>;
+
+
+// ── M7A 遠距參與 ─────────────────────────────────────────────
+
+export const RemoteInviteCreateSchema = z.object({
+  userIds: z.array(z.string().uuid()).min(1).max(100),
+});
+export type RemoteInviteCreateInput = z.infer<typeof RemoteInviteCreateSchema>;
+
+export const RemoteInviteSchema = z.object({
+  userId: z.string().min(1),
+  inviteId: z.string().min(1),
+  /** 一次性原始 token；僅在建立邀請的回應出現一次，DB 只存 sha256 */
+  token: z.string().min(1),
+  expiresAt: z.string(),
+});
+export type RemoteInvite = z.infer<typeof RemoteInviteSchema>;
+
+export const RemoteInviteListSchema = z.object({
+  invites: z.array(RemoteInviteSchema),
+});
+export type RemoteInviteList = z.infer<typeof RemoteInviteListSchema>;
+
+export const RemoteWaitingStatusSchema = z.enum(['waiting', 'admitted', 'rejected']);
+export type RemoteWaitingStatus = z.infer<typeof RemoteWaitingStatusSchema>;
+
+export const RemoteJoinSchema = z.object({
+  token: z.string().trim().min(20).max(200),
+});
+export type RemoteJoinInput = z.infer<typeof RemoteJoinSchema>;
+
+export const RemoteJoinResponseSchema = z.object({
+  waitingId: z.string().min(1),
+  sessionId: z.string().min(1),
+  status: RemoteWaitingStatusSchema,
+});
+export type RemoteJoinResponse = z.infer<typeof RemoteJoinResponseSchema>;
+
+export const RemoteWaitingDetailSchema = z.object({
+  waitingId: z.string().min(1),
+  sessionId: z.string().min(1),
+  status: RemoteWaitingStatusSchema,
+  participantId: z.string().nullable(),
+  wsToken: z.string().optional(),
+  decidedAt: z.string().nullable(),
+});
+export type RemoteWaitingDetail = z.infer<typeof RemoteWaitingDetailSchema>;
+
+/** 教師核准回覆：不得包含學生 wsToken，避免教師代學生連線。 */
+export const RemoteAdmitResponseSchema = RemoteWaitingDetailSchema.omit({ wsToken: true });
+export type RemoteAdmitResponse = z.infer<typeof RemoteAdmitResponseSchema>;
+
+export const RemoteWaitingListItemSchema = z.object({
+  waitingId: z.string().min(1),
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+  status: RemoteWaitingStatusSchema,
+  requestedAt: z.string(),
+  decidedAt: z.string().nullable(),
+});
+export type RemoteWaitingListItem = z.infer<typeof RemoteWaitingListItemSchema>;
+
+export const RemoteWaitingListSchema = z.object({
+  waiting: z.array(RemoteWaitingListItemSchema),
+});
+export type RemoteWaitingList = z.infer<typeof RemoteWaitingListSchema>;
+
+export const RemoteLeaveSchema = z.object({
+  sessionId: z.string().uuid(),
+});
+export type RemoteLeaveInput = z.infer<typeof RemoteLeaveSchema>;
+
+export const RemoteLeaveResponseSchema = z.object({
+  closed: z.boolean(),
+  minutes: z.number().int().nonnegative(),
+});
+export type RemoteLeaveResponse = z.infer<typeof RemoteLeaveResponseSchema>;
+
+export const AttendanceModeSchema = z.enum(['present', 'remote', 'absent', 'excused']);
+export type AttendanceMode = z.infer<typeof AttendanceModeSchema>;
+
+export const AttendanceSourceSchema = z.enum(['auto', 'teacher']);
+export const AttendanceReviewStatusSchema = z.enum(['pending', 'approved']);
+
+export const AttendanceRecordSchema = z.object({
+  participantId: z.string().min(1),
+  userId: z.string().nullable(),
+  displayName: z.string().min(1),
+  anonAlias: z.string().min(1),
+  mode: AttendanceModeSchema.nullable(),
+  reason: z.string().nullable(),
+  firstJoinedAt: z.string().nullable(),
+  lastLeftAt: z.string().nullable(),
+  minutes: z.number().int().nonnegative(),
+  source: AttendanceSourceSchema.nullable(),
+  reviewStatus: AttendanceReviewStatusSchema.nullable(),
+});
+export type AttendanceRecord = z.infer<typeof AttendanceRecordSchema>;
+
+export const AttendanceListSchema = z.object({
+  attendance: z.array(AttendanceRecordSchema),
+});
+export type AttendanceList = z.infer<typeof AttendanceListSchema>;
+
+export const AttendanceUpdateSchema = z.object({
+  mode: AttendanceModeSchema,
+  reason: z.string().trim().max(500).optional(),
+});
+export type AttendanceUpdateInput = z.infer<typeof AttendanceUpdateSchema>;
+
+export const SpeakingRequestSchema = z.object({
+  sessionId: z.string().uuid(),
+});
+export type SpeakingRequestInput = z.infer<typeof SpeakingRequestSchema>;
+
+export const SpeakingRequestResponseSchema = z.object({
+  participantId: z.string().min(1),
+  requested: z.boolean(),
+});
+export type SpeakingRequestResponse = z.infer<typeof SpeakingRequestResponseSchema>;
+
+export const SpeakingParticipantSchema = z.object({
+  participantId: z.string().min(1),
+  userId: z.string().nullable(),
+  displayName: z.string().min(1),
+  anonAlias: z.string().min(1),
+  speakingRequested: z.boolean(),
+  speakingAllowed: z.boolean(),
+});
+export type SpeakingParticipant = z.infer<typeof SpeakingParticipantSchema>;
+
+export const SpeakingListSchema = z.object({
+  pending: z.array(SpeakingParticipantSchema),
+  allowed: z.array(SpeakingParticipantSchema),
+});
+export type SpeakingList = z.infer<typeof SpeakingListSchema>;
+
+export const SpeakingSetSchema = z.object({
+  allowed: z.boolean(),
+});
+export type SpeakingSetInput = z.infer<typeof SpeakingSetSchema>;
+
+export const SpeakingSetResponseSchema = z.object({
+  participantId: z.string().min(1),
+  allowed: z.boolean(),
+});
+export type SpeakingSetResponse = z.infer<typeof SpeakingSetResponseSchema>;

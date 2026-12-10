@@ -47,6 +47,8 @@ function viewer(role: InternalParticipant['role'], id = 'v1'): InternalParticipa
     inPhysicalRoom: true,
     connected: true,
     handRaised: false,
+    speakingAllowed: false,
+    speakingRequested: false,
     lastSeenAtMs: 0,
   };
 }

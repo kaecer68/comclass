@@ -58,7 +58,7 @@ export interface RealtimeDeps {
     event: RoomEvent;
     version: number;
     actorParticipantId: string | null;
-  }) => Promise<void>;
+  }) => Promise<number | void>;
   persistSubmission?: (input: {
     sessionId: string;
     orgId: string;
@@ -170,13 +170,16 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
                 if (!result || !result.ok || !result.state) return;
                 if (result.event) {
                   try {
-                    await deps.persistEvent({
+                    const persistedVersion = await deps.persistEvent({
                       sessionId,
                       orgId: orgId,
                       event: result.event,
                       version: result.version,
                       actorParticipantId: null,
                     });
+                    if (typeof persistedVersion === 'number') {
+                      result.state.version = persistedVersion;
+                    }
                   } catch {
                     return;
                   }
@@ -353,6 +356,8 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           inPhysicalRoom: claims.inPhysicalRoom ?? true,
           connected: true,
           handRaised: false,
+          speakingAllowed: false,
+          speakingRequested: false,
           lastSeenAtMs: Date.now(),
         };
         state.participants[claims.participantId] = resolvedViewer;
@@ -428,6 +433,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           });
           return;
         }
+        let persistedVersion: number | void;
         try {
           if (command.type === 'student.submit_quiz' && deps.persistSubmission) {
             await deps.persistSubmission({
@@ -439,7 +445,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
               clientMutationId: command.clientMutationId,
             });
           }
-          await deps.persistEvent({
+          persistedVersion = await deps.persistEvent({
             sessionId,
             orgId: claims.orgId,
             event: result.event,
@@ -450,6 +456,9 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           sendError(socket, command.requestId, 'INTERNAL_ERROR', '狀態持久化失敗');
           return;
         }
+        if (typeof persistedVersion === 'number') {
+          result.state.version = persistedVersion;
+        }
 
         actor.replaceState(result.state);
         rebindViewers(sessionId, result.state);
@@ -457,7 +466,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           type: 'ack',
           requestId: command.requestId,
           ok: true,
-          version: result.version,
+          version: result.state.version,
           ...(result.deduplicated ? { deduplicated: true } : {}),
         });
         broadcast(sessionId);

@@ -73,6 +73,8 @@ function makeFixtureState(): InternalRoomState {
         inPhysicalRoom: true,
         connected: true,
         handRaised: false,
+        speakingAllowed: false,
+        speakingRequested: false,
         lastSeenAtMs: 0,
       },
       stu1: {
@@ -84,6 +86,8 @@ function makeFixtureState(): InternalRoomState {
         inPhysicalRoom: true,
         connected: true,
         handRaised: true,
+        speakingAllowed: false,
+        speakingRequested: false,
         lastSeenAtMs: 0,
       },
       proj1: {
@@ -95,6 +99,8 @@ function makeFixtureState(): InternalRoomState {
         inPhysicalRoom: true,
         connected: true,
         handRaised: false,
+        speakingAllowed: false,
+        speakingRequested: false,
         lastSeenAtMs: 0,
       },
       obs1: {
@@ -106,6 +112,8 @@ function makeFixtureState(): InternalRoomState {
         inPhysicalRoom: false,
         connected: true,
         handRaised: false,
+        speakingAllowed: false,
+        speakingRequested: false,
         lastSeenAtMs: 0,
       },
     },
@@ -305,4 +313,115 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     }
   });
 
+});
+
+describe('M7A 發言權指令與投影', () => {
+  function buildActor() {
+    const state = makeFixtureState();
+    state.participants.co1 = {
+      ...state.participants.stu1!,
+      participantId: 'co1',
+      displayName: '協同教師',
+      anonAlias: 'T-02',
+      role: 'co_teacher',
+    };
+    state.participants.stu1!.speakingAllowed = false;
+    state.participants.stu1!.speakingRequested = false;
+    return { state, actor: new RoomActor(state) };
+  }
+
+  it('lead 與 co_teacher 可授權發言，學生不可', () => {
+    const { state, actor } = buildActor();
+    const lead = state.participants.lead1!;
+    const co = state.participants.co1!;
+    const student = state.participants.stu1!;
+
+    const granted = actor.applyCommand(lead, {
+      type: 'control.set_speaking',
+      requestId: 'r-speak-1',
+      payload: { participantId: 'stu1', allowed: true },
+    });
+    expect(granted.ok).toBe(true);
+    if (!granted.ok) throw new Error('預期成功');
+    expect(granted.event?.verb).toBe('set_speaking');
+    expect(actor.getState().participants.stu1?.speakingAllowed).toBe(true);
+
+    const deniedByStudent = actor.applyCommand(student, {
+      type: 'control.set_speaking',
+      requestId: 'r-speak-2',
+      payload: { participantId: 'stu1', allowed: false },
+    });
+    expect(deniedByStudent.ok).toBe(false);
+
+    const coRevoke = actor.applyCommand(co, {
+      type: 'control.set_speaking',
+      requestId: 'r-speak-3',
+      payload: { participantId: 'stu1', allowed: false },
+    });
+    expect(coRevoke.ok).toBe(true);
+    expect(actor.getState().participants.stu1?.speakingAllowed).toBe(false);
+  });
+
+  it('學生可提出發言請求、重複為 no-op、教師不可提出', () => {
+    const { state, actor } = buildActor();
+    const lead = state.participants.lead1!;
+    const student = state.participants.stu1!;
+
+    const requested = actor.applyCommand(student, {
+      type: 'student.request_speaking',
+      requestId: 'r-req-1',
+      payload: {},
+    });
+    expect(requested.ok).toBe(true);
+    if (!requested.ok) throw new Error('預期成功');
+    expect(requested.event?.verb).toBe('request_speaking');
+    expect(actor.getState().participants.stu1?.speakingRequested).toBe(true);
+    const version = actor.getState().version;
+
+    const repeated = actor.applyCommand(student, {
+      type: 'student.request_speaking',
+      requestId: 'r-req-2',
+      payload: {},
+    });
+    expect(repeated.ok).toBe(true);
+    expect(repeated.ok && repeated.version).toBe(version);
+
+    const teacherRequest = actor.applyCommand(lead, {
+      type: 'student.request_speaking',
+      requestId: 'r-req-3',
+      payload: {},
+    });
+    expect(teacherRequest.ok).toBe(false);
+
+    const grant = actor.applyCommand(lead, {
+      type: 'control.set_speaking',
+      requestId: 'r-grant',
+      payload: { participantId: 'stu1', allowed: true },
+    });
+    expect(grant.ok).toBe(true);
+    expect(actor.getState().participants.stu1?.speakingRequested).toBe(false);
+    expect(actor.getState().participants.stu1?.speakingAllowed).toBe(true);
+  });
+
+  it('投影把發言狀態帶給教師與本人', () => {
+    const { state, actor } = buildActor();
+    const lead = state.participants.lead1!;
+    const student = state.participants.stu1!;
+    actor.applyCommand(student, {
+      type: 'student.request_speaking',
+      requestId: 'r-req-proj',
+      payload: {},
+    });
+
+    const teacherView = projectStateForRole(actor.getState(), lead);
+    const teacherSees = teacherView.participants.find((row) => row.participantId === 'stu1');
+    expect(teacherSees?.speakingRequested).toBe(true);
+    expect(teacherSees?.speakingAllowed).toBe(false);
+
+    const studentView = ProjectedRoomStateSchema.parse(
+      projectStateForRole(actor.getState(), student),
+    );
+    expect(studentView.participants[0]?.speakingRequested).toBe(true);
+    expect(studentView.participants[0]?.speakingAllowed).toBe(false);
+  });
 });

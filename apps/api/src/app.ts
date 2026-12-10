@@ -11,6 +11,7 @@ import { AppError } from './errors.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerLessonRoutes } from './modules/lessons/routes.js';
 import { registerSessionRoutes } from './modules/sessions/routes.js';
+import { registerRemoteRoutes } from './modules/remote/routes.js';
 import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
 import { registerAdminRoutes } from './modules/admin/routes.js';
@@ -62,6 +63,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerAuthRoutes(app, deps);
   registerLessonRoutes(app, deps);
   registerSessionRoutes(app, deps);
+  registerRemoteRoutes(app, deps);
   registerWhiteboardRoutes(app, deps);
   registerMediaRoutes(app, deps);
   registerAdminRoutes(app, deps);

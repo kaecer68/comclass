@@ -54,6 +54,8 @@ function toProjectedParticipant(
     groupId: participant.groupId ?? null,
     connected: participant.connected,
     handRaised: hideHand ? false : participant.handRaised,
+    speakingAllowed: hideHand ? false : (participant.speakingAllowed ?? false),
+    speakingRequested: hideHand ? false : (participant.speakingRequested ?? false),
     isSelf,
   };
 }
