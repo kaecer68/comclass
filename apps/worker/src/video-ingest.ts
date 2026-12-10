@@ -223,33 +223,54 @@ export async function ingestProcessingRecordings(
     }
     try {
       const playlist = await readFile(playlistFile.absolute, 'utf8');
+      const objects: Array<{ key: string; body: Buffer; contentType: string }> = [];
       let sizeBytes = 0;
       for (const file of files) {
         const body = await readFile(file.absolute);
         sizeBytes += body.byteLength;
-        await client.send(
-          new PutObjectCommand({
-            Bucket: config.bucket,
-            Key: `${row.hls_prefix}${file.relative.split(path.sep).join('/')}`,
-            Body: body,
-            ContentType: contentTypeForSegment(file.relative),
-          }),
-        );
+        objects.push({
+          key: `${row.hls_prefix}${file.relative.split(path.sep).join('/')}`,
+          body,
+          contentType: contentTypeForSegment(file.relative),
+        });
       }
-      await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
-        tx
-          .update(videoRecordings)
-          .set({
-            status: 'ready',
-            readyAt: new Date(),
-            durationSeconds: playlistDurationSeconds(playlist),
-            sizeBytes,
-            error: null,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(videoRecordings.id, row.id), eq(videoRecordings.status, 'processing'))),
+      const uploaded = await withTenantContext(
+        config.db,
+        { orgId: row.org_id, userId: null },
+        async (tx) => {
+          const locked = await tx.execute(
+            sql`SELECT status FROM video_recordings WHERE id = ${row.id} FOR SHARE`,
+          );
+          if ((locked.rows[0] as { status?: string } | undefined)?.status !== 'processing') {
+            return false;
+          }
+          for (const object of objects) {
+            await client.send(
+              new PutObjectCommand({
+                Bucket: config.bucket,
+                Key: object.key,
+                Body: object.body,
+                ContentType: object.contentType,
+              }),
+            );
+          }
+          const updated = await tx
+            .update(videoRecordings)
+            .set({
+              status: 'ready',
+              readyAt: new Date(),
+              durationSeconds: playlistDurationSeconds(playlist),
+              sizeBytes,
+              error: null,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(videoRecordings.id, row.id), eq(videoRecordings.status, 'processing')))
+            .returning({ id: videoRecordings.id });
+          return Boolean(updated[0]);
+        },
       );
-      ingested += 1;
+      if (uploaded) ingested += 1;
+      else skipped += 1;
     } catch (error) {
       await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
         tx
@@ -318,29 +339,37 @@ export async function processPendingCaptions(
         2,
       );
 
-      await Promise.all([
-        client.send(
-          new PutObjectCommand({
-            Bucket: config.bucket,
-            Key: keys.vttKey,
-            Body: Buffer.from(vtt, 'utf8'),
-            ContentType: 'text/vtt; charset=utf-8',
-          }),
-        ),
-        client.send(
-          new PutObjectCommand({
-            Bucket: config.bucket,
-            Key: keys.transcriptKey,
-            Body: Buffer.from(transcript, 'utf8'),
-            ContentType: 'application/json; charset=utf-8',
-          }),
-        ),
-      ]);
-
       const updated = await withTenantContext(
         config.db,
         { orgId: row.org_id, userId: null },
         async (tx) => {
+          const locked = await tx.execute(
+            sql`SELECT status, captions_status FROM video_recordings WHERE id = ${row.id} FOR SHARE`,
+          );
+          const lockedRow = locked.rows[0] as
+            | { status?: string; captions_status?: string }
+            | undefined;
+          if (lockedRow?.status !== 'ready' || lockedRow.captions_status !== 'processing') {
+            return false;
+          }
+          await Promise.all([
+            client.send(
+              new PutObjectCommand({
+                Bucket: config.bucket,
+                Key: keys.vttKey,
+                Body: Buffer.from(vtt, 'utf8'),
+                ContentType: 'text/vtt; charset=utf-8',
+              }),
+            ),
+            client.send(
+              new PutObjectCommand({
+                Bucket: config.bucket,
+                Key: keys.transcriptKey,
+                Body: Buffer.from(transcript, 'utf8'),
+                ContentType: 'application/json; charset=utf-8',
+              }),
+            ),
+          ]);
           const rows = await tx
             .update(videoRecordings)
             .set({ captionsStatus: 'ready', updatedAt: new Date() })

@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {
   createDb,
   lessons,
@@ -19,6 +22,7 @@ const SESSION_ID = '0193f900-0000-7000-8000-000000000004';
 const RECORDING_ID = '0193f900-0000-7000-8000-000000000005';
 const ASSET_OK = '0193f900-0000-7000-8000-000000000006';
 const ASSET_FAIL = '0193f900-0000-7000-8000-000000000007';
+const ZERO_RECORDING_ID = '0193f900-0000-7000-8000-000000000008';
 
 describe('video deletion queue', () => {
   const dbUrl =
@@ -26,6 +30,7 @@ describe('video deletion queue', () => {
     'postgres://comclass_app:comclass_app@localhost:5432/comclass_test';
   const { db, pool } = createDb(dbUrl);
   let shouldFail = true;
+  let localRoot = '';
   const deleted: string[] = [];
 
   beforeAll(async () => {
@@ -102,6 +107,7 @@ describe('video deletion queue', () => {
   });
 
   afterAll(async () => {
+    if (localRoot) await rm(localRoot, { recursive: true, force: true });
     await db.delete(organizations).where(eq(organizations.id, ORG_ID));
     await pool.end();
   });
@@ -143,9 +149,36 @@ describe('video deletion queue', () => {
     );
   });
 
-  it('退避時間遞增且不超過 24 小時', () => {
+  it('零資產撤回仍會完成，並清除本機 HLS', async () => {
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx.insert(videoRecordings).values({
+        id: ZERO_RECORDING_ID,
+        orgId: ORG_ID,
+        sessionId: SESSION_ID,
+        createdBy: USER_ID,
+        title: '零資產撤回',
+        status: 'withdrawn',
+        withdrawnAt: new Date(),
+        hlsPrefix: 'recordings/test/zero/',
+        deleteReceiptJson: { queuedAt: new Date().toISOString(), assets: [] },
+      });
+    });
+    localRoot = await mkdtemp(path.join(os.tmpdir(), 'comclass-deletion-'));
+    const directory = path.join(localRoot, ORG_ID, ZERO_RECORDING_ID);
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, 'index.m3u8'), '#EXTM3U\n');
+    await processPendingDeletionAssets({ db, store: { async deleteObject() {} }, localRootDir: localRoot });
+    const recording = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx.select().from(videoRecordings).where(eq(videoRecordings.id, ZERO_RECORDING_ID)),
+    );
+    expect(recording[0]?.status).toBe('deleted');
+    expect(recording[0]?.deletedAt).toBeTruthy();
+    await expect(access(directory)).rejects.toThrow();
+  });
+
+  it('退避時間遞增且不超過 30 分鐘', () => {
     expect(deletionRetryDelayMs(1)).toBe(2 * 60 * 1000);
     expect(deletionRetryDelayMs(2)).toBe(4 * 60 * 1000);
-    expect(deletionRetryDelayMs(20)).toBe(24 * 60 * 60 * 1000);
+    expect(deletionRetryDelayMs(20)).toBe(30 * 60 * 1000);
   });
 });

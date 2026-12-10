@@ -19,6 +19,7 @@ const videoDeletion = startVideoDeletionWorker({
     accessKeyId: env.S3_ACCESS_KEY_ID,
     secretAccessKey: env.S3_SECRET_ACCESS_KEY,
   }),
+  localRootDir: env.EGRESS_OUTPUT_DIR,
 });
 
 const videoIngest = env.EGRESS_OUTPUT_DIR
