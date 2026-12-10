@@ -389,6 +389,72 @@ export const sessionMetrics = pgTable(
   ],
 );
 
+export const aiTaskRegistry = pgTable(
+  'ai_task_registry',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    taskKey: text('task_key').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    displayName: text('display_name').notNull(),
+    minStage: text('min_stage').$type<'elementary' | 'junior' | 'high'>().notNull(),
+    maxStage: text('max_stage').$type<'elementary' | 'junior' | 'high'>().notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    approvalStatus: text('approval_status')
+      .$type<'approved' | 'pending' | 'blocked'>()
+      .notNull()
+      .default('pending'),
+    costTier: text('cost_tier').$type<'low' | 'medium' | 'high'>().notNull().default('medium'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('ai_task_registry_task_provider_model_uq').on(
+      table.taskKey,
+      table.provider,
+      table.model,
+    ),
+    index('ai_task_registry_task_idx').on(table.taskKey, table.enabled, table.approvalStatus),
+  ],
+);
+
+export const aiByokKeys = pgTable(
+  'ai_byok_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    label: text('label').notNull(),
+    ciphertext: text('ciphertext').notNull(),
+    nonce: text('nonce').notNull(),
+    tag: text('tag').notNull(),
+    keyFingerprint: text('key_fingerprint').notNull(),
+    status: text('status').$type<'active' | 'revoked'>().notNull().default('active'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [index('ai_byok_keys_org_user_idx').on(table.orgId, table.userId, table.createdAt)],
+);
+
+export const aiAuditEvents = pgTable(
+  'ai_audit_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    eventType: text('event_type').notNull(),
+    taskKey: text('task_key'),
+    model: text('model'),
+    decision: text('decision'),
+    reason: text('reason'),
+    inputHash: text('input_hash'),
+    outputHash: text('output_hash'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('ai_audit_events_org_idx').on(table.orgId, table.createdAt)],
+);
+
 export const impactAttestations = pgTable(
   'impact_attestations',
   {
