@@ -350,3 +350,97 @@ Roadmap M6 的三個閘門（`docs/roadmap.md:43`）目前狀態：
 - `psql` 查 `pg_class`／`pg_indexes`／`information_schema.columns`（只查 test DB）
 - 三個暫存 vitest probe（stage mapping、route+registry、LLM null/throw、BYOK at-rest）；跑完刪除，`git status` 乾淨
 - 未執行：真實模型呼叫、生產部署、PR 建立／合併、PRD 修改
+
+---
+
+## 複驗（2026-12-10）：P1/P2 修復
+
+複驗者：**deepseek-v4.1-flash**（同一審查者複驗）
+
+複驗分支：`fix/20261210-m6ab-acceptance`
+
+複驗 commit：`04bf6598f94b9a6525cb8a353400f1dfca3ab371`（`fix(ai): fail closed on unknown/primary grade labels and audit LLM exceptions`，HEAD）
+
+修補範圍核對：`git diff e914ffb..HEAD --stat` 只有 3 檔 —— `apps/api/src/modules/ai/tutor.ts`（+75/−16）、`apps/api/src/__tests__/m6-b-stage.test.ts`（新增 29 行）、`apps/api/src/__tests__/m6-b-ai.integration.test.ts`（+91）。沒有其他程式變更。複驗前後 `git status` 均乾淨。
+
+### R1. 跑過的指令與輸出
+
+| 指令 | 結果 |
+|---|---|
+| `cd apps/api && npx vitest run src/__tests__/m6-b-stage.test.ts src/__tests__/m6-b-ai.integration.test.ts` | **exit 0**；2 files、**30 tests passed**（stage 20、integration 10） |
+| `apps/api`：`tsc --noEmit -p tsconfig.json`（強制單套件） | **exit 0** |
+| `pnpm typecheck` | **exit 0**；turbo 15/15 successful |
+| `pnpm lint` | **exit 0**；`eslint .` 無錯 |
+| `pnpm test --force` | **exit 0**；14/14 tasks successful，0 cached |
+
+`pnpm test` 於 `--force` 後重播同一輸入，各套件測試數：
+
+| 套件 | 檔案 | 測試 |
+|---|---|---|
+| `@comclass/api` | 25 | 96 passed |
+| `@comclass/web` | 9 | 37 passed |
+| `@comclass/contracts` | 5 | 27 passed |
+| `@comclass/db` | 2 | 8 passed |
+| `@comclass/worker` | 6 | 23 passed |
+| `@comclass/realtime` | 13（2 skipped） | 26 passed／2 skipped |
+| `@comclass/ui` | 1 | 3 passed |
+| `@comclass/offline-sync` | 1 | 6 passed |
+| `@comclass/whiteboard-sync` | 1 | 7 passed |
+
+前一版報告記錄 api 為 24 files／74 tests；本版 +22 tests（`m6-b-stage` 參數化 20 ＋ integration 新增 2）、+1 file，數字吻合。
+
+### R2. P1 — `stageFromGradeBand` 國小標籤 fail-open：已關閉
+
+以實際函式（暫存 vitest probe，跑完刪除）驗證：
+
+| 輸入 | 輸出 | 判定 |
+|---|---|---|
+| `一年級` | `elementary` | 符合 |
+| `五年級` | `elementary` | 符合 |
+| `Grade 5` | `elementary` | 符合 |
+| `Junior High` | `junior` | 符合（junior 先於 high 比對） |
+| `''`／`'   '` | `null` | fail closed |
+| `未知學段`／`資優班` | `null` | fail closed（不再默認 junior） |
+| `國小`／`小一`／`小二`／`小六` | `elementary` | 無回歸 |
+| `國中`／`國三`／`七年級`／`Grade 7` | `junior` | 無回歸 |
+| `高中`／`高三`／`十年級`／`Grade 10` | `high` | 無回歸 |
+
+路由與稽核（暫存整合 probe：複製現有 integration 檔，只額外 append 2 個 `it`；跑完刪除，未修改任何受版控檔案）：
+
+| 情境 | HTTP | LLM calls | audit |
+|---|---|---|---|
+| `gradeBand='未知學段'`，registry 無列 | `503 AI_MODEL_UNAVAILABLE` | 0 | +1；`decision=blocked`、`reason=no_approved_model:unknown`、`model=null` |
+| `gradeBand='一年級'`，registry 無列 | `503 AI_MODEL_UNAVAILABLE` | 0 | +1；`reason=no_approved_model:elementary`、`model=null` |
+| `一年級／五年級／Grade 5` ＋ junior–high approved 列（受版控測試） | `503 AI_MODEL_UNAVAILABLE` | 0 | 測試斷言 503；`fake.calls===0` |
+
+呼叫端核對：`stageFromGradeBand` 只有一個 production 呼叫點（`tutor.ts:154`），回傳 `null` 即 503；沒有其他呼叫端受型別改動影響。
+
+**P1 判定：已關閉（指定案例）。**
+
+### R3. P2 — LLM throw 未寫稽核：已關閉
+
+- 程式：`tutor.ts` 以 `try { raw = await deps.llm.chatWithModel(...) } catch { raw = null }` 包住；`raw === null` 時寫 `decision=blocked`、`reason=llm_call_failed`、`model=entry.model` 的 audit，再丟 `503 AI_UNAVAILABLE`。
+- 受版控測試「LLM throw：503 AI_UNAVAILABLE 且仍寫入稽核」斷言：HTTP 503、error code `AI_UNAVAILABLE`、`fake.calls===1`、audit +1、`decision=blocked`、`reason=llm_call_failed`、`model='m6b-throw-model'`。
+- 實跑：上述 30 tests 內含此案，通過。
+- 行為差異：production 的 `createLlmClient` 仍把例外吞成 `null`（走 503＋audit）；注入的 client throw 路徑現在也留 audit，兩條失敗路徑都有事件。
+
+**P2 判定：已關閉。**
+
+### R4. 複驗新發現（N1，P2 級）：複合學段標籤仍會誤路由
+
+- 重現（暫存 stage probe，呼叫實際函式）：`高中一年級` → `elementary`、`國中一年級` → `elementary`（預期 `high`／`junior`）。
+- 原因：elementary 分支的 `/[一二三四五六]年級/` 先於 `國中`／`高中` 的 token 比對，複合標籤只命中「一年級」子字串。
+- 影響：
+  - 現行種子只有 junior–high approved 列 ⇒ 這類教案回 503（fail closed，安全但功能受阻）。
+  - 若 registry 有 elementary-only approved 列 ⇒ 國中／高中內容會被該模型承接（核准範圍外的路由）。
+  - UI 下拉只送 `國小／國中／高中`；但 `LessonCreateSchema` 的 `gradeBand` 仍是 `z.string().min(1)`（`packages/contracts/src/api-dtos.ts:59`），API／匯入可送複合值，機率低但可達。
+- 為何不阻擋本次 Accept：指定的 P1／P2 已關閉；此缺陷不是 M6 Exit Gate「小學內容不得路由未核准模型」的反例（方向相反），且現行資料下結果是 fail-closed 503。
+- 建議：先比對 `國中／初中／高中／高職` 等學段 token，再比對年級；或對年級 regex 加負向前瞻，排除前面已有 `國中／高中` 的字串。屬小改動，建議與 P3 同批處理。
+
+### R5. 結論更新
+
+- **M6-A／M6-B：Accept（接受）**。P1、P2 依原判定標準已關閉；typecheck／lint／test 全綠。（本段取代上方「結論」的 Conditional Accept。）
+- M6 Exit Gate 第三閘門（小學不得路由未核准模型）：以本次測得的標籤集**通過**（`一年級／五年級／Grade 5` fail closed；`國小` 等維持 elementary）。
+- 第一閘門（≥200 題評測、<5% 洩答）**仍非本次驗證範圍**，仍以 M6-C 正式結果為準，不因本次複驗改變。
+- P3 清單（P3-1～P3-7）不變；新增 **N1（P2）** 列入後續：修 `stageFromGradeBand` 複合標籤的比對順序。
+- 複驗未改程式、未開 PR、未合併、未部署；兩個暫存 probe 已刪除，repo 保持乾淨。
