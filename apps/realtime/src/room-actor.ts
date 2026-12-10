@@ -174,7 +174,16 @@ export class RoomActor {
     }
 
     if (
-      (command.type === 'student.submit_quiz' || command.type === 'student.toggle_hand') &&
+      command.type === 'control.set_speaking' &&
+      !['lead', 'co_teacher'].includes(viewer.role)
+    ) {
+      return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可授權發言' };
+    }
+
+    if (
+      (command.type === 'student.submit_quiz' ||
+        command.type === 'student.toggle_hand' ||
+        command.type === 'student.request_speaking') &&
       !['student', 'field'].includes(viewer.role)
     ) {
       return { ok: false, errorCode: 'FORBIDDEN', message: '僅學生節點可執行此操作' };
@@ -451,6 +460,48 @@ export class RoomActor {
             objectType: 'participant',
             objectId: target.participantId,
             payload: { raised: next },
+          },
+        };
+      }
+      case 'control.set_speaking': {
+        const target = this.state.participants[command.payload.participantId];
+        if (!target || (target.role !== 'student' && target.role !== 'field')) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到可授權發言的學生' };
+        }
+        target.speakingAllowed = command.payload.allowed;
+        if (command.payload.allowed) target.speakingRequested = false;
+        this.state.participants[target.participantId] = target;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'set_speaking',
+            objectType: 'participant',
+            objectId: target.participantId,
+            payload: {
+              participantId: target.participantId,
+              allowed: command.payload.allowed,
+            },
+          },
+        };
+      }
+      case 'student.request_speaking': {
+        const target = this.state.participants[viewer.participantId] ?? viewer;
+        if (target.speakingRequested) {
+          return { ok: true, version: this.state.version };
+        }
+        target.speakingRequested = true;
+        this.state.participants[target.participantId] = target;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'request_speaking',
+            objectType: 'participant',
+            objectId: target.participantId,
+            payload: { participantId: target.participantId, requested: true },
           },
         };
       }

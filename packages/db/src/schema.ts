@@ -215,6 +215,8 @@ export const sessionParticipants = pgTable(
     groupId: uuid('group_id'),
     inPhysicalRoom: boolean('in_physical_room').notNull().default(false),
     isGuest: boolean('is_guest').notNull().default(false),
+    speakingAllowed: boolean('speaking_allowed').notNull().default(false),
+    speakingRequested: boolean('speaking_requested').notNull().default(false),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -223,6 +225,130 @@ export const sessionParticipants = pgTable(
     uniqueIndex('session_participants_student_alias_uq')
       .on(table.sessionId, table.anonAlias)
       .where(sql`node_role = 'student'`),
+  ],
+);
+
+export const sessionRemoteInvites = pgTable(
+  'session_remote_invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    status: text('status')
+      .$type<'pending' | 'used' | 'revoked'>()
+      .notNull()
+      .default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('session_remote_invites_session_user_idx').on(
+      table.sessionId,
+      table.userId,
+      table.status,
+    ),
+  ],
+);
+
+export const sessionWaitingRoom = pgTable(
+  'session_waiting_room',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    inviteId: uuid('invite_id')
+      .notNull()
+      .unique()
+      .references(() => sessionRemoteInvites.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    displayName: text('display_name').notNull(),
+    status: text('status')
+      .$type<'waiting' | 'admitted' | 'rejected'>()
+      .notNull()
+      .default('waiting'),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decidedBy: uuid('decided_by').references(() => users.id),
+  },
+  (table) => [
+    index('session_waiting_room_session_status_idx').on(table.sessionId, table.status),
+  ],
+);
+
+export const sessionAttendance = pgTable(
+  'session_attendance',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mode: text('mode')
+      .$type<'present' | 'remote' | 'absent' | 'excused'>()
+      .notNull(),
+    reason: text('reason'),
+    firstJoinedAt: timestamp('first_joined_at', { withTimezone: true }),
+    lastLeftAt: timestamp('last_left_at', { withTimezone: true }),
+    minutes: integer('minutes').notNull().default(0),
+    source: text('source').$type<'auto' | 'teacher'>().notNull().default('auto'),
+    reviewStatus: text('review_status')
+      .$type<'pending' | 'approved'>()
+      .notNull()
+      .default('pending'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('session_attendance_session_user_uq').on(table.sessionId, table.userId),
+  ],
+);
+
+export const sessionAttendanceIntervals = pgTable(
+  'session_attendance_intervals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp('left_at', { withTimezone: true }),
+    source: text('source').$type<'auto' | 'teacher'>().notNull().default('auto'),
+  },
+  (table) => [
+    index('session_attendance_intervals_session_user_idx').on(
+      table.sessionId,
+      table.userId,
+      table.joinedAt,
+    ),
   ],
 );
 

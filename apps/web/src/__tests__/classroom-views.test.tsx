@@ -57,6 +57,8 @@ describe('Three core classroom views', () => {
           role: 'student',
           connected: true,
           handRaised: true,
+          speakingAllowed: false,
+          speakingRequested: false,
         },
       ],
       submissions: [

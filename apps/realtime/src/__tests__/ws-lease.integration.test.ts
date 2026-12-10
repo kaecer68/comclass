@@ -41,6 +41,8 @@ const state = {
       inPhysicalRoom: true,
       connected: false,
       handRaised: false,
+      speakingAllowed: false,
+      speakingRequested: false,
       lastSeenAtMs: 0,
     },
   },

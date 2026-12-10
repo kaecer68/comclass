@@ -61,6 +61,8 @@ describe('WebSocket Gateway state sync & reconnect', () => {
           inPhysicalRoom: true,
           connected: false,
           handRaised: false,
+          speakingAllowed: false,
+          speakingRequested: false,
           lastSeenAtMs: 0,
         },
         stu1: {
@@ -72,6 +74,8 @@ describe('WebSocket Gateway state sync & reconnect', () => {
           inPhysicalRoom: true,
           connected: false,
           handRaised: false,
+          speakingAllowed: false,
+          speakingRequested: false,
           lastSeenAtMs: 0,
         },
       },

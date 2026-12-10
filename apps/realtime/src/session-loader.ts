@@ -36,6 +36,8 @@ export function createSessionLoader(
             inPhysicalRoom: row.inPhysicalRoom,
             connected: true,
             handRaised: false,
+            speakingAllowed: row.speakingAllowed,
+            speakingRequested: row.speakingRequested,
             lastSeenAtMs: Date.now(),
           },
         ]),
@@ -198,16 +200,26 @@ export function createEventPersister(
   version: number;
   // 外部訊號（REST 狀態切換）沒有操作者參與者
   actorParticipantId: string | null;
-}) => Promise<void> {
+}) => Promise<number> {
   return async (input) => {
-    await withTenantContext(
+    return withTenantContext(
       db,
       { orgId: input.orgId, userId: null },
       async (tx) => {
+        // REST 端（M7A 邀請／等候／出席）也會寫同一個 session_events；
+        // 以課堂鎖重新取號，避免與記憶體 actor 的版本號碰撞。
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.sessionId}, 0))`,
+        );
+        const versionRows = await tx
+          .select({ value: sql<number>`coalesce(max(${sessionEvents.version}), 0)` })
+          .from(sessionEvents)
+          .where(eq(sessionEvents.sessionId, input.sessionId));
+        const version = Math.max(input.version, Number(versionRows[0]?.value ?? 0) + 1);
         await tx.insert(sessionEvents).values({
           sessionId: input.sessionId,
           orgId: input.orgId,
-          version: input.version,
+          version,
           actorParticipantId: input.actorParticipantId,
           verb: input.event.verb,
           objectType: input.event.objectType,
@@ -276,6 +288,41 @@ export function createEventPersister(
               );
           }
         }
+
+        if (input.event.verb === 'set_speaking') {
+          const participantId = input.event.payload.participantId;
+          const allowed = input.event.payload.allowed;
+          if (typeof participantId === 'string' && typeof allowed === 'boolean') {
+            await tx
+              .update(sessionParticipants)
+              .set({
+                speakingAllowed: allowed,
+                ...(allowed ? { speakingRequested: false } : {}),
+              })
+              .where(
+                and(
+                  eq(sessionParticipants.id, participantId),
+                  eq(sessionParticipants.sessionId, input.sessionId),
+                ),
+              );
+          }
+        }
+
+        if (input.event.verb === 'request_speaking') {
+          const participantId = input.event.payload.participantId;
+          if (typeof participantId === 'string') {
+            await tx
+              .update(sessionParticipants)
+              .set({ speakingRequested: true })
+              .where(
+                and(
+                  eq(sessionParticipants.id, participantId),
+                  eq(sessionParticipants.sessionId, input.sessionId),
+                ),
+              );
+          }
+        }
+        return version;
       },
     );
   };

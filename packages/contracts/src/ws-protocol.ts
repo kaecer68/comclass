@@ -76,6 +76,10 @@ export const InternalParticipantSchema = z.object({
   inPhysicalRoom: z.boolean(),
   connected: z.boolean(),
   handRaised: z.boolean(),
+  /** 教師已授權發言；舊快照未帶此欄位時視為 false */
+  speakingAllowed: z.boolean().default(false),
+  /** 學生已提出發言請求，等待教師處理 */
+  speakingRequested: z.boolean().default(false),
   lastSeenAtMs: z.number().nonnegative(),
 });
 
@@ -135,6 +139,8 @@ export const ProjectedParticipantSchema = z.object({
   groupId: z.string().min(1).nullable().optional(),
   connected: z.boolean(),
   handRaised: z.boolean(),
+  speakingAllowed: z.boolean().default(false),
+  speakingRequested: z.boolean().default(false),
   isSelf: z.boolean().optional(),
 });
 
@@ -296,6 +302,21 @@ const ClearTaskCommandSchema = z.object({
   type: z.literal('control.clear_task'),
 });
 
+const SetSpeakingCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('control.set_speaking'),
+  payload: z.object({
+    participantId: z.string().min(1),
+    allowed: z.boolean(),
+  }),
+});
+
+const RequestSpeakingCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('student.request_speaking'),
+  payload: z.object({}).optional(),
+});
+
 export const WsClientCommandSchema = z.discriminatedUnion('type', [
   HeartbeatCommandSchema,
   ResyncCommandSchema,
@@ -313,6 +334,8 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   AssignTaskCommandSchema,
   ClearTaskCommandSchema,
   SetViewCommandSchema,
+  SetSpeakingCommandSchema,
+  RequestSpeakingCommandSchema,
 ]);
 
 export type WsClientCommand = z.infer<typeof WsClientCommandSchema>;
