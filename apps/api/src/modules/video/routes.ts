@@ -1032,12 +1032,15 @@ export function registerVideoRoutes(
       { orgId: record.org_id, userId: null },
       async (tx) => {
         if (event.event === 'egress_ended') {
-          const failed = event.egressInfo?.status === 'EGRESS_FAILED';
+          const status = event.egressInfo?.status;
+          const failed = status !== undefined && status !== 'EGRESS_COMPLETE';
           await tx
             .update(videoRecordings)
             .set({
               status: failed ? 'failed' : 'processing',
-              error: failed ? event.egressInfo?.error ?? 'Egress 結束失敗' : null,
+              error: failed
+                ? event.egressInfo?.error ?? `Egress 結束狀態：${status ?? 'unknown'}`
+                : null,
               updatedAt: new Date(),
             })
             .where(
