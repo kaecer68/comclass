@@ -82,10 +82,13 @@ export async function verifyLiveKitWebhook(
   apiKey: string,
   apiSecret: string,
 ): Promise<Record<string, unknown> | null> {
-  if (!authorization?.startsWith('Bearer ')) return null;
+  if (!authorization) return null;
+  const token = authorization.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : authorization;
   try {
     const { payload } = await jwtVerify(
-      authorization.slice('Bearer '.length),
+      token,
       new TextEncoder().encode(apiSecret),
       { issuer: apiKey, algorithms: ['HS256'] },
     );
