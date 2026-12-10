@@ -61,6 +61,17 @@
 - `POST /videos/:id/playback-session` 回 200；manifest 200 `application/vnd.apple.mpegurl`，第一個 segment 200 `video/mp2t` 780,952 bytes。
 - LiveKit webhook 全部回 200（先前 415／401 已解）。
 
+### M7B-4／M7B-5（2026-12-10）
+
+- 播放器接受補課伺服器進度作續看種子；本地 `localStorage` 與伺服器取最大值，避免換裝置重看。僅補課錄影回寫進度。
+- 撤回改非同步刪除：`video_deletion_assets` 先以 `pending` 排入，收據附 `deletionDueAt`（撤回 + 24 小時）。
+- migration 0024：新增 `next_attempt_at`、`updated_at` 與 `list_pending_video_deletion_assets()`；worker 每 60 秒跨 org 取待刪除資產。
+- worker 逐件刪 HLS／字幕／逐字稿／縮圖，成功標 `deleted`；失敗以 2／4／8／16 分鐘退避，最多 5 次。全部成功才將錄影標 `deleted` 並完成收據。
+- 新增 `POST /videos/:id/delete-retry`；錄影面板對 `withdrawn` 顯示「重試刪除」。
+- 生產 E2E：撤回錄影 `8bf1c921...` 後 7 秒內 18 件資產全數刪除，錄影 `status=deleted`；舊 playback token 的 manifest 與字幕皆 404，學生列表為 0。
+- 裝置設定檔驗證：Playwright WebKit（iPad gen 7）與 Chromium（Pixel 7）均可載入 57.8 秒 HLS、seek 至中段續播、載入 2 條 WebVTT 字幕；新 context 以伺服器進度 10 秒作續看起點。**尚未取得實體 iPad／Android 裝置，實機驗收待補。**
+- 測試後已撤回生產測試錄影；字幕與資產已由刪除 worker 清除。
+
 ## 決策
 
 - LiveKit 以單節點自架：TCP 7880/7881、UDP 7882–7892、TURN UDP 3478；Caddy `handle_path /livekit/*` 去前綴。`LIVEKIT_URL` 用 HTTPS／WSS 公開路徑。
@@ -69,7 +80,7 @@
 - 播放使用短效 HMAC token；manifest 內每個 segment／字幕 URL 都改寫帶 token，撤權後仍每次查 DB，過期或撤回即 404。
 - 校內錄影預設依機構政策；機構 `recordingDefault=off` 時阻擋。校內發佈預設全開，教師可逐件關閉。
 - 缺席／事假學生在錄影發布時自動建立補課；完成門檻為影片長度 90%，最低 60 秒。
-- 撤回先立即停止播放與 Egress，再列資產逐件刪除；全數成功才標 `deleted`，否則保留 `withdrawn` 與失敗原因。
+- 撤回先停止播放與 Egress，再將資產排入刪除佇列；worker 逐件刪除，全數成功才標 `deleted`，失敗保留 `withdrawn` 與收據錯誤。
 - 自架 Egress 走本機輸出＋worker 上傳 Garage，避免 Garage HTTP endpoint 不符合 Egress 的 HTTPS S3 要求。
 
 ## 驗證
@@ -79,5 +90,7 @@
 - LiveKit token：未進班 403／學生未授權 `canPublish=false`／教師 `canPublish=true`；JWT issuer 與 room grant 驗證。
 - 以登入帳號持課堂 WS token 加入的訪客學生，可用該 token 換取 LiveKit token；token 的 sessionId／org 不符回 403。
 - 生產實測：教師以 Chrome 假攝影機加入，local video 1280×720 readyState=4；LiveKit Twirp 經 Caddy 回 401（路由可達）。
+- M7B-4／5：API 116、worker 30 測試綠；iPad WebKit／Pixel Chromium 設定檔 HLS seek 與字幕載入成功；生產撤回後 7 秒完成 18 件資產刪除。
+- 已知限制：尚無實體 iPadOS Safari／Android Chrome 裝置可測；TURN relay 30000–40000 埠映射尚未實機驗證。
 - 修復 realtime room lease：最後一個 WebSocket 離線時釋放 Redis lease 與 actor，避免 2 replica 下其他節點永遠收到 4409；新增整合測試（owner 離線後另一節點可接手）。
 - M7B-0 全量 gates 綠；API 116、web 55、realtime 30、worker 23、db 8、contracts 33。
