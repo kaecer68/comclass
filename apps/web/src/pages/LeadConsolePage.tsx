@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
+  AiTutorSettings,
   FieldAssetItem,
   ProjectedRoomState,
   PreClassSummary,
@@ -197,6 +198,37 @@ export function LeadConsoleView({
   onBackToWorkspace,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
+  const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    let cancelled = false;
+    void apiClient
+      .getAiTutorSettings(state.sessionId, token)
+      .then((next) => {
+        if (!cancelled) setAiSettings(next);
+      })
+      .catch(() => {
+        if (!cancelled) setAiSettings(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.sessionId]);
+
+  async function updateAiSettings(patch: { enabled?: boolean; maxHintLevel?: number }) {
+    const token = getToken();
+    if (!token || aiBusy) return;
+    setAiBusy(true);
+    try {
+      const next = await apiClient.updateAiTutorSettings(state.sessionId, patch, token);
+      setAiSettings(next);
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -283,6 +315,36 @@ export function LeadConsoleView({
             <span>{STATUS_LABELS[state.status]}</span>
             <span>配對碼 {state.pairingCode}</span>
             <span>進班碼 {state.joinCode}</span>
+            {aiSettings ? (
+              <>
+                <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
+                  <input
+                    type="checkbox"
+                    checked={aiSettings.enabled}
+                    disabled={readOnly || aiBusy}
+                    onChange={(event) => void updateAiSettings({ enabled: event.target.checked })}
+                  />
+                  AI 助教
+                </label>
+                <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
+                  提示上限
+                  <select
+                    className="min-h-12 rounded-lg border border-border-subtle bg-surface-canvas px-2"
+                    value={aiSettings.maxHintLevel}
+                    disabled={readOnly || aiBusy}
+                    onChange={(event) =>
+                      void updateAiSettings({ maxHintLevel: Number(event.target.value) })
+                    }
+                  >
+                    {[0, 1, 2, 3].map((level) => (
+                      <option key={level} value={level}>
+                        {level}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : null}
             {state.status === 'scheduled' ? (
               <Button
                 variant="secondary"
