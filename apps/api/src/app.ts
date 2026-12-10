@@ -31,6 +31,9 @@ import { registerByokRoutes } from './modules/ai/byok-routes.js';
 import { registerAiRegistryRoutes } from './modules/ai/registry-routes.js';
 import { registerAiAuditRoutes } from './modules/ai/audit-routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
+import { registerVideoRoutes } from './modules/video/routes.js';
+import type { EgressClient } from './modules/video/egress.js';
+import type { VideoStore } from './modules/video/storage.js';
 
 export interface ApiDeps {
   db: Database;
@@ -39,6 +42,10 @@ export interface ApiDeps {
   allowRegistration?: boolean;
   oidc?: OidcService;
   media?: MediaService;
+  videoStore?: VideoStore;
+  egress?: EgressClient | null;
+  egressWebhook?: { apiKey: string; apiSecret: string } | null;
+  publicBaseUrl?: string;
   publishExternalSignal?: ExternalSignalPublisher['publish'];
   embedding?: EmbeddingClient | null;
   llm?: LlmClient | null;
@@ -67,6 +74,14 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerWhiteboardRoutes(app, deps);
   registerMediaRoutes(app, deps);
   registerAdminRoutes(app, deps);
+  registerVideoRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    videoStore: deps.videoStore,
+    egress: deps.egress ?? null,
+    egressWebhook: deps.egressWebhook ?? null,
+    publicBaseUrl: deps.publicBaseUrl,
+  });
   registerCourseRoutes(app, deps);
   registerParentRoutes(app, deps);
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）

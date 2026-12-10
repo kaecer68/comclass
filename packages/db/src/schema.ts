@@ -608,3 +608,138 @@ export const impactAttestations = pgTable(
     index('impact_attestations_org_user_idx').on(table.orgId, table.userId, table.createdAt),
   ],
 );
+
+export const videoRecordings = pgTable(
+  'video_recordings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    courseId: uuid('course_id'),
+    createdBy: uuid('created_by').notNull(),
+    title: text('title').notNull(),
+    status: text('status')
+      .$type<
+        'requested' | 'recording' | 'processing' | 'ready' | 'failed' | 'withdrawn' | 'deleted'
+      >()
+      .notNull()
+      .default('requested'),
+    source: text('source').$type<'livekit_egress' | 'upload'>().notNull().default('livekit_egress'),
+    egressId: text('egress_id'),
+    hlsPrefix: text('hls_prefix'),
+    playlistKey: text('playlist_key'),
+    thumbnailKey: text('thumbnail_key'),
+    durationSeconds: integer('duration_seconds').notNull().default(0),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
+    captionsStatus: text('captions_status')
+      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    transcriptKey: text('transcript_key'),
+    publishedSchool: boolean('published_school').notNull().default(true),
+    containsStudentMedia: boolean('contains_student_media').notNull().default(true),
+    releaseGranted: boolean('release_granted').notNull().default(false),
+    retentionDays: integer('retention_days').notNull().default(90),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    error: text('error'),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deleteReceiptJson: jsonb('delete_receipt_json').$type<Record<string, unknown> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('video_recordings_session_idx').on(table.sessionId, table.createdAt),
+    index('video_recordings_org_status_idx').on(table.orgId, table.status, table.createdAt),
+  ],
+);
+
+export const videoCaptions = pgTable(
+  'video_captions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    recordingId: uuid('recording_id').notNull(),
+    language: text('language').notNull().default('zh-TW'),
+    status: text('status')
+      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    vttKey: text('vtt_key'),
+    transcriptKey: text('transcript_key'),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('video_captions_recording_language_uq').on(table.recordingId, table.language)],
+);
+
+export const videoConsents = pgTable(
+  'video_consents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    purpose: text('purpose').$type<'hub_publish' | 'audience' | 'ai_training'>().notNull(),
+    granted: boolean('granted').notNull(),
+    noticeVersion: text('notice_version').notNull(),
+    capturedBy: uuid('captured_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('video_consents_session_user_purpose_idx').on(
+      table.sessionId,
+      table.userId,
+      table.purpose,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const videoMakeupAssignments = pgTable(
+  'video_makeup_assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    recordingId: uuid('recording_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    assignedBy: uuid('assigned_by'),
+    status: text('status')
+      .$type<'assigned' | 'watched' | 'completed'>()
+      .notNull()
+      .default('assigned'),
+    requiredSeconds: integer('required_seconds').notNull().default(0),
+    watchedSeconds: integer('watched_seconds').notNull().default(0),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('video_makeup_recording_student_uq').on(table.recordingId, table.studentId),
+    index('video_makeup_student_idx').on(table.studentId, table.status, table.createdAt),
+  ],
+);
+
+export const videoDeletionAssets = pgTable(
+  'video_deletion_assets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    recordingId: uuid('recording_id').notNull(),
+    objectKey: text('object_key').notNull(),
+    kind: text('kind').$type<'source' | 'hls' | 'caption' | 'thumbnail' | 'transcript'>().notNull(),
+    status: text('status')
+      .$type<'pending' | 'deleted' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('video_deletion_assets_recording_key_uq').on(table.recordingId, table.objectKey),
+  ],
+);

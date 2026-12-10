@@ -5,4 +5,5 @@ export * from './ws-protocol.js';
 export * from './api-dtos.js';
 export * from './whiteboard.js';
 export * from './video-policy.js';
+export * from './video.js';
 export * from './ai-governance.js';

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { GlassPanel } from '@comclass/ui';
+import { Button, GlassPanel } from '@comclass/ui';
+import { useNavigate } from 'react-router-dom';
 import type { AdminOverview, Course, SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
 
 export function SchoolDashboardPage() {
+  const navigate = useNavigate();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
@@ -44,6 +46,9 @@ export function SchoolDashboardPage() {
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">{overview?.org.name ?? '機構總覽'}</h1>
           {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          <Button className="mt-4 min-h-12" onClick={() => navigate('/school/video')}>
+            影音與錄影政策
+          </Button>
         </GlassPanel>
         <div className="grid gap-4 md:grid-cols-3">
           <GlassPanel className="rounded-2xl p-5">

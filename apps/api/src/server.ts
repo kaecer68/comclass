@@ -2,6 +2,8 @@ import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
+import { createS3VideoStore } from './modules/video/storage.js';
+import { createEgressClient } from './modules/video/egress.js';
 import { createOidcRuntime, createOidcService } from './modules/auth/oidc.js';
 import { createExternalSignalPublisher } from './modules/sessions/external-signal.js';
 import { createEmbeddingClient } from './modules/ai/embeddings.js';
@@ -22,6 +24,22 @@ const media = createMediaService({
   secretAccessKey: env.S3_SECRET_ACCESS_KEY,
   redisUrl: env.REDIS_URL,
 });
+const videoStore = createS3VideoStore({
+  endpoint: env.S3_ENDPOINT,
+  region: env.S3_REGION,
+  bucket: env.S3_BUCKET,
+  accessKeyId: env.S3_ACCESS_KEY_ID,
+  secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+});
+const egress =
+  env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET
+    ? createEgressClient({
+        url: env.LIVEKIT_URL,
+        apiKey: env.LIVEKIT_API_KEY,
+        apiSecret: env.LIVEKIT_API_SECRET,
+        localPrefix: env.LIVEKIT_EGRESS_LOCAL_PREFIX,
+      })
+    : null;
 const externalSignals = createExternalSignalPublisher(env.REDIS_URL);
 const embedding = createEmbeddingClient({
   baseUrl: env.EMBEDDING_BASE_URL ?? env.AI_BASE_URL,
@@ -51,6 +69,12 @@ const app = buildApiApp({
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,
   media,
+  videoStore,
+  egress,
+  egressWebhook:
+    env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET
+      ? { apiKey: env.LIVEKIT_API_KEY, apiSecret: env.LIVEKIT_API_SECRET }
+      : null,
   logger: env.NODE_ENV === 'production',
 });
 
