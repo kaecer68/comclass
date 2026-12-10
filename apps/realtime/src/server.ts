@@ -1,4 +1,10 @@
-import { authorizeWhiteboardDocument as dbAuthorizeWhiteboardDocument, createDb } from '@comclass/db';
+import {
+  authorizeWhiteboardDocument as dbAuthorizeWhiteboardDocument,
+  closeOpenAttendanceIntervals,
+  createDb,
+  openRemoteAttendanceInterval,
+  withTenantContext,
+} from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { RedisEventBus } from './pubsub.js';
 import { RedisRoomLease } from './room-lease.js';
@@ -22,6 +28,16 @@ const app = buildRealtimeApp({
   loadInitialSession: createSessionLoader(db),
   persistEvent: createEventPersister(db),
   persistSubmission: createSubmissionPersister(db),
+  openRemoteAttendance: async ({ sessionId, orgId, userId, at }) => {
+    await withTenantContext(db, { orgId, userId }, (tx) =>
+      openRemoteAttendanceInterval(tx, { sessionId, userId, at }),
+    );
+  },
+  closeRemoteAttendance: async ({ sessionId, orgId, userId, at }) => {
+    await withTenantContext(db, { orgId, userId }, (tx) =>
+      closeOpenAttendanceIntervals(tx, { sessionId, userId, at }),
+    );
+  },
   readyCheck: createReadyCheck(db),
   roomLease,
   whiteboardStore: createDbWhiteboardStore(db),

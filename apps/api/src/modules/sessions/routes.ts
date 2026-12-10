@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  closeOpenAttendanceIntervals,
   courseEnrollments,
   courses,
   lessons,
@@ -652,7 +653,13 @@ export function registerSessionRoutes(
             });
           const row = rows[0];
           if (!row) throw new AppError('INTERNAL_ERROR', '更新課堂狀態失敗', 500);
-          if (body.status === 'ended') await computeSessionMetrics(tx, row);
+          if (body.status === 'ended') {
+            await closeOpenAttendanceIntervals(tx, {
+              sessionId: row.id,
+              at: row.endedAt ?? new Date(),
+            });
+            await computeSessionMetrics(tx, row);
+          }
           return {
             id: row.id,
             status: row.status,
@@ -756,7 +763,13 @@ export function registerSessionRoutes(
             startedAt: sessions.startedAt,
             endedAt: sessions.endedAt,
           });
-        if (updated[0]) await computeSessionMetrics(tx, updated[0]);
+        if (updated[0]) {
+          await closeOpenAttendanceIntervals(tx, {
+            sessionId: updated[0].id,
+            at: updated[0].endedAt ?? new Date(),
+          });
+          await computeSessionMetrics(tx, updated[0]);
+        }
         if (updated[0]) return updated;
         // 已結束課堂不得覆寫 endedAt（防重呼延長時長）；直接回現有結果
         const existing = await tx

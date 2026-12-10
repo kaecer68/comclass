@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@comclass/ui';
@@ -198,6 +198,7 @@ describe('M7A 遠距參與 Web', () => {
       expect(JSON.parse(stored as string)).toEqual({
         sessionId: 's1',
         token: 'student-ws-token',
+        remote: true,
       });
     });
 
@@ -250,11 +251,11 @@ describe('M7A 遠距參與 Web', () => {
   });
 
   describe('RemoteParticipationPanel', () => {
-    function renderPanel() {
+    function renderPanel(props: Partial<ComponentProps<typeof RemoteParticipationPanel>> = {}) {
       return render(
         withAuth(
           'teacher',
-          <RemoteParticipationPanel sessionId="s1" sessionStatus="live" />,
+          <RemoteParticipationPanel sessionId="s1" sessionStatus="live" {...props} />,
         ),
       );
     }
@@ -380,6 +381,31 @@ describe('M7A 遠距參與 Web', () => {
         expect(grant?.method).toBe('POST');
         expect(grant?.body).toEqual({ allowed: true });
       });
+    });
+
+    it('WS 已連線時發言權只走 WS、不重複打 REST', async () => {
+      setToken('teacher-token');
+      const calls: Array<{ url: string; method: string }> = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: unknown, init?: RequestInit) => {
+          const url = String(input);
+          calls.push({ url, method: init?.method ?? 'GET' });
+          if (url.includes('/remote-roster')) return json(ROSTER);
+          if (url.includes('/remote/waiting')) return json(WAITING);
+          if (url.includes('/speaking')) return json(SPEAKING);
+          if (url.includes('/attendance')) return json(ATTENDANCE);
+          return json({});
+        }),
+      );
+      const onSetSpeaking = vi.fn();
+      renderPanel({ wsConnected: true, onSetSpeaking });
+
+      expect(await screen.findByText('等待教師處理')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '授權發言' }));
+
+      await waitFor(() => expect(onSetSpeaking).toHaveBeenCalledWith('p1', true));
+      expect(calls.some((call) => call.url.includes('/speaking/p1'))).toBe(false);
     });
 
     it('可送出出席覆核', async () => {

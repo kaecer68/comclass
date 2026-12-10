@@ -747,4 +747,99 @@ describe('M7A 遠距參與後端', () => {
     });
     expect(crossOrg.statusCode).toBe(404);
   });
+  it('重發邀請時舊等候自動標為 rejected', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+    const resent = await invite(fixture, [student.id]);
+    expect(resent.statusCode).toBe(201);
+    const waitingRows = await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx
+          .select({ status: sessionWaitingRoom.status })
+          .from(sessionWaitingRoom)
+          .where(sql`${sessionWaitingRoom.id} = ${joinBody.waitingId}`),
+    );
+    expect(waitingRows[0]!.status).toBe('rejected');
+  });
+
+  it('課堂結束後等候詳情不再簽發 wsToken', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+    await admit(fixture, joinBody.waitingId);
+    const ended = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${fixture.sessionId}/end`,
+      headers: { authorization: `Bearer ${fixture.teacherToken}` },
+    });
+    expect(ended.statusCode).toBe(200);
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/remote/waiting/${joinBody.waitingId}`,
+      headers: { authorization: `Bearer ${student.token}` },
+    });
+    expect(detail.statusCode).toBe(409);
+    expect(detail.json().wsToken).toBeUndefined();
+  });
+
+  it('移出名冊後等候詳情不再簽發 wsToken', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+    await admit(fixture, joinBody.waitingId);
+    await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx.execute(
+          sql`DELETE FROM course_enrollments WHERE course_id = ${fixture.courseId} AND user_id = ${student.id}`,
+        ),
+    );
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/remote/waiting/${joinBody.waitingId}`,
+      headers: { authorization: `Bearer ${student.token}` },
+    });
+    expect(detail.statusCode).toBe(403);
+    expect(detail.json().wsToken).toBeUndefined();
+  });
+
+  it('課堂結束會關閉遠距出席區間並結算分鐘', async () => {
+    const fixture = await createFixture();
+    const { student, joinBody } = await inviteAndJoin(fixture, 0);
+    await admit(fixture, joinBody.waitingId);
+    await withTenantContext(db, { orgId: fixture.orgId, userId: fixture.teacher.id }, (tx) =>
+      tx.execute(
+        sql`UPDATE session_attendance_intervals SET joined_at = now() - interval '10 minutes'
+            WHERE session_id = ${fixture.sessionId} AND user_id = ${student.id}`,
+      ),
+    );
+    const ended = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${fixture.sessionId}/end`,
+      headers: { authorization: `Bearer ${fixture.teacherToken}` },
+    });
+    expect(ended.statusCode).toBe(200);
+    const intervals = await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx
+          .select({ leftAt: sessionAttendanceIntervals.leftAt })
+          .from(sessionAttendanceIntervals)
+          .where(sql`${sessionAttendanceIntervals.sessionId} = ${fixture.sessionId}`),
+    );
+    expect(intervals[0]!.leftAt).not.toBeNull();
+    const attendanceRows = await withTenantContext(
+      db,
+      { orgId: fixture.orgId, userId: fixture.teacher.id },
+      (tx) =>
+        tx
+          .select({ minutes: sessionAttendance.minutes })
+          .from(sessionAttendance)
+          .where(sql`${sessionAttendance.sessionId} = ${fixture.sessionId}`),
+    );
+    expect(attendanceRows[0]!.minutes).toBeGreaterThanOrEqual(9);
+  });
+
 });

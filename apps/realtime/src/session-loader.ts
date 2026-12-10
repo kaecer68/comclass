@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
+  closeOpenAttendanceIntervals,
   quizSubmissions,
   sessionParticipants,
   sessions,
@@ -242,10 +243,15 @@ export function createEventPersister(
         }
 
         if (input.event.verb === 'end_session') {
+          const endedAt = new Date();
           await tx
             .update(sessions)
-            .set({ status: 'ended', endedAt: new Date() })
+            .set({ status: 'ended', endedAt })
             .where(eq(sessions.id, input.sessionId));
+          await closeOpenAttendanceIntervals(tx, {
+            sessionId: input.sessionId,
+            at: endedAt,
+          });
         }
 
         if (input.event.verb === 'session_status_changed') {
@@ -270,6 +276,12 @@ export function createEventPersister(
               if (!currentRows[0]?.startedAt) set.startedAt = new Date();
             }
             await tx.update(sessions).set(set).where(eq(sessions.id, input.sessionId));
+            if (changed === 'ended') {
+              await closeOpenAttendanceIntervals(tx, {
+                sessionId: input.sessionId,
+                at: set.endedAt ?? new Date(),
+              });
+            }
           }
         }
 

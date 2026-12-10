@@ -212,6 +212,39 @@ describe('Three core classroom views', () => {
     expect(sendCmd).toHaveBeenCalledWith('student.request_speaking', {});
   });
 
+  it('StudentSessionView 遠距模式可離開遠距課堂', () => {
+    const sendCmd = vi.fn();
+    const onLeaveRemote = vi.fn();
+    const state: ProjectedRoomState = {
+      sessionId: 's1',
+      viewerRole: 'student',
+      status: 'live',
+      version: 4,
+      activeBlockId: 'b1',
+      activeBlock: baseBlock,
+      blocksSummary: [],
+      screenLocked: false,
+      projectorAnonymous: true,
+      projectorView: 'block',
+      spotlight: null,
+      timer: null,
+      observerCount: 0,
+      participants: [],
+      myHandRaised: false,
+    };
+    render(
+      <ToastProvider>
+        <StudentSessionView
+          state={state}
+          onSendCommand={sendCmd}
+          onLeaveRemote={onLeaveRemote}
+        />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '離開遠距課堂' }));
+    expect(onLeaveRemote).toHaveBeenCalledTimes(1);
+  });
+
   it('StudentSessionView 已取得發言權時不再顯示請求按鈕', () => {
     const sendCmd = vi.fn();
     const state: ProjectedRoomState = {
