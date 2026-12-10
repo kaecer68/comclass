@@ -161,6 +161,7 @@ describe('M7B 錄影、播放與補課後端', () => {
       teacher: { id: teacher.id, orgId: teacher.orgId },
       teacherToken,
       sessionId: sessionRes.json().sessionId as string,
+      joinCode: sessionRes.json().joinCode as string,
       students: [
         { id: s1.id, token: await tokenFor(s1.id) },
         { id: s2.id, token: await tokenFor(s2.id) },
@@ -392,6 +393,39 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(studentToken.statusCode).toBe(200);
     expect(studentToken.json().canPublish).toBe(false);
+
+    const guestJoin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions/join',
+      payload: { joinCode: f.joinCode, displayName: '訪客學生' },
+    });
+    expect(guestJoin.statusCode).toBe(200);
+    const guestToken = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
+      headers: { authorization: `Bearer ${f.students[0]!.token}` },
+      payload: { sessionToken: guestJoin.json().wsToken },
+    });
+    expect(guestToken.statusCode).toBe(200);
+    expect(guestToken.json().canPublish).toBe(false);
+
+    const wrongSessionToken = await signToken(
+      {
+        sub: 'someone-else',
+        orgId: f.teacher.orgId,
+        role: 'student',
+        sessionId: '01940000-0000-7000-8000-000000000000',
+        participantId: guestJoin.json().participantId,
+      },
+      SECRET,
+    );
+    const mismatched = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
+      headers: { authorization: `Bearer ${f.students[0]!.token}` },
+      payload: { sessionToken: wrongSessionToken },
+    });
+    expect(mismatched.statusCode).toBe(403);
   });
 
 });

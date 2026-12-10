@@ -37,5 +37,8 @@ docker build -f deploy/docker/web.Dockerfile -t "$WEB_IMAGE" .
 REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
   --scale realtime="$REALTIME_REPLICAS"
+# Caddy 只在啟動時讀 Caddyfile；部署時明確 reload，讓路由變更立即生效。
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy \
+  caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
 printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s replicas=%s\n' \
   "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$REALTIME_REPLICAS"
