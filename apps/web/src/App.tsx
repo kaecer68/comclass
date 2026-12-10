@@ -11,6 +11,7 @@ import { SchoolDashboardPage } from './pages/school/SchoolDashboardPage.js';
 import { SchoolCoursesPage } from './pages/school/SchoolCoursesPage.js';
 import { SchoolUsersPage } from './pages/school/SchoolUsersPage.js';
 import { SchoolPortfoliosPage } from './pages/school/SchoolPortfoliosPage.js';
+import { AiGovernancePage } from './pages/school/AiGovernancePage.js';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage.js';
 import { TeacherCoursesPage } from './pages/teacher/TeacherCoursesPage.js';
 import { TeacherLessonsPage } from './pages/teacher/TeacherLessonsPage.js';
@@ -70,6 +71,14 @@ export function App() {
         element={
           <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
             <SchoolPortfoliosPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/school/ai"
+        element={
+          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+            <AiGovernancePage />
           </RoleGuard>
         }
       />
