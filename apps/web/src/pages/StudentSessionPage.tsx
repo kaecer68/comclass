@@ -20,6 +20,7 @@ export interface StudentSessionViewProps {
   state: ProjectedRoomState;
   onSendCommand: (type: string, payload: unknown, clientMutationId?: string) => void;
   whiteboardToken?: string;
+  sessionToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
   onBackToWorkspace?: () => void;
   onLeaveRemote?: () => void;
@@ -29,6 +30,7 @@ export function StudentSessionView({
   state,
   onSendCommand,
   whiteboardToken,
+  sessionToken,
   whiteboards = null,
   onBackToWorkspace,
   onLeaveRemote,
@@ -115,7 +117,7 @@ export function StudentSessionView({
         </div>
       </GlassPanel>
 
-      <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} />
+      <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} sessionToken={sessionToken} />
 
       {readOnly ? (
         <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">
@@ -485,6 +487,7 @@ export function StudentSessionPage() {
     <StudentSessionView
       state={state}
       whiteboardToken={whiteboardToken}
+      sessionToken={whiteboardToken}
       whiteboards={whiteboards.data}
       onBackToWorkspace={() => navigate('/student')}
       onLeaveRemote={remoteMode ? () => void leaveRemoteSession() : undefined}

@@ -764,10 +764,13 @@ export const apiClient = {
     );
   },
 
-  getLiveKitToken(sessionId: string, authToken?: string | null) {
+  getLiveKitToken(sessionId: string, authToken?: string | null, sessionToken?: string) {
     return request<LiveKitToken>(
       `/sessions/${sessionId}/livekit-token`,
-      { method: 'POST', body: JSON.stringify({}) },
+      {
+        method: 'POST',
+        body: JSON.stringify(sessionToken ? { sessionToken } : {}),
+      },
       authToken,
     );
   },

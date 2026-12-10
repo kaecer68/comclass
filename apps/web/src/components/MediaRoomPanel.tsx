@@ -6,9 +6,14 @@ import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 interface MediaRoomPanelProps {
   sessionId: string;
   sessionStatus: string;
+  sessionToken?: string;
 }
 
-export function MediaRoomPanel({ sessionId, sessionStatus }: MediaRoomPanelProps) {
+export function MediaRoomPanel({
+  sessionId,
+  sessionStatus,
+  sessionToken,
+}: MediaRoomPanelProps) {
   const toast = useToast();
   const roomRef = useRef<Room | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -31,7 +36,7 @@ export function MediaRoomPanel({ sessionId, sessionStatus }: MediaRoomPanelProps
     setJoining(true);
     setError(null);
     try {
-      const issued = await apiClient.getLiveKitToken(sessionId, token);
+      const issued = await apiClient.getLiveKitToken(sessionId, token, sessionToken);
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
       room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {

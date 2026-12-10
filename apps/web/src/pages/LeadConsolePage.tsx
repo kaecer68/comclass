@@ -32,6 +32,7 @@ export interface LeadConsoleViewProps {
   onSendCommand: (type: string, payload: unknown) => void;
   onEndSession?: () => void;
   whiteboardToken?: string;
+  sessionToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
   onReloadWhiteboards?: () => void;
   preClassSummary?: PreClassSummary | null;
@@ -196,6 +197,7 @@ export function LeadConsoleView({
   onSendCommand,
   onEndSession,
   whiteboardToken,
+  sessionToken,
   whiteboards = null,
   onReloadWhiteboards,
   preClassSummary = null,
@@ -507,7 +509,7 @@ export function LeadConsoleView({
             }
           />
           <div className="mt-4">
-            <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} />
+            <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} sessionToken={sessionToken} />
             <RecordingPanel sessionId={state.sessionId} sessionStatus={state.status} />
           </div>
           <h2 className="mt-5 text-lg font-bold">待協助學生</h2>
@@ -744,6 +746,7 @@ export function LeadConsolePage() {
     <LeadConsoleView
       state={state}
       whiteboardToken={whiteboardToken}
+      sessionToken={whiteboardToken}
       whiteboards={whiteboards.data}
       onReloadWhiteboards={whiteboards.reload}
       preClassSummary={preClassSummary}

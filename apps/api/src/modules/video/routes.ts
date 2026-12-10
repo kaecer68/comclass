@@ -37,6 +37,7 @@ import {
 } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireAuth, requireOrgAdmin, requireTeacher } from '../auth/guard.js';
+import { verifyToken } from '../auth/jwt.js';
 import { canManageSession } from '../sessions/routes.js';
 import { verifyLiveKitWebhook, type EgressClient } from './egress.js';
 import { createLiveKitToken, type LiveKitTokenConfig } from './livekit.js';
@@ -198,6 +199,17 @@ export function registerVideoRoutes(
     }
     const params = SessionParamsSchema.safeParse(request.params);
     if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+    const body = z
+      .object({ sessionToken: z.string().min(20).optional() })
+      .parse(request.body ?? {});
+    let sessionClaims: AuthClaims | null = null;
+    if (body.sessionToken) {
+      try {
+        sessionClaims = await verifyToken(body.sessionToken, deps.jwtSecret);
+      } catch {
+        throw new AppError('FORBIDDEN', '課堂憑證無效，請重新進入課堂', 403);
+      }
+    }
     return withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
@@ -211,16 +223,36 @@ export function registerVideoRoutes(
         if (session.status === 'ended') {
           throw new AppError('CONFLICT', '課堂已結束，無法加入音視訊', 409);
         }
-        const participantRows = await tx
-          .select()
-          .from(sessionParticipants)
-          .where(
-            and(
-              eq(sessionParticipants.sessionId, session.id),
-              eq(sessionParticipants.userId, auth.sub),
-            ),
-          );
-        const participant = participantRows[0];
+        let participant;
+        if (sessionClaims?.participantId) {
+          if (
+            sessionClaims.sessionId !== session.id ||
+            sessionClaims.orgId !== auth.orgId
+          ) {
+            throw new AppError('FORBIDDEN', '課堂憑證與目前課堂不符', 403);
+          }
+          const rows = await tx
+            .select()
+            .from(sessionParticipants)
+            .where(
+              and(
+                eq(sessionParticipants.id, sessionClaims.participantId),
+                eq(sessionParticipants.sessionId, session.id),
+              ),
+            );
+          participant = rows[0];
+        } else {
+          const rows = await tx
+            .select()
+            .from(sessionParticipants)
+            .where(
+              and(
+                eq(sessionParticipants.sessionId, session.id),
+                eq(sessionParticipants.userId, auth.sub),
+              ),
+            );
+          participant = rows[0];
+        }
         if (!participant) {
           throw new AppError('FORBIDDEN', '請先進入課堂再開啟音視訊', 403);
         }
