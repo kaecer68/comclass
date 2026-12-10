@@ -1,5 +1,7 @@
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { eq, sql } from 'drizzle-orm';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import {
   videoDeletionAssets,
   videoRecordings,
@@ -14,7 +16,8 @@ export interface DeletionStore {
 export interface VideoDeletionConfig {
   db: Database;
   store: DeletionStore;
-  maxAttempts?: number;
+  localRootDir?: string;
+  sttEnabled?: boolean;
 }
 
 interface PendingAsset extends Record<string, unknown> {
@@ -25,11 +28,9 @@ interface PendingAsset extends Record<string, unknown> {
   attempts: number;
 }
 
-const DEFAULT_MAX_ATTEMPTS = 5;
-
-/** 失敗後 2、4、8、16 分鐘重試；五次後停止，收據保留錯誤。 */
+/** 失敗後 2、4、8、16、30 分鐘重試，24 小時內持續重試。 */
 export function deletionRetryDelayMs(attempts: number): number {
-  return Math.min(2 ** Math.max(1, attempts), 24 * 60) * 60 * 1000;
+  return Math.min(2 ** Math.max(1, attempts), 30) * 60 * 1000;
 }
 
 export function createS3DeletionStore(input: {
@@ -59,12 +60,30 @@ export function createS3DeletionStore(input: {
 
 async function finalizeRecording(db: Database, orgId: string, recordingId: string): Promise<void> {
   await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+    const recordings = await tx
+      .select({
+        status: videoRecordings.status,
+        receipt: videoRecordings.deleteReceiptJson,
+        withdrawnAt: videoRecordings.withdrawnAt,
+        updatedAt: videoRecordings.updatedAt,
+      })
+      .from(videoRecordings)
+      .where(eq(videoRecordings.id, recordingId));
+    const recording = recordings[0];
+    if (recording?.status !== 'withdrawn') return;
     const assets = await tx
       .select()
       .from(videoDeletionAssets)
       .where(eq(videoDeletionAssets.recordingId, recordingId));
-    const allDeleted = assets.length > 0 && assets.every((asset) => asset.status === 'deleted');
-    if (!allDeleted) return;
+    const receipt = recording.receipt as Record<string, unknown> | null;
+    const queued = typeof receipt?.queuedAt === 'string';
+    const allDeleted = assets.every((asset) => asset.status === 'deleted');
+    const withdrawnAt = recording.withdrawnAt ?? recording.updatedAt;
+    const zeroAssetReady =
+      assets.length === 0 &&
+      queued &&
+      Date.now() - withdrawnAt.getTime() >= 15 * 60 * 1000;
+    if (!allDeleted || (assets.length === 0 && !zeroAssetReady)) return;
     const completedAt = new Date();
     await tx
       .update(videoRecordings)
@@ -72,6 +91,7 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
         status: 'deleted',
         deletedAt: completedAt,
         deleteReceiptJson: {
+          ...(receipt ?? {}),
           recordingId,
           assets: assets.map((asset) => ({
             objectKey: asset.objectKey,
@@ -87,13 +107,83 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
   });
 }
 
+interface WithdrawnRecording extends Record<string, unknown> {
+  recording_id: string;
+  org_id: string;
+}
+
+export async function cleanupWithdrawnRecordings(config: VideoDeletionConfig): Promise<number> {
+  const rows = await config.db.execute<WithdrawnRecording>(
+    sql`SELECT recording_id, org_id FROM list_withdrawn_video_recordings_for_cleanup()`,
+  );
+  let cleaned = 0;
+  for (const row of rows.rows) {
+    await finalizeRecording(config.db, row.org_id, row.recording_id);
+    cleaned += 1;
+  }
+  return cleaned;
+}
+
+interface LocalCleanupRecording extends Record<string, unknown> {
+  recording_id: string;
+  org_id: string;
+  status: string;
+  captions_status: string;
+}
+
+export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promise<number> {
+  if (!config.localRootDir) return 0;
+  const rows = await config.db.execute<LocalCleanupRecording>(
+    sql`SELECT recording_id, org_id, status, captions_status FROM list_video_recordings_for_local_cleanup()`,
+  );
+  let cleaned = 0;
+  for (const row of rows.rows) {
+    if (
+      row.status === 'ready' &&
+      (row.captions_status === 'pending' || row.captions_status === 'processing') &&
+      config.sttEnabled
+    ) {
+      continue;
+    }
+    try {
+      await rm(path.join(config.localRootDir, row.org_id, row.recording_id), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      continue;
+    }
+    try {
+      await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
+        tx
+          .update(videoRecordings)
+          .set({ localCleanedAt: new Date() })
+          .where(eq(videoRecordings.id, row.recording_id)),
+      );
+    } catch {
+      continue;
+    }
+    cleaned += 1;
+  }
+  return cleaned;
+}
+
 export async function processPendingDeletionAssets(
   config: VideoDeletionConfig,
 ): Promise<{ deleted: number; failed: number; skipped: number }> {
+  try {
+    await cleanupLocalRecordings(config);
+  } catch (error) {
+    console.error('video local cleanup failed', error);
+  }
+  try {
+    await cleanupWithdrawnRecordings(config);
+  } catch (error) {
+    console.error('video withdrawal cleanup failed', error);
+  }
   const pending = await config.db.execute<PendingAsset>(
     sql`SELECT asset_id, org_id, recording_id, object_key, attempts FROM list_pending_video_deletion_assets()`,
   );
-  const maxAttempts = config.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   let deleted = 0;
   let failed = 0;
   let skipped = 0;
@@ -139,13 +229,16 @@ export async function processPendingDeletionAssets(
             attempts,
             lastError: error instanceof Error ? error.message.slice(0, 500) : '刪除失敗',
             updatedAt: new Date(),
-            nextAttemptAt:
-              attempts >= maxAttempts
-                ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-                : new Date(Date.now() + deletionRetryDelayMs(attempts)),
+            nextAttemptAt: new Date(Date.now() + deletionRetryDelayMs(attempts)),
           })
           .where(eq(videoDeletionAssets.id, row.asset_id));
       });
+      if (attempts >= 50) {
+        console.error('video deletion SLA exhausted', {
+          recordingId: row.recording_id,
+          objectKey: row.object_key,
+        });
+      }
       failed += 1;
     }
   }

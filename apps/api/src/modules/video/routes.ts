@@ -284,7 +284,7 @@ export function registerVideoRoutes(
         const issued = await createLiveKitToken(deps.livekit!, {
           roomName,
           identity: participant.userId ?? participant.id,
-          name: participant.displayName,
+          name: teacherRole ? participant.displayName : participant.anonAlias,
           role: participant.nodeRole,
           canPublish,
         });
@@ -943,7 +943,12 @@ export function registerVideoRoutes(
           nextAttemptAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(videoDeletionAssets.recordingId, loaded.id));
+        .where(
+          and(
+            eq(videoDeletionAssets.recordingId, loaded.id),
+            ne(videoDeletionAssets.status, 'deleted'),
+          ),
+        );
       await writeAudit(tx, auth, 'video.recording.delete_retried', loaded.id, {});
     });
     return receiptFor(deps.db, auth, loaded.id);
@@ -1191,7 +1196,10 @@ export function registerVideoRoutes(
               updatedAt: new Date(),
             })
             .where(
-              and(eq(videoRecordings.id, record.id), ne(videoRecordings.status, 'withdrawn')),
+              and(
+                eq(videoRecordings.id, record.id),
+                inArray(videoRecordings.status, ['requested', 'recording', 'processing']),
+              ),
             );
         }
       },

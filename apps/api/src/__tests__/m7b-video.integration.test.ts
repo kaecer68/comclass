@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { jwtVerify } from 'jose';
+import { jwtVerify, SignJWT } from 'jose';
+import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
@@ -8,6 +9,7 @@ import {
   sessionAttendance,
   users,
   videoCaptions,
+  videoDeletionAssets,
   videoRecordings,
   withTenantContext,
 } from '@comclass/db';
@@ -54,6 +56,10 @@ describe('M7B 錄影、播放與補課後端', () => {
     jwtSecret: SECRET,
     videoStore: store,
     egress,
+    egressWebhook: {
+      apiKey: 'test-livekit-key',
+      apiSecret: 'test-livekit-secret-32-chars-long',
+    },
     livekit: {
       url: 'wss://media.example.test/livekit',
       apiKey: 'test-livekit-key',
@@ -336,6 +342,49 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(badToken.statusCode).toBe(401);
 
+    const stored = await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: null },
+      (tx) =>
+        tx
+          .select({ egressId: videoRecordings.egressId })
+          .from(videoRecordings)
+          .where(eq(videoRecordings.id, recording.id)),
+    );
+    const webhookBody = JSON.stringify({
+      event: 'egress_ended',
+      egressInfo: { egressId: stored[0]!.egressId, status: 'EGRESS_COMPLETE' },
+    });
+    const webhookToken = await new SignJWT({
+      sha256: createHash('sha256').update(webhookBody).digest('base64'),
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer('test-livekit-key')
+      .setSubject('test-livekit-key')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode('test-livekit-secret-32-chars-long'));
+    const webhook = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos/egress/webhook',
+      headers: {
+        authorization: webhookToken,
+        'content-type': 'application/webhook+json',
+      },
+      payload: webhookBody,
+    });
+    expect(webhook.statusCode).toBe(200);
+    const afterWebhook = await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: null },
+      (tx) =>
+        tx
+          .select({ status: videoRecordings.status })
+          .from(videoRecordings)
+          .where(eq(videoRecordings.id, recording.id)),
+    );
+    expect(afterWebhook[0]?.status).toBe('ready');
+
     const withdrawn = await app.inject({
       method: 'POST',
       url: `/api/v1/videos/${recording.id}/withdraw`,
@@ -350,6 +399,22 @@ describe('M7B 錄影、播放與補課後端', () => {
     ).toBe(true);
     expect(deleted.length).toBe(0);
 
+    const deletedAt = new Date('2026-12-10T00:00:00.000Z');
+    await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: null },
+      async (tx) => {
+        const first = await tx
+          .select({ id: videoDeletionAssets.id })
+          .from(videoDeletionAssets)
+          .where(eq(videoDeletionAssets.recordingId, recording.id))
+          .limit(1);
+        await tx
+          .update(videoDeletionAssets)
+          .set({ status: 'deleted', deletedAt })
+          .where(eq(videoDeletionAssets.id, first[0]!.id));
+      },
+    );
     const retry = await app.inject({
       method: 'POST',
       url: `/api/v1/videos/${recording.id}/delete-retry`,
@@ -358,6 +423,18 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(retry.statusCode).toBe(200);
     expect(retry.json().status).toBe('withdrawn');
+    const retriedAssets = await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: null },
+      (tx) =>
+        tx
+          .select()
+          .from(videoDeletionAssets)
+          .where(eq(videoDeletionAssets.recordingId, recording.id)),
+    );
+    expect(
+      retriedAssets.find((asset) => asset.status === 'deleted')?.deletedAt?.toISOString(),
+    ).toBe(deletedAt.toISOString());
 
     const afterWithdraw = await app.inject({ method: 'GET', url: session.url });
     expect(afterWithdraw.statusCode).toBe(404);
@@ -419,6 +496,12 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(studentToken.statusCode).toBe(200);
     expect(studentToken.json().canPublish).toBe(false);
+    const studentClaims = await jwtVerify(
+      studentToken.json().token,
+      new TextEncoder().encode('test-livekit-secret-32-chars-long'),
+      { issuer: 'test-livekit-key' },
+    );
+    expect(studentClaims.payload.name).toMatch(/^S-/);
 
     const guestJoin = await app.inject({
       method: 'POST',
