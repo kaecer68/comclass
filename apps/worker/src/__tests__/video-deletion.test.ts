@@ -214,6 +214,16 @@ describe('video deletion queue', () => {
     });
     await expect(access(doneDir)).rejects.toThrow();
     await expect(access(pendingDir)).resolves.toBeUndefined();
+    const afterFirst = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx
+        .select({
+          id: videoRecordings.id,
+          localCleanedAt: videoRecordings.localCleanedAt,
+        })
+        .from(videoRecordings)
+        .where(eq(videoRecordings.id, READY_CAPTIONED_ID)),
+    );
+    expect(afterFirst[0]?.localCleanedAt).toBeTruthy();
     await processPendingDeletionAssets({
       db,
       store: { async deleteObject() {} },
@@ -221,6 +231,13 @@ describe('video deletion queue', () => {
       sttEnabled: false,
     });
     await expect(access(pendingDir)).rejects.toThrow();
+    const afterSecond = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx
+        .select({ localCleanedAt: videoRecordings.localCleanedAt })
+        .from(videoRecordings)
+        .where(eq(videoRecordings.id, READY_PENDING_ID)),
+    );
+    expect(afterSecond[0]?.localCleanedAt).toBeTruthy();
     await rm(root, { recursive: true, force: true });
   });
 

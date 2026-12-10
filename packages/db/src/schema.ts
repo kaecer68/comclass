@@ -644,6 +644,7 @@ export const videoRecordings = pgTable(
     error: text('error'),
     withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    localCleanedAt: timestamp('local_cleaned_at', { withTimezone: true }),
     deleteReceiptJson: jsonb('delete_receipt_json').$type<Record<string, unknown> | null>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     readyAt: timestamp('ready_at', { withTimezone: true }),

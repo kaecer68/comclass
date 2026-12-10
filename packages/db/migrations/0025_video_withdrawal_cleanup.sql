@@ -1,4 +1,6 @@
 -- M7 P0：撤回後清理本機 HLS，並讓零資產撤回可完成 24h SLA。
+ALTER TABLE video_recordings
+  ADD COLUMN IF NOT EXISTS local_cleaned_at timestamptz;
 CREATE OR REPLACE FUNCTION list_withdrawn_video_recordings_for_cleanup()
 RETURNS TABLE (
   recording_id uuid,
@@ -71,6 +73,7 @@ AS $$
   SELECT r.id, r.org_id, r.status, r.captions_status
   FROM video_recordings r
   WHERE r.status IN ('ready', 'failed', 'withdrawn', 'deleted')
+    AND r.local_cleaned_at IS NULL
   ORDER BY r.updated_at ASC
   LIMIT 100
 $$;

@@ -138,10 +138,20 @@ export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promi
     ) {
       continue;
     }
-    await rm(path.join(config.localRootDir, row.org_id, row.recording_id), {
-      recursive: true,
-      force: true,
-    }).catch(() => undefined);
+    try {
+      await rm(path.join(config.localRootDir, row.org_id, row.recording_id), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      continue;
+    }
+    await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
+      tx
+        .update(videoRecordings)
+        .set({ localCleanedAt: new Date() })
+        .where(eq(videoRecordings.id, row.recording_id)),
+    );
     cleaned += 1;
   }
   return cleaned;
