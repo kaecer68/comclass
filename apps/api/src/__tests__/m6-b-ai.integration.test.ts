@@ -29,6 +29,19 @@ function makeFakeLlm(reply: string | null): LlmClient & { calls: number } {
   return fake;
 }
 
+function makeThrowingLlm(): LlmClient & { calls: number } {
+  const fake = {
+    model: 'fake-model',
+    calls: 0,
+    chat: async () => null,
+    chatWithModel: async (): Promise<string | null> => {
+      fake.calls += 1;
+      throw new Error('provider boom');
+    },
+  };
+  return fake;
+}
+
 const LESSON_AST: LessonAST = {
   schemaVersion: 1,
   blocks: [
@@ -333,6 +346,84 @@ describe('M6-B 蘇格拉底 AI 助教：課堂開關、安全與治理', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('AI_MODEL_UNAVAILABLE');
     expect(fake.calls).toBe(0);
+    await disposeModel();
+  });
+
+  it('國小標籤（一年級／五年級／Grade 5）不得路由 junior-only 模型', async () => {
+    const teacher = await register('elem-labels');
+    const disposeModel = await seedRegistryModel('m6b-junior-only-labels', {
+      minStage: 'junior',
+      maxStage: 'high',
+    });
+    const student = await makeStudent(teacher.orgId, 'elem-labels-stu');
+    const fake = makeFakeLlm('先想想。');
+    const appWithLlm = buildApiApp({ db, jwtSecret: SECRET, llm: fake });
+    cleanup.push(async () => {
+      await appWithLlm.close();
+    });
+
+    for (const gradeBand of ['一年級', '五年級', 'Grade 5']) {
+      const sessionId = await seedLessonAndSession(teacher, { gradeBand });
+      await addParticipant(teacher.orgId, sessionId, student.userId);
+      await appWithLlm.inject({
+        method: 'PATCH',
+        url: `/api/v1/sessions/${sessionId}/ai-settings`,
+        headers: { authorization: `Bearer ${teacher.token}` },
+        payload: { enabled: true },
+      });
+
+      const res = await appWithLlm.inject({
+        method: 'POST',
+        url: '/api/v1/ai/tutor',
+        headers: { authorization: `Bearer ${student.token}` },
+        payload: { sessionId, message: '這題怎麼解？' },
+      });
+      expect(res.statusCode, gradeBand).toBe(503);
+      expect(res.json().error.code, gradeBand).toBe('AI_MODEL_UNAVAILABLE');
+    }
+    expect(fake.calls).toBe(0);
+    await disposeModel();
+  });
+
+  it('LLM throw：503 AI_UNAVAILABLE 且仍寫入稽核', async () => {
+    const teacher = await register('llm-throw');
+    const sessionId = await seedLessonAndSession(teacher);
+    const disposeModel = await seedRegistryModel('m6b-throw-model', {
+      minStage: 'elementary',
+      maxStage: 'high',
+    });
+    const student = await makeStudent(teacher.orgId, 'throw-stu');
+    await addParticipant(teacher.orgId, sessionId, student.userId);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/sessions/${sessionId}/ai-settings`,
+      headers: { authorization: `Bearer ${teacher.token}` },
+      payload: { enabled: true },
+    });
+
+    const fake = makeThrowingLlm();
+    const appWithLlm = buildApiApp({ db, jwtSecret: SECRET, llm: fake });
+    cleanup.push(async () => {
+      await appWithLlm.close();
+    });
+    const before = (await latestAudit(teacher.orgId, student.userId)).length;
+
+    const res = await appWithLlm.inject({
+      method: 'POST',
+      url: '/api/v1/ai/tutor',
+      headers: { authorization: `Bearer ${student.token}` },
+      payload: { sessionId, message: '這題怎麼解？' },
+    });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error.code).toBe('AI_UNAVAILABLE');
+    expect(fake.calls).toBe(1);
+
+    const audits = await latestAudit(teacher.orgId, student.userId);
+    expect(audits.length).toBe(before + 1);
+    const last = audits[audits.length - 1]!;
+    expect(last.decision).toBe('blocked');
+    expect(last.reason).toBe('llm_call_failed');
+    expect(last.model).toBe('m6b-throw-model');
     await disposeModel();
   });
 
