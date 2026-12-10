@@ -144,7 +144,6 @@ describe('M5-D 防灌水計量與影響力證明', () => {
     status?: 'live' | 'ended';
     ended?: boolean;
   }) {
-    const marker = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const startedAt = new Date(Date.now() - input.startedMinutesAgo * 60_000);
     const rows = await withTenantContext(db, { orgId: input.orgId, userId: input.userId }, async (tx) =>
       tx
@@ -290,6 +289,7 @@ describe('M5-D 防灌水計量與影響力證明', () => {
 
   it('證明建立需教師、期間驗證、公開驗證只在 ready 後可用', async () => {
     const { token, orgId, userId } = await register(`impact-b-${Date.now()}`);
+    void userId;
     const studentEmail = `impact-student-${Date.now()}@edu.tw`;
     await withTenantContext(db, { orgId, userId }, async (tx) =>
       tx.insert(users).values({
@@ -405,7 +405,7 @@ describe('M5-D 防灌水計量與影響力證明', () => {
   });
 
   it('非同步證明失敗會回報原因', async () => {
-    const { token, orgId, userId } = await register(`impact-d-${Date.now()}`);
+    const { token, orgId } = await register(`impact-d-${Date.now()}`);
     const created = await app.inject({
       method: 'POST',
       url: '/api/v1/impact/attestations',
