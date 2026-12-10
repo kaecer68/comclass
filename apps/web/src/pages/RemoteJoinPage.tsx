@@ -30,7 +30,6 @@ export function RemoteJoinPage() {
     if (!inviteToken || joinedRef.current) return;
     joinedRef.current = true;
     setPhase('joining');
-    setPhase('joining');
     setBusy(true);
     try {
       const result = await apiClient.joinRemote(inviteToken);
