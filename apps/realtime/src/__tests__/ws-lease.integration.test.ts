@@ -110,5 +110,14 @@ describe('Room lease ownership', () => {
     });
     expect(closeCode).toBe(4409);
     first.close();
+
+    const third = new WebSocket(url(addressB));
+    const opened = await new Promise<boolean>((resolve, reject) => {
+      third.once('open', () => resolve(true));
+      third.once('close', () => resolve(false));
+      third.once('error', reject);
+    });
+    expect(opened).toBe(true);
+    third.close();
   });
 });
