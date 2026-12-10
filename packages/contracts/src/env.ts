@@ -92,6 +92,19 @@ export const EnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional(),
   ),
+  LIVEKIT_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  LIVEKIT_API_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LIVEKIT_API_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LIVEKIT_EGRESS_LOCAL_PREFIX: z.string().min(1).default('egress'),
   PORT: z.coerce.number().int().positive().default(3001),
   REALTIME_PORT: z.coerce.number().int().positive().default(3002),
 });

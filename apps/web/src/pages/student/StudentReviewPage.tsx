@@ -1,68 +1,107 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { SessionListItem } from '@comclass/contracts';
+import type { MakeupAssignment, VideoRecording } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { VideoPlayer } from '../../components/VideoPlayer.js';
+
+const STATUS_LABELS: Record<MakeupAssignment['status'], string> = {
+  assigned: '待補課',
+  watched: '觀看中',
+  completed: '已完成',
+};
 
 export function StudentReviewPage() {
-  const navigate = useNavigate();
   const toast = useToast();
-  const [sessions, setSessions] = useState<SessionListItem[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [recordings, setRecordings] = useState<VideoRecording[]>([]);
+  const [makeup, setMakeup] = useState<MakeupAssignment[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const token = getToken();
     if (!token) return;
     let active = true;
-    void apiClient
-      .listSessions({ status: 'ended' }, token)
-      .then((rows) => {
-        if (active) setSessions(rows);
+    void Promise.all([apiClient.listMyRecordings(token), apiClient.listMyMakeup(token)])
+      .then(([recordingResult, makeupResult]) => {
+        if (!active) return;
+        setRecordings(recordingResult.recordings);
+        setMakeup(makeupResult.assignments);
+        setSelectedId((current) => current ?? recordingResult.recordings[0]?.id ?? null);
       })
       .catch((cause) => {
-        if (active) toast.show({ title: '載入課後回放失敗', description: getErrorMessage(cause), variant: 'error' });
+        if (!active) return;
+        setError(getErrorMessage(cause));
+        toast.show({ title: '載入課後回放失敗', description: getErrorMessage(cause), variant: 'error' });
       });
     return () => {
       active = false;
     };
   }, []);
 
-  async function enter(session: SessionListItem) {
-    const token = getToken();
-    if (!token) return;
-    setBusyId(session.id);
-    try {
-      const entered = await apiClient.enterSession(session.id, token);
-      sessionStorage.setItem(
-        `comclass.student.${session.id}`,
-        JSON.stringify({ sessionId: session.id, token: entered.wsToken }),
-      );
-      navigate(`/sessions/${session.id}/student`);
-    } catch (error) {
-      toast.show({ title: '進入回放失敗', description: getErrorMessage(error), variant: 'error' });
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const selected = recordings.find((recording) => recording.id === selectedId) ?? null;
+  const selectedMakeup = makeup.find((assignment) => assignment.recordingId === selectedId) ?? null;
 
   return (
     <RoleShell>
       <div className="grid gap-4">
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">學生工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">課後回放</h1>
+          <h1 className="mt-1 text-3xl font-bold">課後回放與補課</h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            老師發布的課堂錄影會出現在這裡；缺席補課會顯示完成進度。
+          </p>
+          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
         </GlassPanel>
+
+        {selected ? (
+          <GlassPanel className="rounded-3xl p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-bold">{selected.title}</h2>
+                <p className="text-sm text-text-secondary">
+                  {Math.round(selected.durationSeconds / 60)} 分鐘
+                  {selectedMakeup ? ` · 補課 ${STATUS_LABELS[selectedMakeup.status]}` : ''}
+                </p>
+              </div>
+              {selectedMakeup ? (
+                <span className="rounded-full bg-surface-panel px-3 py-1 text-sm">
+                  {Math.min(100, Math.round((selectedMakeup.watchedSeconds / Math.max(1, selectedMakeup.requiredSeconds)) * 100))}%
+                </span>
+              ) : null}
+            </div>
+            <VideoPlayer recordingId={selected.id} title={selected.title} />
+          </GlassPanel>
+        ) : (
+          <GlassPanel className="rounded-3xl p-6">
+            <p className="text-sm text-text-secondary">目前沒有可播放的課堂錄影。</p>
+          </GlassPanel>
+        )}
+
         <div className="grid gap-3">
-          {sessions.map((session) => (
-            <GlassPanel key={session.id} className="rounded-2xl p-5">
-              <h2 className="text-xl font-bold">{session.lessonTitle}</h2>
-              <p className="mt-1 text-sm text-text-secondary">{session.courseName ?? '未綁定班級'}</p>
-              <Button className="mt-3" variant="secondary" disabled={busyId === session.id} onClick={() => void enter(session)}>
-                進入回放
-              </Button>
-            </GlassPanel>
-          ))}
+          {recordings.map((recording) => {
+            const assignment = makeup.find((row) => row.recordingId === recording.id);
+            return (
+              <GlassPanel key={recording.id} className="rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold">{recording.title}</h3>
+                    <p className="text-sm text-text-secondary">
+                      {new Date(recording.createdAt).toLocaleDateString('zh-TW')}
+                      {assignment ? ` · ${STATUS_LABELS[assignment.status]}` : ''}
+                    </p>
+                  </div>
+                  <Button
+                    variant={recording.id === selectedId ? 'primary' : 'secondary'}
+                    className="min-h-12"
+                    onClick={() => setSelectedId(recording.id)}
+                  >
+                    播放
+                  </Button>
+                </div>
+              </GlassPanel>
+            );
+          })}
         </div>
       </div>
     </RoleShell>

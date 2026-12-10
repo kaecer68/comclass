@@ -14,6 +14,7 @@ export const ApiErrorCodeSchema = z.enum([
   'AI_TUTOR_DISABLED',
   'AI_MODEL_UNAVAILABLE',
   'AI_UNAVAILABLE',
+  'RECORDING_UNAVAILABLE',
 ]);
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

@@ -52,6 +52,11 @@ import type {
   WhiteboardDocumentsResponse,
   MediaAsset,
   MediaUploadTicket,
+  VideoRecording,
+  PlaybackSession,
+  MakeupAssignment,
+  OrgVideoPolicy,
+  DeletionReceipt,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -757,7 +762,96 @@ export const apiClient = {
       authToken,
     );
   },
+
+  listSessionRecordings(sessionId: string, authToken?: string | null) {
+    return request<{ recordings: VideoRecording[] }>(
+      `/sessions/${sessionId}/recordings`,
+      {},
+      authToken,
+    );
+  },
+
+  startSessionRecording(sessionId: string, title: string | undefined, authToken?: string | null) {
+    return request<VideoRecording>(
+      `/sessions/${sessionId}/recordings`,
+      { method: 'POST', body: JSON.stringify(title ? { title } : {}) },
+      authToken,
+    );
+  },
+
+  stopRecording(recordingId: string, authToken?: string | null) {
+    return request<VideoRecording>(
+      `/videos/${recordingId}/stop`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  updateRecording(
+    recordingId: string,
+    input: { title?: string; publishedSchool?: boolean },
+    authToken?: string | null,
+  ) {
+    return request<VideoRecording>(
+      `/videos/${recordingId}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  withdrawRecording(recordingId: string, authToken?: string | null) {
+    return request<DeletionReceipt>(
+      `/videos/${recordingId}/withdraw`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  getRecordingReceipt(recordingId: string, authToken?: string | null) {
+    return request<DeletionReceipt>(
+      `/videos/${recordingId}/delete-receipt`,
+      {},
+      authToken,
+    );
+  },
+
+  listMyRecordings(authToken?: string | null) {
+    return request<{ recordings: VideoRecording[] }>('/me/recordings', {}, authToken);
+  },
+
+  listMyMakeup(authToken?: string | null) {
+    return request<{ assignments: MakeupAssignment[] }>('/me/makeup', {}, authToken);
+  },
+
+  createPlaybackSession(recordingId: string, authToken?: string | null) {
+    return request<PlaybackSession>(
+      `/videos/${recordingId}/playback-session`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  updateVideoProgress(recordingId: string, watchedSeconds: number, authToken?: string | null) {
+    return request<MakeupAssignment>(
+      `/videos/${recordingId}/progress`,
+      { method: 'POST', body: JSON.stringify({ watchedSeconds }) },
+      authToken,
+    );
+  },
+
+  getVideoPolicy(authToken?: string | null) {
+    return request<{ policy: OrgVideoPolicy }>('/admin/video-policy', {}, authToken);
+  },
+
+  updateVideoPolicy(policy: Partial<OrgVideoPolicy>, authToken?: string | null) {
+    return request<{ policy: OrgVideoPolicy }>(
+      '/admin/video-policy',
+      { method: 'PATCH', body: JSON.stringify(policy) },
+      authToken,
+    );
+  },
 };
+
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message;

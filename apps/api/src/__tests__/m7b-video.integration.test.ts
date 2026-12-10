@@ -1,0 +1,345 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { buildApiApp } from '../app.js';
+import {
+  courseEnrollments,
+  createDb,
+  sessionAttendance,
+  users,
+  videoCaptions,
+  videoRecordings,
+  withTenantContext,
+} from '@comclass/db';
+import { signToken } from '../modules/auth/jwt.js';
+import type { EgressClient } from '../modules/video/egress.js';
+import type { VideoStore } from '../modules/video/storage.js';
+
+const SECRET = 'test-secret-must-be-at-least-32-chars!!';
+
+describe('M7B 錄影、播放與補課後端', () => {
+  const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
+  const objects = new Map<string, Uint8Array>();
+  const deleted: string[] = [];
+
+  const store: VideoStore = {
+    async getObject(key) {
+      const body = objects.get(key);
+      return body ? { body, contentType: null } : null;
+    },
+    async putObject({ key, body }) {
+      objects.set(key, body);
+    },
+    async listKeys(prefix) {
+      return [...objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => ({ key, sizeBytes: objects.get(key)?.byteLength ?? 0 }));
+    },
+    async deleteObject(key) {
+      deleted.push(key);
+      objects.delete(key);
+    },
+  };
+  const startedEgress: string[] = [];
+  const egress: EgressClient = {
+    async startRoomComposite() {
+      const id = `EG_${Date.now()}_${startedEgress.length + 1}`;
+      startedEgress.push(id);
+      return { egressId: id };
+    },
+    async stop() {},
+  };
+  const app = buildApiApp({
+    db,
+    jwtSecret: SECRET,
+    videoStore: store,
+    egress,
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await pool.end();
+  });
+
+  async function fixture() {
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        orgName: '錄影高中',
+        orgSlug: `video-${stamp}`,
+        email: `teacher-${stamp}@edu.tw`,
+        password: 'Password123!',
+        displayName: '錄影老師',
+      },
+    });
+    expect(reg.statusCode).toBe(201);
+    const { token: teacherToken, user: teacher } = reg.json();
+    const inserted = await withTenantContext(
+      db,
+      { orgId: teacher.orgId, userId: teacher.id },
+      (tx) =>
+        tx
+          .insert(users)
+          .values([
+            {
+              orgId: teacher.orgId,
+              email: `s1-${stamp}@edu.tw`,
+              displayName: '甲生',
+              role: 'student',
+            },
+            {
+              orgId: teacher.orgId,
+              email: `s2-${stamp}@edu.tw`,
+              displayName: '乙生',
+              role: 'student',
+            },
+          ])
+          .returning(),
+    );
+    const [s1, s2] = inserted;
+    if (!s1 || !s2) throw new Error('建立學生失敗');
+
+    const courseRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/courses',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { name: '高一甲', subject: '物理', gradeBand: '高中', academicTerm: '115上' },
+    });
+    const course = courseRes.json();
+    await withTenantContext(
+      db,
+      { orgId: teacher.orgId, userId: teacher.id },
+      (tx) =>
+        tx.insert(courseEnrollments).values([
+          { orgId: teacher.orgId, courseId: course.id, userId: s1.id, courseRole: 'student' },
+          { orgId: teacher.orgId, courseId: course.id, userId: s2.id, courseRole: 'student' },
+        ]),
+    );
+
+    const lessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: {
+        title: '錄影課',
+        subject: '物理',
+        gradeBand: '高中',
+        ast: {
+          schemaVersion: 1,
+          blocks: [
+            {
+              id: '0193f000-0000-7000-8000-000000000051',
+              type: 'presentation',
+              phase: 'in_class',
+              order: 0,
+              title: '開場',
+              curriculumCodes: [],
+              payload: { slides: [{ title: '開始', markdown: '內容' }] },
+            },
+          ],
+        },
+      },
+    });
+    const sessionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { lessonId: lessonRes.json().id, courseId: course.id, startMode: 'live' },
+    });
+    expect(sessionRes.statusCode).toBe(201);
+
+    const tokenFor = (id: string) =>
+      signToken({ sub: id, orgId: teacher.orgId, role: 'student' }, SECRET);
+    return {
+      teacher: { id: teacher.id, orgId: teacher.orgId },
+      teacherToken,
+      sessionId: sessionRes.json().sessionId as string,
+      students: [
+        { id: s1.id, token: await tokenFor(s1.id) },
+        { id: s2.id, token: await tokenFor(s2.id) },
+      ],
+    };
+  }
+
+  it('政策、錄影啟停、發布、播放、補課與撤回刪除', async () => {
+    const f = await fixture();
+    const adminHeaders = { authorization: `Bearer ${f.teacherToken}` };
+
+    const off = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/recordings`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(off.statusCode).toBe(409);
+
+    const policy = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/video-policy',
+      headers: adminHeaders,
+      payload: {
+        recordingDefault: 'on',
+        recordingRetentionDays: 30,
+        storageTarget: 'byos',
+      },
+    });
+    expect(policy.statusCode).toBe(200);
+    expect(policy.json().policy.recordingDefault).toBe('on');
+    expect(policy.json().policy.recordingRetentionDays).toBe(30);
+
+    const partial = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/video-policy',
+      headers: adminHeaders,
+      payload: { recordingDefault: 'on' },
+    });
+    expect(partial.statusCode).toBe(200);
+    expect(partial.json().policy.recordingRetentionDays).toBe(30);
+    expect(partial.json().policy.storageTarget).toBe('byos');
+
+    const start = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/recordings`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(start.statusCode).toBe(201);
+    const recording = start.json();
+    expect(recording.status).toBe('recording');
+
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/recordings`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(duplicate.statusCode).toBe(409);
+
+    const stopped = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/stop`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(stopped.statusCode).toBe(200);
+    expect(stopped.json().status).toBe('processing');
+
+    // 準備播放版與缺席補課資料
+    await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: f.teacher.id },
+      async (tx) => {
+        await tx.insert(sessionAttendance).values({
+          orgId: f.teacher.orgId,
+          sessionId: f.sessionId,
+          userId: f.students[1]!.id,
+          mode: 'absent',
+          source: 'teacher',
+          reviewStatus: 'approved',
+        });
+        await tx
+          .update(videoRecordings)
+          .set({
+            status: 'ready',
+            durationSeconds: 600,
+            playlistKey: `${recording.id ? `recordings/${f.teacher.orgId}/${recording.id}/hls/` : ''}index.m3u8`,
+            readyAt: new Date(),
+            hlsPrefix: `recordings/${f.teacher.orgId}/${recording.id}/hls/`,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          })
+          .where(eq(videoRecordings.id, recording.id));
+        await tx.insert(videoCaptions).values({
+          orgId: f.teacher.orgId,
+          recordingId: recording.id,
+          language: 'zh-TW',
+          status: 'ready',
+          vttKey: `recordings/${f.teacher.orgId}/${recording.id}/hls/zh-TW.vtt`,
+        });
+      },
+    );
+    const prefix = `recordings/${f.teacher.orgId}/${recording.id}/hls/`;
+    objects.set(`${prefix}index.m3u8`, Buffer.from('#EXTM3U\n#EXT-X-VERSION:3\nsegment-1.ts\n'));
+    objects.set(`${prefix}segment-1.ts`, Buffer.from('TS'));
+    objects.set(`${prefix}zh-TW.vtt`, Buffer.from('WEBVTT\n\n00:00.000 --> 00:01.000\n你好\n'));
+
+    const published = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${recording.id}`,
+      headers: adminHeaders,
+      payload: { publishedSchool: true },
+    });
+    expect(published.statusCode).toBe(200);
+
+    const makeup = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me/makeup',
+      headers: { authorization: `Bearer ${f.students[1]!.token}` },
+    });
+    expect(makeup.statusCode).toBe(200);
+    expect(makeup.json().assignments).toHaveLength(1);
+    expect(makeup.json().assignments[0].requiredSeconds).toBe(540);
+
+    const progress = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/progress`,
+      headers: { authorization: `Bearer ${f.students[1]!.token}` },
+      payload: { watchedSeconds: 600 },
+    });
+    expect(progress.statusCode).toBe(200);
+    expect(progress.json().status).toBe('completed');
+
+    const playback = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/playback-session`,
+      headers: { authorization: `Bearer ${f.students[0]!.token}` },
+      payload: {},
+    });
+    expect(playback.statusCode).toBe(200);
+    const session = playback.json() as { url: string; captions: Array<{ url: string }> };
+    expect(session.captions[0]?.url).toBeTruthy();
+
+    const manifest = await app.inject({ method: 'GET', url: session.url });
+    expect(manifest.statusCode).toBe(200);
+    expect(manifest.body).toContain('segment-1.ts?token=');
+
+    const caption = await app.inject({ method: 'GET', url: session.captions[0]!.url });
+    expect(caption.statusCode).toBe(200);
+    expect(caption.body).toContain('你好');
+
+    const badToken = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${recording.id}/hls/index.m3u8?token=bad`,
+    });
+    expect(badToken.statusCode).toBe(401);
+
+    const withdrawn = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/withdraw`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(withdrawn.statusCode).toBe(200);
+    expect(withdrawn.json().status).toBe('deleted');
+    expect(withdrawn.json().assets.every((asset: { status: string }) => asset.status === 'deleted')).toBe(
+      true,
+    );
+    expect(deleted.length).toBeGreaterThanOrEqual(3);
+
+    const afterWithdraw = await app.inject({ method: 'GET', url: session.url });
+    expect(afterWithdraw.statusCode).toBe(404);
+
+    const crossOrg = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recording.id}/playback-session`,
+      headers: {
+        authorization: `Bearer ${await signToken(
+          { sub: '01940000-0000-7000-8000-00000000ffff', orgId: '01940000-0000-7000-8000-00000000eeee', role: 'teacher' },
+          SECRET,
+        )}`,
+      },
+      payload: {},
+    });
+    expect(crossOrg.statusCode).toBe(404);
+  });
+});

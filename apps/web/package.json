@@ -14,16 +14,17 @@
   "dependencies": {
     "@comclass/contracts": "workspace:*",
     "@comclass/design-tokens": "workspace:*",
+    "@comclass/offline-sync": "workspace:*",
     "@comclass/ui": "workspace:*",
     "@comclass/whiteboard-sync": "workspace:*",
     "@excalidraw/excalidraw": "^0.18.1",
     "@hocuspocus/provider": "^4.10.0",
     "framer-motion": "^12.23.24",
+    "hls.js": "^1.7.5",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.18.7",
-    "yjs": "^13.6.33",
-    "@comclass/offline-sync": "workspace:*"
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

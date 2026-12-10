@@ -1,0 +1,1117 @@
+import { randomUUID } from 'node:crypto';
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import {
+  AssignMakeupSchema,
+  DeletionReceiptSchema,
+  MakeupListSchema,
+  OrgVideoPolicySchema,
+  PlaybackSessionSchema,
+  StartRecordingSchema,
+  UpdateRecordingSchema,
+  UpdateVideoPolicySchema,
+  VideoConsentSchema,
+  VideoProgressSchema,
+  VideoRecordingListSchema,
+  VideoRecordingSchema,
+} from '@comclass/contracts';
+import type { AuthClaims } from '../auth/jwt.js';
+import {
+  auditLogs,
+  courseEnrollments,
+  lessons,
+  sessions,
+  sessionAttendance,
+  users,
+  videoCaptions,
+  videoConsents,
+  videoDeletionAssets,
+  videoMakeupAssignments,
+  videoRecordings,
+  withTenantContext,
+  type Database,
+  type TenantTransaction,
+} from '@comclass/db';
+import { AppError } from '../../errors.js';
+import { requireAuth, requireOrgAdmin, requireTeacher } from '../auth/guard.js';
+import { canManageSession } from '../sessions/routes.js';
+import { verifyLiveKitWebhook, type EgressClient } from './egress.js';
+import { createPlaybackToken, verifyPlaybackToken } from './playback-token.js';
+import { getOrgVideoPolicy, saveOrgVideoPolicy } from './policy.js';
+import type { VideoStore } from './storage.js';
+
+const SessionParamsSchema = z.object({ id: z.string().uuid() });
+const VideoParamsSchema = z.object({ id: z.string().uuid() });
+const CaptionParamsSchema = z.object({ id: z.string().uuid(), language: z.string().min(1) });
+
+type RecordingRow = typeof videoRecordings.$inferSelect;
+
+function recordingDto(row: RecordingRow) {
+  return VideoRecordingSchema.parse({
+    id: row.id,
+    sessionId: row.sessionId,
+    courseId: row.courseId,
+    title: row.title,
+    status: row.status,
+    source: row.source,
+    durationSeconds: row.durationSeconds,
+    sizeBytes: row.sizeBytes,
+    captionsStatus: row.captionsStatus,
+    publishedSchool: row.publishedSchool,
+    error: row.error,
+    createdAt: row.createdAt.toISOString(),
+    readyAt: row.readyAt?.toISOString() ?? null,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+  });
+}
+
+function makeupDto(
+  row: typeof videoMakeupAssignments.$inferSelect,
+  recordingTitle: string,
+) {
+  return {
+    id: row.id,
+    recordingId: row.recordingId,
+    studentId: row.studentId,
+    status: row.status,
+    requiredSeconds: row.requiredSeconds,
+    watchedSeconds: row.watchedSeconds,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    recordingTitle,
+  };
+}
+
+async function loadManagedRecording(
+  tx: TenantTransaction,
+  auth: AuthClaims,
+  recordingId: string,
+): Promise<RecordingRow> {
+  const rows = await tx
+    .select()
+    .from(videoRecordings)
+    .where(eq(videoRecordings.id, recordingId));
+  const recording = rows[0];
+  if (!recording) throw new AppError('NOT_FOUND', '找不到錄影', 404);
+  const sessionRows = await tx.select().from(sessions).where(eq(sessions.id, recording.sessionId));
+  const session = sessionRows[0];
+  if (!session || !(await canManageSession(tx, auth, session))) {
+    throw new AppError('NOT_FOUND', '找不到錄影', 404);
+  }
+  return recording;
+}
+
+async function canViewRecording(
+  tx: TenantTransaction,
+  auth: AuthClaims,
+  recording: RecordingRow,
+): Promise<boolean> {
+  const sessionRows = await tx.select().from(sessions).where(eq(sessions.id, recording.sessionId));
+  const session = sessionRows[0];
+  if (!session) return false;
+  if (await canManageSession(tx, auth, session)) return true;
+  if (!recording.courseId) return false;
+  const enrolled = await tx
+    .select({ id: courseEnrollments.id })
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.courseId, recording.courseId),
+        eq(courseEnrollments.userId, auth.sub),
+        inArray(courseEnrollments.courseRole, ['student']),
+      ),
+    );
+  return Boolean(enrolled[0]);
+}
+
+async function writeAudit(
+  tx: TenantTransaction,
+  auth: AuthClaims,
+  action: string,
+  targetId: string,
+  meta: Record<string, unknown>,
+): Promise<void> {
+  await tx.insert(auditLogs).values({
+    orgId: auth.orgId,
+    actorUserId: auth.sub,
+    action,
+    targetType: 'video_recording',
+    targetId,
+    metaJson: meta,
+  });
+}
+
+async function assignAbsentMakeup(
+  tx: TenantTransaction,
+  recording: RecordingRow,
+  assignedBy: string,
+): Promise<void> {
+  const absent = await tx
+    .select({ userId: sessionAttendance.userId })
+    .from(sessionAttendance)
+    .where(
+      and(
+        eq(sessionAttendance.sessionId, recording.sessionId),
+        inArray(sessionAttendance.mode, ['absent', 'excused']),
+      ),
+    );
+  if (absent.length === 0) return;
+  const required = Math.max(60, Math.ceil(recording.durationSeconds * 0.9));
+  await tx
+    .insert(videoMakeupAssignments)
+    .values(
+      absent.map((row) => ({
+        orgId: recording.orgId,
+        recordingId: recording.id,
+        studentId: row.userId,
+        assignedBy,
+        requiredSeconds: required,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
+function contentDispositionInline(): string {
+  return 'inline';
+}
+
+export function registerVideoRoutes(
+  app: FastifyInstance,
+  deps: {
+    db: Database;
+    jwtSecret: string;
+    videoStore?: VideoStore;
+    egress?: EgressClient | null;
+    egressWebhook?: { apiKey: string; apiSecret: string } | null;
+    publicBaseUrl?: string;
+  },
+) {
+  app.get('/api/v1/admin/video-policy', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireOrgAdmin(auth);
+    const policy = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      (tx) => getOrgVideoPolicy(tx, auth.orgId),
+    );
+    return { policy };
+  });
+
+  app.patch(
+    '/api/v1/admin/video-policy',
+    { schema: { body: UpdateVideoPolicySchema } },
+    async (request) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireOrgAdmin(auth);
+      const body = request.body as z.infer<typeof UpdateVideoPolicySchema>;
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const current = await getOrgVideoPolicy(tx, auth.orgId);
+          const policy = OrgVideoPolicySchema.parse({ ...current, ...body });
+          await saveOrgVideoPolicy(tx, auth.orgId, policy);
+          await writeAudit(tx, auth, 'video.policy.updated', auth.orgId, { policy });
+          return { policy };
+        },
+      );
+    },
+  );
+
+  app.get('/api/v1/sessions/:id/recordings', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session || !(await canManageSession(tx, auth, session))) {
+          throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        }
+        const rows = await tx
+          .select()
+          .from(videoRecordings)
+          .where(eq(videoRecordings.sessionId, params.data.id))
+          .orderBy(desc(videoRecordings.createdAt));
+        return VideoRecordingListSchema.parse({ recordings: rows.map(recordingDto) });
+      },
+    );
+  });
+
+  app.post(
+    '/api/v1/sessions/:id/recordings',
+    { schema: { body: StartRecordingSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
+      const params = SessionParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+      if (!deps.egress) {
+        throw new AppError(
+          'RECORDING_UNAVAILABLE',
+          '錄影服務尚未設定，請聯絡平台管理員',
+          503,
+        );
+      }
+      const body = request.body as z.infer<typeof StartRecordingSchema>;
+      const created = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const sessionRows = await tx
+            .select()
+            .from(sessions)
+            .where(eq(sessions.id, params.data.id));
+          const session = sessionRows[0];
+          if (!session || !(await canManageSession(tx, auth, session))) {
+            throw new AppError('NOT_FOUND', '找不到課堂', 404);
+          }
+          if (session.status !== 'live' && session.status !== 'paused') {
+            throw new AppError('CONFLICT', '只有進行中的課堂可以錄影', 409);
+          }
+          const policy = await getOrgVideoPolicy(tx, auth.orgId);
+          if (policy.recordingDefault === 'off') {
+            throw new AppError('CONFLICT', '機構目前未開啟錄影，請先由機構管理員開啟', 409);
+          }
+          const activeRows = await tx
+            .select({ id: videoRecordings.id })
+            .from(videoRecordings)
+            .where(
+              and(
+                eq(videoRecordings.sessionId, session.id),
+                inArray(videoRecordings.status, ['requested', 'recording', 'processing']),
+              ),
+            );
+          if (activeRows[0]) {
+            throw new AppError('CONFLICT', '本課堂已有錄影進行中', 409);
+          }
+          const lessonRows = await tx
+            .select({ title: lessons.title })
+            .from(lessons)
+            .where(eq(lessons.id, session.lessonId));
+          const title =
+            body.title ??
+            `${lessonRows[0]?.title ?? '課堂'} ${new Date().toLocaleDateString('zh-TW')} 錄影`;
+          const id = randomUUID();
+          const hlsPrefix = `recordings/${auth.orgId}/${id}/hls/`;
+          const rows = await tx
+            .insert(videoRecordings)
+            .values({
+              id,
+              orgId: auth.orgId,
+              sessionId: session.id,
+              courseId: session.courseId,
+              createdBy: auth.sub,
+              title,
+              status: 'requested',
+              hlsPrefix,
+              playlistKey: `${hlsPrefix}index.m3u8`,
+              retentionDays: policy.recordingRetentionDays,
+              expiresAt: new Date(
+                Date.now() + policy.recordingRetentionDays * 24 * 60 * 60 * 1000,
+              ),
+            })
+            .returning();
+          const recording = rows[0];
+          if (!recording) throw new Error('建立錄影失敗');
+          await writeAudit(tx, auth, 'video.recording.requested', id, {
+            sessionId: session.id,
+            title,
+          });
+          return recording;
+        },
+      );
+
+      try {
+        const started = await deps.egress.startRoomComposite({
+          roomName: `comclass-${created.sessionId}`,
+          orgId: created.orgId,
+          recordingId: created.id,
+        });
+        const updated = await withTenantContext(
+          deps.db,
+          { orgId: auth.orgId, userId: auth.sub },
+          async (tx) => {
+            const rows = await tx
+              .update(videoRecordings)
+              .set({
+                status: 'recording',
+                egressId: started.egressId,
+                updatedAt: new Date(),
+              })
+              .where(eq(videoRecordings.id, created.id))
+              .returning();
+            await writeAudit(tx, auth, 'video.recording.started', created.id, {
+              egressId: started.egressId,
+            });
+            return rows[0];
+          },
+        );
+        return reply
+          .status(201)
+          .send(VideoRecordingSchema.parse(recordingDto(updated ?? created)));
+      } catch (error) {
+        await withTenantContext(
+          deps.db,
+          { orgId: auth.orgId, userId: auth.sub },
+          async (tx) => {
+            await tx
+              .update(videoRecordings)
+              .set({
+                status: 'failed',
+                error: error instanceof Error ? error.message : 'Egress 啟動失敗',
+                updatedAt: new Date(),
+              })
+              .where(eq(videoRecordings.id, created.id));
+            await writeAudit(tx, auth, 'video.recording.start_failed', created.id, {
+              error: error instanceof Error ? error.message : 'unknown',
+            });
+          },
+        );
+        throw new AppError('RECORDING_UNAVAILABLE', '錄影服務啟動失敗，請稍後再試', 503);
+      }
+    },
+  );
+
+  app.post('/api/v1/videos/:id/stop', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+    const recording = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const row = await loadManagedRecording(tx, auth, params.data.id);
+        if (row.status !== 'recording' && row.status !== 'requested') {
+          throw new AppError('CONFLICT', '錄影目前不在錄製中', 409);
+        }
+        const updated = await tx
+          .update(videoRecordings)
+          .set({ status: 'processing', updatedAt: new Date() })
+          .where(eq(videoRecordings.id, row.id))
+          .returning();
+        await writeAudit(tx, auth, 'video.recording.stopped', row.id, {});
+        return updated[0];
+      },
+    );
+    if (recording?.egressId && deps.egress) {
+      await deps.egress.stop(recording.egressId).catch(() => undefined);
+    }
+    return VideoRecordingSchema.parse(recordingDto(recording!));
+  });
+
+  app.patch(
+    '/api/v1/videos/:id',
+    { schema: { body: UpdateRecordingSchema } },
+    async (request) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
+      const params = VideoParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+      const body = request.body as z.infer<typeof UpdateRecordingSchema>;
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const row = await loadManagedRecording(tx, auth, params.data.id);
+          if (row.status === 'withdrawn' || row.status === 'deleted') {
+            throw new AppError('CONFLICT', '已撤回的錄影不可修改', 409);
+          }
+          const rows = await tx
+            .update(videoRecordings)
+            .set({
+              ...(body.title === undefined ? {} : { title: body.title }),
+              ...(body.publishedSchool === undefined
+                ? {}
+                : { publishedSchool: body.publishedSchool }),
+              updatedAt: new Date(),
+            })
+            .where(eq(videoRecordings.id, row.id))
+            .returning();
+          const updated = rows[0]!;
+          if (body.publishedSchool === true && updated.status === 'ready') {
+            await assignAbsentMakeup(tx, updated, auth.sub);
+          }
+          await writeAudit(tx, auth, 'video.recording.updated', row.id, body);
+          return VideoRecordingSchema.parse(recordingDto(updated));
+        },
+      );
+    },
+  );
+
+  app.get('/api/v1/me/recordings', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const enrollments = await tx
+          .select({ courseId: courseEnrollments.courseId, role: courseEnrollments.courseRole })
+          .from(courseEnrollments)
+          .where(eq(courseEnrollments.userId, auth.sub));
+        const studentCourseIds = enrollments
+          .filter((row) => row.role === 'student')
+          .map((row) => row.courseId);
+        const teacherCourseIds = enrollments
+          .filter((row) => row.role !== 'student')
+          .map((row) => row.courseId);
+        const conditions: SQL[] = [eq(videoRecordings.status, 'ready')];
+        const access =
+          studentCourseIds.length || teacherCourseIds.length
+            ? or(
+                ...(studentCourseIds.length
+                  ? [inArray(videoRecordings.courseId, studentCourseIds)]
+                  : []),
+                ...(teacherCourseIds.length
+                  ? [inArray(videoRecordings.courseId, teacherCourseIds)]
+                  : []),
+                eq(sessions.leadTeacherId, auth.sub),
+              )
+            : eq(sessions.leadTeacherId, auth.sub);
+        const expiry = or(
+          isNull(videoRecordings.expiresAt),
+          gt(videoRecordings.expiresAt, new Date()),
+        );
+        conditions.push(eq(videoRecordings.publishedSchool, true));
+        conditions.push(eq(videoRecordings.status, 'ready'));
+        if (expiry) conditions.push(expiry);
+        if (access) conditions.push(access);
+        const rows = await tx
+          .select({ recording: videoRecordings })
+          .from(videoRecordings)
+          .innerJoin(sessions, eq(sessions.id, videoRecordings.sessionId))
+          .where(and(...conditions))
+          .orderBy(desc(videoRecordings.createdAt));
+        return VideoRecordingListSchema.parse({
+          recordings: rows.map((row) => recordingDto(row.recording)),
+        });
+      },
+    );
+  });
+
+  app.post('/api/v1/videos/:id/playback-session', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+    const playback = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(videoRecordings)
+          .where(eq(videoRecordings.id, params.data.id));
+        const recording = rows[0];
+        if (!recording || !(await canViewRecording(tx, auth, recording))) {
+          throw new AppError('NOT_FOUND', '找不到錄影', 404);
+        }
+        if (
+          recording.status !== 'ready' ||
+          !recording.publishedSchool ||
+          (recording.expiresAt && recording.expiresAt <= new Date())
+        ) {
+          throw new AppError('NOT_FOUND', '找不到錄影', 404);
+        }
+        const exp = Date.now() + 2 * 60 * 60 * 1000;
+        const token = createPlaybackToken(
+          {
+            videoId: recording.id,
+            orgId: recording.orgId,
+            userId: auth.sub,
+            exp,
+          },
+          deps.jwtSecret,
+        );
+        const captions = await tx
+          .select()
+          .from(videoCaptions)
+          .where(
+            and(
+              eq(videoCaptions.recordingId, recording.id),
+              eq(videoCaptions.status, 'ready'),
+              isNull(videoCaptions.error),
+            ),
+          );
+        const playlist = recording.playlistKey?.split('/').pop() ?? 'index.m3u8';
+        return PlaybackSessionSchema.parse({
+          url: `/api/v1/videos/${recording.id}/hls/${playlist}?token=${encodeURIComponent(token)}`,
+          captions: captions.map((caption) => ({
+            language: caption.language,
+            status: caption.status,
+            url: caption.vttKey
+              ? `/api/v1/videos/${recording.id}/captions/${encodeURIComponent(caption.language)}.vtt?token=${encodeURIComponent(token)}`
+              : null,
+          })),
+          expiresAt: new Date(exp).toISOString(),
+        });
+      },
+    );
+    return playback;
+  });
+
+  app.post(
+    '/api/v1/videos/:id/progress',
+    { schema: { body: VideoProgressSchema } },
+    async (request) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = VideoParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+      const body = request.body as z.infer<typeof VideoProgressSchema>;
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const rows = await tx
+            .select()
+            .from(videoMakeupAssignments)
+            .where(
+              and(
+                eq(videoMakeupAssignments.recordingId, params.data.id),
+                eq(videoMakeupAssignments.studentId, auth.sub),
+              ),
+            );
+          const assignment = rows[0];
+          if (!assignment) throw new AppError('NOT_FOUND', '找不到補課指派', 404);
+          const recordingRows = await tx
+            .select({ status: videoRecordings.status, publishedSchool: videoRecordings.publishedSchool })
+            .from(videoRecordings)
+            .where(eq(videoRecordings.id, assignment.recordingId));
+          const recordingState = recordingRows[0];
+          if (!recordingState || recordingState.status !== 'ready' || !recordingState.publishedSchool) {
+            throw new AppError('NOT_FOUND', '找不到可播放的錄影', 404);
+          }
+          const watched = Math.max(assignment.watchedSeconds, body.watchedSeconds);
+          const completed = assignment.requiredSeconds > 0 && watched >= assignment.requiredSeconds;
+          const updated = await tx
+            .update(videoMakeupAssignments)
+            .set({
+              watchedSeconds: watched,
+              status: completed ? 'completed' : watched > 0 ? 'watched' : 'assigned',
+              completedAt: completed ? assignment.completedAt ?? new Date() : null,
+              updatedAt: new Date(),
+            })
+            .where(eq(videoMakeupAssignments.id, assignment.id))
+            .returning();
+          const titleRows = await tx
+            .select({ title: videoRecordings.title })
+            .from(videoRecordings)
+            .where(eq(videoRecordings.id, assignment.recordingId));
+          return makeupDto(updated[0]!, titleRows[0]?.title ?? '課堂錄影');
+        },
+      );
+    },
+  );
+
+  app.get('/api/v1/me/makeup', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const rows = await tx
+          .select({
+            assignment: videoMakeupAssignments,
+            title: videoRecordings.title,
+          })
+          .from(videoMakeupAssignments)
+          .innerJoin(videoRecordings, eq(videoRecordings.id, videoMakeupAssignments.recordingId))
+          .where(
+            and(
+              eq(videoMakeupAssignments.studentId, auth.sub),
+              eq(videoRecordings.publishedSchool, true),
+              eq(videoRecordings.status, 'ready'),
+            ),
+          )
+          .orderBy(desc(videoMakeupAssignments.createdAt));
+        return MakeupListSchema.parse({
+          assignments: rows.map((row) => makeupDto(row.assignment, row.title)),
+        });
+      },
+    );
+  });
+
+  app.post(
+    '/api/v1/videos/:id/makeup-assignments',
+    { schema: { body: AssignMakeupSchema } },
+    async (request) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
+      const params = VideoParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+      const body = request.body as z.infer<typeof AssignMakeupSchema>;
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const recording = await loadManagedRecording(tx, auth, params.data.id);
+          if (recording.status !== 'ready') {
+            throw new AppError('CONFLICT', '錄影尚未就緒', 409);
+          }
+          const required = Math.max(60, Math.ceil(recording.durationSeconds * 0.9));
+          await tx
+            .insert(videoMakeupAssignments)
+            .values(
+              body.userIds.map((studentId) => ({
+                orgId: auth.orgId,
+                recordingId: recording.id,
+                studentId,
+                assignedBy: auth.sub,
+                requiredSeconds: required,
+              })),
+            )
+            .onConflictDoNothing();
+          const rows = await tx
+            .select()
+            .from(videoMakeupAssignments)
+            .where(
+              and(
+                eq(videoMakeupAssignments.recordingId, recording.id),
+                inArray(videoMakeupAssignments.studentId, body.userIds),
+              ),
+            );
+          await writeAudit(tx, auth, 'video.makeup.assigned', recording.id, {
+            userIds: body.userIds,
+          });
+          return {
+            assignments: rows.map((row) => makeupDto(row, recording.title)),
+          };
+        },
+      );
+    },
+  );
+
+  app.post(
+    '/api/v1/sessions/:id/video-consents',
+    { schema: { body: VideoConsentSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = SessionParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+      const body = request.body as z.infer<typeof VideoConsentSchema>;
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const rows = await tx
+            .insert(videoConsents)
+            .values({
+              orgId: auth.orgId,
+              sessionId: params.data.id,
+              userId: auth.sub,
+              purpose: body.purpose,
+              granted: body.granted,
+              noticeVersion: body.noticeVersion,
+              capturedBy: auth.sub,
+            })
+            .returning();
+          return reply.status(201).send({ consent: rows[0] });
+        },
+      );
+    },
+  );
+
+  app.get('/api/v1/sessions/:id/video-consents', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session || !(await canManageSession(tx, auth, session))) {
+          throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        }
+        const rows = await tx
+          .select({
+            id: videoConsents.id,
+            userId: videoConsents.userId,
+            displayName: users.displayName,
+            purpose: videoConsents.purpose,
+            granted: videoConsents.granted,
+            noticeVersion: videoConsents.noticeVersion,
+            createdAt: videoConsents.createdAt,
+          })
+          .from(videoConsents)
+          .innerJoin(users, eq(users.id, videoConsents.userId))
+          .where(eq(videoConsents.sessionId, params.data.id))
+          .orderBy(desc(videoConsents.createdAt));
+        const latest = new Map<string, (typeof rows)[number]>();
+        for (const row of rows) {
+          const key = `${row.userId}:${row.purpose}`;
+          if (!latest.has(key)) latest.set(key, row);
+        }
+        return {
+          consents: [...latest.values()].map((row) => ({
+            ...row,
+            createdAt: row.createdAt.toISOString(),
+          })),
+        };
+      },
+    );
+  });
+
+  app.post('/api/v1/videos/:id/withdraw', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+    const loaded = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const row = await loadManagedRecording(tx, auth, params.data.id);
+        if (row.status === 'deleted') return row;
+        const updated = await tx
+          .update(videoRecordings)
+          .set({
+            status: 'withdrawn',
+            publishedSchool: false,
+            withdrawnAt: row.withdrawnAt ?? new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(videoRecordings.id, row.id))
+          .returning();
+        await writeAudit(tx, auth, 'video.recording.withdrawn', row.id, {});
+        return updated[0]!;
+      },
+    );
+    if (loaded.egressId && deps.egress) {
+      await deps.egress.stop(loaded.egressId).catch(() => undefined);
+    }
+    if (!deps.videoStore) return receiptFor(deps.db, auth, loaded.id);
+    await deleteAssets(deps, auth, loaded);
+    return receiptFor(deps.db, auth, loaded.id);
+  });
+
+  app.get('/api/v1/videos/:id/delete-receipt', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '錄影 ID 格式錯誤', 400);
+    return receiptFor(deps.db, auth, params.data.id);
+  });
+
+  app.get('/api/v1/videos/:id/hls/*', async (request, reply) => {
+    const params = VideoParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('NOT_FOUND', '找不到影片', 404);
+    const query = request.query as { token?: string };
+    const claims = query.token ? verifyPlaybackToken(query.token, deps.jwtSecret) : null;
+    if (!claims || claims.videoId !== params.data.id) {
+      throw new AppError('UNAUTHORIZED', '播放連結無效或已過期', 401);
+    }
+    const relative = (request.params as { '*'?: string })['*'] ?? '';
+    if (!relative || relative.includes('..') || relative.startsWith('/')) {
+      throw new AppError('NOT_FOUND', '找不到影片', 404);
+    }
+    return withTenantContext(
+      deps.db,
+      { orgId: claims.orgId, userId: claims.userId },
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(videoRecordings)
+          .where(eq(videoRecordings.id, params.data.id));
+        const recording = rows[0];
+        if (
+          !recording ||
+          recording.orgId !== claims.orgId ||
+          recording.status !== 'ready' ||
+          !recording.publishedSchool ||
+          (recording.expiresAt && recording.expiresAt <= new Date()) ||
+          !recording.hlsPrefix
+        ) {
+          throw new AppError('NOT_FOUND', '找不到影片', 404);
+        }
+        const store = deps.videoStore;
+        if (!store) throw new AppError('NOT_FOUND', '找不到影片', 404);
+        const key = `${recording.hlsPrefix}${relative}`;
+        const object = await store.getObject(key);
+        if (!object) throw new AppError('NOT_FOUND', '找不到影片', 404);
+        if (relative.endsWith('.m3u8')) {
+          const text = rewritePlaylist(Buffer.from(object.body).toString('utf8'), query.token!);
+          return reply
+            .type('application/vnd.apple.mpegurl')
+            .header('cache-control', 'private, no-store')
+            .header('referrer-policy', 'no-referrer')
+            .header('content-disposition', contentDispositionInline())
+            .send(text);
+        }
+        return reply
+          .type(object.contentType ?? contentTypeFor(relative))
+          .header('cache-control', 'private, max-age=60')
+          .header('referrer-policy', 'no-referrer')
+          .header('content-disposition', contentDispositionInline())
+          .send(Buffer.from(object.body));
+      },
+    );
+  });
+
+  app.get('/api/v1/videos/:id/captions/:language', async (request, reply) => {
+    const params = CaptionParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('NOT_FOUND', '找不到字幕', 404);
+    const query = request.query as { token?: string };
+    const claims = query.token ? verifyPlaybackToken(query.token, deps.jwtSecret) : null;
+    if (!claims || claims.videoId !== params.data.id) {
+      throw new AppError('UNAUTHORIZED', '播放連結無效或已過期', 401);
+    }
+    return withTenantContext(
+      deps.db,
+      { orgId: claims.orgId, userId: claims.userId },
+      async (tx) => {
+        const recordingRows = await tx
+          .select()
+          .from(videoRecordings)
+          .where(eq(videoRecordings.id, params.data.id));
+        const recording = recordingRows[0];
+        if (
+          !recording ||
+          recording.status !== 'ready' ||
+          !recording.publishedSchool ||
+          !recording.hlsPrefix
+        ) {
+          throw new AppError('NOT_FOUND', '找不到字幕', 404);
+        }
+        const rows = await tx
+          .select()
+          .from(videoCaptions)
+          .where(
+            and(
+              eq(videoCaptions.recordingId, params.data.id),
+              eq(videoCaptions.language, params.data.language.replace(/\.vtt$/i, '')),
+              eq(videoCaptions.status, 'ready'),
+            ),
+          );
+        const caption = rows[0];
+        if (!caption?.vttKey || !deps.videoStore) {
+          throw new AppError('NOT_FOUND', '找不到字幕', 404);
+        }
+        const object = await deps.videoStore.getObject(caption.vttKey);
+        if (!object) throw new AppError('NOT_FOUND', '找不到字幕', 404);
+        return reply
+          .type('text/vtt; charset=utf-8')
+          .header('cache-control', 'private, max-age=60')
+          .send(Buffer.from(object.body));
+      },
+    );
+  });
+
+  app.post('/api/v1/videos/egress/webhook', { config: { rawBody: true } }, async (request, reply) => {
+    const config = deps.egressWebhook;
+    if (!config?.apiKey || !config.apiSecret) {
+      return reply.status(503).send({ ok: false });
+    }
+    const raw =
+      (request as { rawBody?: Buffer }).rawBody ??
+      Buffer.from(JSON.stringify(request.body ?? {}));
+    const payload = await verifyLiveKitWebhook(
+      raw,
+      request.headers.authorization,
+      config.apiKey,
+      config.apiSecret,
+    );
+    if (!payload) return reply.status(401).send({ ok: false });
+    const event = payload as {
+      event?: string;
+      egressInfo?: { egressId?: string; status?: string; error?: string };
+    };
+    const egressId = event.egressInfo?.egressId;
+    if (!egressId) return reply.send({ ok: true });
+    const found = await deps.db.execute(
+      sql`SELECT id, org_id FROM find_video_recording_by_egress(${egressId})`,
+    );
+    const record = (found.rows as Array<{ id: string; org_id: string }>)[0];
+    if (!record) return reply.send({ ok: true });
+    await withTenantContext(
+      deps.db,
+      { orgId: record.org_id, userId: null },
+      async (tx) => {
+        if (event.event === 'egress_ended') {
+          const failed = event.egressInfo?.status === 'EGRESS_FAILED';
+          await tx
+            .update(videoRecordings)
+            .set({
+              status: failed ? 'failed' : 'processing',
+              error: failed ? event.egressInfo?.error ?? 'Egress 結束失敗' : null,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(eq(videoRecordings.id, record.id), ne(videoRecordings.status, 'withdrawn')),
+            );
+        }
+      },
+    );
+    return reply.send({ ok: true });
+  });
+}
+
+function rewritePlaylist(text: string, token: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) return line;
+      const separator = trimmed.includes('?') ? '&' : '?';
+      return `${trimmed}${separator}token=${encodeURIComponent(token)}`;
+    })
+    .join('\n');
+}
+
+function contentTypeFor(path: string): string {
+  if (path.endsWith('.m3u8')) return 'application/vnd.apple.mpegurl';
+  if (path.endsWith('.ts')) return 'video/mp2t';
+  if (path.endsWith('.m4s')) return 'video/mp4';
+  if (path.endsWith('.vtt')) return 'text/vtt; charset=utf-8';
+  if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
+  if (path.endsWith('.png')) return 'image/png';
+  return 'application/octet-stream';
+}
+
+async function receiptFor(db: Database, auth: AuthClaims, recordingId: string) {
+  return withTenantContext(db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+    const rows = await tx
+      .select()
+      .from(videoRecordings)
+      .where(eq(videoRecordings.id, recordingId));
+    const recording = rows[0];
+    if (!recording || recording.orgId !== auth.orgId) {
+      throw new AppError('NOT_FOUND', '找不到錄影', 404);
+    }
+    const assets = await tx
+      .select()
+      .from(videoDeletionAssets)
+      .where(eq(videoDeletionAssets.recordingId, recordingId));
+    return DeletionReceiptSchema.parse({
+      recordingId,
+      status: recording.status,
+      withdrawnAt: recording.withdrawnAt?.toISOString() ?? null,
+      deletedAt: recording.deletedAt?.toISOString() ?? null,
+      assets: assets.map((asset) => ({
+        objectKey: asset.objectKey,
+        kind: asset.kind,
+        status: asset.status,
+        attempts: asset.attempts,
+        lastError: asset.lastError,
+        deletedAt: asset.deletedAt?.toISOString() ?? null,
+      })),
+    });
+  });
+}
+
+async function deleteAssets(
+  deps: { db: Database; jwtSecret: string; videoStore?: VideoStore },
+  auth: AuthClaims,
+  recording: RecordingRow,
+): Promise<void> {
+  const store = deps.videoStore!;
+  const prefixes = [recording.hlsPrefix].filter((value): value is string => Boolean(value));
+  const keys = new Map<string, 'source' | 'hls' | 'caption' | 'thumbnail' | 'transcript'>();
+  for (const prefix of prefixes) {
+    for (const item of await store.listKeys(prefix)) keys.set(item.key, 'hls');
+  }
+  if (recording.thumbnailKey) keys.set(recording.thumbnailKey, 'thumbnail');
+  if (recording.transcriptKey) keys.set(recording.transcriptKey, 'transcript');
+  const captions = await withTenantContext(
+    deps.db,
+    { orgId: auth.orgId, userId: auth.sub },
+    (tx) =>
+      tx
+        .select()
+        .from(videoCaptions)
+        .where(eq(videoCaptions.recordingId, recording.id)),
+  );
+  for (const caption of captions) {
+    if (caption.vttKey) keys.set(caption.vttKey, 'caption');
+    if (caption.transcriptKey) keys.set(caption.transcriptKey, 'transcript');
+  }
+
+  await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+    for (const [key, kind] of keys) {
+      await tx
+        .insert(videoDeletionAssets)
+        .values({ orgId: auth.orgId, recordingId: recording.id, objectKey: key, kind })
+        .onConflictDoNothing();
+    }
+  });
+
+  let failed = 0;
+  for (const [key] of keys) {
+    try {
+      await store.deleteObject(key);
+      await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+        await tx
+          .update(videoDeletionAssets)
+          .set({
+            status: 'deleted',
+            deletedAt: new Date(),
+            attempts: sql`${videoDeletionAssets.attempts} + 1`,
+            lastError: null,
+          })
+          .where(
+            and(
+              eq(videoDeletionAssets.recordingId, recording.id),
+              eq(videoDeletionAssets.objectKey, key),
+            ),
+          );
+      });
+    } catch (error) {
+      failed += 1;
+      await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+        await tx
+          .update(videoDeletionAssets)
+          .set({
+            status: 'failed',
+            attempts: sql`${videoDeletionAssets.attempts} + 1`,
+            lastError: error instanceof Error ? error.message : '刪除失敗',
+          })
+          .where(
+            and(
+              eq(videoDeletionAssets.recordingId, recording.id),
+              eq(videoDeletionAssets.objectKey, key),
+            ),
+          );
+      });
+    }
+  }
+
+  await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+    const assets = await tx
+      .select()
+      .from(videoDeletionAssets)
+      .where(eq(videoDeletionAssets.recordingId, recording.id));
+    const allDeleted = failed === 0 && assets.every((asset) => asset.status === 'deleted');
+    const receipt = {
+      recordingId: recording.id,
+      assets: assets.map((asset) => ({
+        objectKey: asset.objectKey,
+        kind: asset.kind,
+        status: asset.status,
+        deletedAt: asset.deletedAt?.toISOString() ?? null,
+      })),
+      completedAt: allDeleted ? new Date().toISOString() : null,
+    };
+    await tx
+      .update(videoRecordings)
+      .set({
+        status: allDeleted ? 'deleted' : 'withdrawn',
+        deleteReceiptJson: receipt,
+        deletedAt: allDeleted ? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(videoRecordings.id, recording.id));
+  });
+}
