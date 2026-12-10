@@ -3,16 +3,16 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { and, eq, gte, inArray, lte, ne } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import {
   impactAttestations,
-  lessons,
   organizations,
   sessionEvents,
   sessionMetrics,
   sessionParticipants,
   users,
   withTenantContext,
+  backfillSessionMetrics,
   type Database,
   type TenantTransaction,
 } from '@comclass/db';
@@ -152,6 +152,16 @@ export async function processAttestation(
       return found[0];
     });
 
+    // 延遲補算：任何結課路徑（API PATCH／/end、realtime WS）都可能缺 metrics
+    await tenant(async (tx) =>
+      backfillSessionMetrics(tx, {
+        orgId,
+        teacherId: row.userId,
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+      }),
+    );
+
     const [teacherRows, orgRows, metricsRows] = await Promise.all([
       tenant(async (tx) =>
         tx
@@ -206,26 +216,14 @@ export async function processAttestation(
       distinctStudents = students.filter((student) => student.userId !== null).length;
     }
 
-    const authored = await tenant(async (tx) =>
-      tx.select({ id: lessons.id }).from(lessons).where(eq(lessons.authorId, row.userId)),
+    // 跨機構 Fork 以 SECURITY DEFINER 計數函式讀取，避免 RLS 遮蔽他校私有副本或洩漏內容
+    const forkRows = await tenant(async (tx) =>
+      tx.execute(sql`SELECT count_cross_org_forks(
+        ${row.userId}::uuid, ${orgId}::uuid, ${row.periodStart}, ${row.periodEnd}
+      ) AS count`),
     );
-    const authoredIds = authored.map((lesson) => lesson.id);
-    let crossOrgForks = 0;
-    if (authoredIds.length > 0) {
-      const forks = await tenant(async (tx) =>
-        tx
-          .select({ id: lessons.id })
-          .from(lessons)
-          .where(
-            and(
-              inArray(lessons.forkedFromId, authoredIds),
-              ne(lessons.orgId, orgId),
-              ne(lessons.authorId, row.userId),
-            ),
-          ),
-      );
-      crossOrgForks = forks.length;
-    }
+    const forkRow = (forkRows as unknown as { rows: Array<{ count: string | number }> }).rows[0];
+    const crossOrgForks = Number(forkRow?.count ?? 0);
 
     const metrics: Aggregates = {
       countedSessions: metricsRows.length,

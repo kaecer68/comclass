@@ -416,3 +416,9 @@
 ### 後果
 - 正面：數據規則可審計（`session_metrics` 保留排除原因）；證明可離線驗證，不依賴 ComClass 線上服務即可用公鑰核對簽章與 PDF 雜湊。
 - 負面：學生參與以「有課堂事件」為代理，未全程追蹤單一學生時長；若需要更嚴格的「每位 ≥15 分鐘」需在 realtime 加入進出場心跳（列後續 M10 強化）。
+
+### ADR-019 補註（M5-D-fix，2026-12-10）
+- 計量核心移至 `packages/db/src/session-metrics.ts`，API（`/end`、PATCH status）與 worker（證明彙總前 lazy backfill）共用；任何結課路徑都不漏算。
+- `POST /sessions/:id/end` 對已結束課堂為冪等（不覆寫 `endedAt`）；24 小時重複判定採雙邊時間窗。
+- 跨機構 Fork 計數改以 SECURITY DEFINER 函式 `count_cross_org_forks`（僅回數字、含期間過濾），避免 RLS 遮蔽與內容洩漏。
+- 公開驗證新增免登入前端 `/verify/impact/:id`；API JSON 保留給離線工具。

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { RoleShell } from '../../components/RoleShell.js';
 import type { ImpactAttestationStatus } from '@comclass/contracts';
 
 function isoDate(offsetDays: number): string {
@@ -13,16 +14,28 @@ export function TeacherImpactPage() {
   const [periodStart, setPeriodStart] = useState(() => isoDate(-90));
   const [periodEnd, setPeriodEnd] = useState(() => isoDate(0));
   const [status, setStatus] = useState<ImpactAttestationStatus | null>(null);
+  const [history, setHistory] = useState<ImpactAttestationStatus[]>([]);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef(false);
   const toast = useToast();
 
   useEffect(() => {
     abortRef.current = false;
+    const token = getToken();
+    if (token) {
+      void apiClient
+        .listImpactAttestations(token)
+        .then(setHistory)
+        .catch(() => undefined);
+    }
     return () => {
       abortRef.current = true;
     };
   }, []);
+
+  function remember(next: ImpactAttestationStatus) {
+    setHistory((current) => [next, ...current.filter((item) => item.id !== next.id)]);
+  }
 
   async function generate() {
     const token = getToken();
@@ -35,12 +48,14 @@ export function TeacherImpactPage() {
         token,
       );
       setStatus(created);
+      remember(created);
       let settled = false;
       for (let attempt = 0; attempt < 90; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         if (abortRef.current) return;
         const next = await apiClient.getImpactAttestation(created.id, token);
         setStatus(next);
+        remember(next);
         if (next.status === 'ready' || next.status === 'failed') {
           settled = true;
           break;
@@ -63,6 +78,7 @@ export function TeacherImpactPage() {
   const absolute = (path: string) => new URL(path, window.location.origin).toString();
 
   return (
+    <RoleShell>
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header>
         <p className="text-sm font-semibold text-accent-primary">教師工具</p>
@@ -109,7 +125,7 @@ export function TeacherImpactPage() {
           <h2 className="text-xl font-bold">
             證明狀態：{status.status === 'ready' ? '已簽章' : status.status === 'failed' ? '失敗' : '處理中'}
           </h2>
-          {status.error ? <p className="text-sm text-red-600">{status.error}</p> : null}
+          {status.error ? <p className="text-sm text-accent-danger">{status.error}</p> : null}
           {metrics ? (
             <dl className="grid gap-3 sm:grid-cols-2">
               {[
@@ -129,7 +145,7 @@ export function TeacherImpactPage() {
           {status.status === 'ready' ? (
             <div className="flex flex-wrap gap-3">
               <a
-                className="inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-white"
+                className="inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
                 href={absolute(status.downloadUrl ?? '')}
                 target="_blank"
                 rel="noreferrer"
@@ -138,7 +154,7 @@ export function TeacherImpactPage() {
               </a>
               <a
                 className="inline-flex min-h-12 items-center rounded-xl border border-surface-border px-4 font-semibold"
-                href={absolute(status.verifyUrl)}
+                href={absolute(`/verify/impact/${status.id}`)}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -148,6 +164,40 @@ export function TeacherImpactPage() {
           ) : null}
         </GlassPanel>
       ) : null}
+
+      {history.length > 0 ? (
+        <GlassPanel className="space-y-3 p-6">
+          <h2 className="text-xl font-bold">歷史證明</h2>
+          <ul className="space-y-2">
+            {history.map((item) => (
+              <li
+                key={item.id}
+                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border px-3 py-2"
+              >
+                <span className="text-sm">
+                  {item.periodStart.slice(0, 10)} 至 {item.periodEnd.slice(0, 10)}・
+                  {item.status === 'ready'
+                    ? '已簽章'
+                    : item.status === 'failed'
+                      ? '失敗'
+                      : '處理中'}
+                </span>
+                <span className="flex gap-3 text-sm font-semibold">
+                  {item.status === 'ready' ? (
+                    <a className="text-accent-primary" href={absolute(item.downloadUrl ?? '')} target="_blank" rel="noreferrer">
+                      下載 PDF
+                    </a>
+                  ) : null}
+                  <a className="text-accent-primary" href={absolute(`/verify/impact/${item.id}`)} target="_blank" rel="noreferrer">
+                    公開驗證
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </GlassPanel>
+      ) : null}
     </div>
+    </RoleShell>
   );
 }

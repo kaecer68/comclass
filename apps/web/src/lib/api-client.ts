@@ -386,6 +386,10 @@ export const apiClient = {
     );
   },
 
+  listImpactAttestations(authToken?: string | null) {
+    return request<ImpactAttestationStatus[]>('/impact/attestations', {}, authToken);
+  },
+
   getImpactAttestation(id: string, authToken?: string | null) {
     return request<ImpactAttestationStatus>(`/impact/attestations/${id}`, {}, authToken);
   },
