@@ -125,6 +125,8 @@ export const sessions = pgTable(
     activeBlockId: text('active_block_id'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
+    aiTutorEnabled: boolean('ai_tutor_enabled').notNull().default(false),
+    aiTutorMaxHint: integer('ai_tutor_max_hint').notNull().default(2),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

@@ -19,6 +19,7 @@ describe('M5-B AI 三階鷹架', () => {
           challenge: '設計一個新例子並比較兩種解法。',
           rationale: '依課綱自-J-A1 對齊。',
         }),
+      chatWithModel: async () => null,
     },
   });
 

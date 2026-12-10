@@ -136,3 +136,35 @@ export function buildTutorSystemPrompt(input: {
     '6. 語氣友善、簡短（每則回覆 120 字以內），適合學生閱讀。',
   ].join('\n');
 }
+
+/** 最終答案洩漏樣式：蘇格拉底助教不得直接給出結論。 */
+const ANSWER_LEAK_PATTERNS: RegExp[] = [
+  /答案是/,
+  /正確答案(是|為)/,
+  /因此答案為/,
+  /所以答案是/,
+  /解答就是/,
+  /答案為/,
+  /答案[:：]/,
+];
+
+export function hasAnswerLeak(reply: string): boolean {
+  return ANSWER_LEAK_PATTERNS.some((pattern) => pattern.test(reply));
+}
+
+export interface PostcheckResult {
+  reply: string;
+  flagged: boolean;
+  category: 'answer_leak' | null;
+}
+
+const ANSWER_LEAK_FALLBACK =
+  '這題我們先不急著看結論。回到題目本身：你覺得第一步要先確認哪個條件？說說看你的想法，我陪你一起把思路推進。';
+
+/** 後置檢查：偵測到最終答案樣式時改以蘇格拉底提示替換。 */
+export function postcheckTutorReply(reply: string): PostcheckResult {
+  if (hasAnswerLeak(reply)) {
+    return { reply: ANSWER_LEAK_FALLBACK, flagged: true, category: 'answer_leak' };
+  }
+  return { reply, flagged: false, category: null };
+}
