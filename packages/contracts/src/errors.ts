@@ -10,6 +10,10 @@ export const ApiErrorCodeSchema = z.enum([
   'PAIRING_EXPIRED',
   'INTERNAL_ERROR',
   'AI_BYOK_UNAVAILABLE',
+  'AI_TUTOR_NOT_ACTIVE',
+  'AI_TUTOR_DISABLED',
+  'AI_MODEL_UNAVAILABLE',
+  'AI_UNAVAILABLE',
 ]);
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

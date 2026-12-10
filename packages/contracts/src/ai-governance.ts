@@ -56,3 +56,31 @@ export const AiTutorRequestSchema = z
   .refine((value) => value.sessionId !== undefined || value.lessonId !== undefined, {
     message: '必須提供 sessionId 或 lessonId 其中一項',
   });
+
+/** 蘇格拉底助教回應：僅含提示與元資料，不帶學生訊息全文。 */
+export const AiTutorResponseSchema = z.object({
+  reply: z.string().min(1),
+  hintLevel: z.number().int().min(0).max(3),
+  citations: z.array(z.string()).max(8),
+  flagged: z.boolean(),
+  category: z.string().nullable(),
+});
+
+export const AiTutorSettingsSchema = z.object({
+  enabled: z.boolean(),
+  maxHintLevel: z.number().int().min(0).max(3),
+});
+
+/** 教師部分更新 AI 助教設定：至少提供一個欄位。 */
+export const UpdateAiTutorSettingsSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    maxHintLevel: z.number().int().min(0).max(3).optional(),
+  })
+  .refine((value) => value.enabled !== undefined || value.maxHintLevel !== undefined, {
+    message: '至少需要更新一個欄位',
+  });
+
+export type AiTutorResponse = z.infer<typeof AiTutorResponseSchema>;
+export type AiTutorSettings = z.infer<typeof AiTutorSettingsSchema>;
+export type UpdateAiTutorSettings = z.infer<typeof UpdateAiTutorSettingsSchema>;
