@@ -65,6 +65,7 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
         status: videoRecordings.status,
         receipt: videoRecordings.deleteReceiptJson,
         withdrawnAt: videoRecordings.withdrawnAt,
+        updatedAt: videoRecordings.updatedAt,
       })
       .from(videoRecordings)
       .where(eq(videoRecordings.id, recordingId));
@@ -77,11 +78,11 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
     const receipt = recording.receipt as Record<string, unknown> | null;
     const queued = typeof receipt?.queuedAt === 'string';
     const allDeleted = assets.every((asset) => asset.status === 'deleted');
+    const withdrawnAt = recording.withdrawnAt ?? recording.updatedAt;
     const zeroAssetReady =
       assets.length === 0 &&
       queued &&
-      recording.withdrawnAt !== null &&
-      Date.now() - recording.withdrawnAt.getTime() >= 15 * 60 * 1000;
+      Date.now() - withdrawnAt.getTime() >= 15 * 60 * 1000;
     if (!allDeleted || (assets.length === 0 && !zeroAssetReady)) return;
     const completedAt = new Date();
     await tx
