@@ -28,13 +28,39 @@ function sha16(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 16);
 }
 
-/** 由教案學段字串映射治理學段；未知一律 junior（fail safe）。 */
-export function stageFromGradeBand(gradeBand: string): AiStage {
-  const band = gradeBand.toLowerCase();
-  if (band.includes('elementary') || band.includes('小')) return 'elementary';
-  if (band.includes('high') || band.includes('高')) return 'high';
-  if (band.includes('junior') || band.includes('中')) return 'junior';
-  return 'junior';
+/**
+ * 由教案學段字串映射治理學段；未知或空白一律回 null，由呼叫端 fail closed。
+ * 注意：「一年級」在臺灣課綱通常指國小，不可落入 junior 預設。
+ */
+export function stageFromGradeBand(gradeBand: string): AiStage | null {
+  const band = gradeBand.trim().toLowerCase();
+  if (!band) return null;
+  if (
+    /國小|小學|elementary/.test(band) ||
+    /^小[一二三四五六]$/.test(band) ||
+    /[一二三四五六]年級/.test(band) ||
+    /grade\s*[1-6]\b/.test(band)
+  ) {
+    return 'elementary';
+  }
+  // junior 必須先於 high 比對，避免 "junior high" 被 high 規則攔走。
+  if (
+    /國中|初中|junior/.test(band) ||
+    /^國[一二三]$/.test(band) ||
+    /[七八九]年級/.test(band) ||
+    /grade\s*[7-9]\b/.test(band)
+  ) {
+    return 'junior';
+  }
+  if (
+    /高中|高職|high/.test(band) ||
+    /^高[一二三]$/.test(band) ||
+    /十[一二]?年級/.test(band) ||
+    /grade\s*1[0-2]\b/.test(band)
+  ) {
+    return 'high';
+  }
+  return null;
 }
 
 /** 從教案 AST 蒐集課綱碼（去重、保留順序、上限 8）。 */
@@ -124,8 +150,20 @@ export async function tutorChat(deps: TutorDeps, input: TutorInput): Promise<AiT
     return { reply: safeReply, hintLevel, citations: [], flagged: true, category: precheck.category };
   }
 
-  // 治理路由：找不到核准模型即 fail closed
+  // 治理路由：學段未知或找不到核准模型即 fail closed
   const stage = stageFromGradeBand(lesson?.gradeBand ?? '');
+  if (!stage) {
+    await writeAudit(deps.db, ctx, {
+      eventType: 'ai_tutor_chat',
+      taskKey: TUTOR_TASK_KEY,
+      model: null,
+      decision: 'blocked',
+      reason: 'no_approved_model:unknown',
+      inputHash,
+      outputHash: sha16(''),
+    });
+    throw new AppError('AI_MODEL_UNAVAILABLE', '此學段無可用且經核准的模型', 503);
+  }
   const entry = await resolveModel(deps.db, { taskKey: TUTOR_TASK_KEY, stage });
   if (!entry) {
     await writeAudit(deps.db, ctx, {
@@ -161,14 +199,19 @@ export async function tutorChat(deps: TutorDeps, input: TutorInput): Promise<AiT
     hintLevel,
   });
 
-  const raw = await deps.llm.chatWithModel(
-    entry.model,
-    [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: input.message },
-    ],
-    { maxTokens: 800, temperature: 0.4 },
-  );
+  let raw: string | null = null;
+  try {
+    raw = await deps.llm.chatWithModel(
+      entry.model,
+      [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: input.message },
+      ],
+      { maxTokens: 800, temperature: 0.4 },
+    );
+  } catch {
+    raw = null;
+  }
   if (raw === null) {
     await writeAudit(deps.db, ctx, {
       eventType: 'ai_tutor_chat',
