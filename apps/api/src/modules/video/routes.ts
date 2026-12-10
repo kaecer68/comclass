@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   AssignMakeupSchema,
   DeletionReceiptSchema,
+  LiveKitTokenSchema,
   MakeupListSchema,
   OrgVideoPolicySchema,
   PlaybackSessionSchema,
@@ -23,6 +24,7 @@ import {
   lessons,
   sessions,
   sessionAttendance,
+  sessionParticipants,
   users,
   videoCaptions,
   videoConsents,
@@ -37,6 +39,7 @@ import { AppError } from '../../errors.js';
 import { requireAuth, requireOrgAdmin, requireTeacher } from '../auth/guard.js';
 import { canManageSession } from '../sessions/routes.js';
 import { verifyLiveKitWebhook, type EgressClient } from './egress.js';
+import { createLiveKitToken, type LiveKitTokenConfig } from './livekit.js';
 import { createPlaybackToken, verifyPlaybackToken } from './playback-token.js';
 import { getOrgVideoPolicy, saveOrgVideoPolicy } from './policy.js';
 import type { VideoStore } from './storage.js';
@@ -184,9 +187,65 @@ export function registerVideoRoutes(
     videoStore?: VideoStore;
     egress?: EgressClient | null;
     egressWebhook?: { apiKey: string; apiSecret: string } | null;
+    livekit?: LiveKitTokenConfig | null;
     publicBaseUrl?: string;
   },
 ) {
+  app.post('/api/v1/sessions/:id/livekit-token', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    if (!deps.livekit) {
+      throw new AppError('RECORDING_UNAVAILABLE', '媒體服務尚未設定', 503);
+    }
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '課堂 ID 格式錯誤', 400);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, params.data.id));
+        const session = sessionRows[0];
+        if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        if (session.status === 'ended') {
+          throw new AppError('CONFLICT', '課堂已結束，無法加入音視訊', 409);
+        }
+        const participantRows = await tx
+          .select()
+          .from(sessionParticipants)
+          .where(
+            and(
+              eq(sessionParticipants.sessionId, session.id),
+              eq(sessionParticipants.userId, auth.sub),
+            ),
+          );
+        const participant = participantRows[0];
+        if (!participant) {
+          throw new AppError('FORBIDDEN', '請先進入課堂再開啟音視訊', 403);
+        }
+        const teacherRole = participant.nodeRole === 'lead' || participant.nodeRole === 'co_teacher';
+        const canPublish =
+          teacherRole || (participant.nodeRole === 'student' && participant.speakingAllowed);
+        const roomName = `comclass-${session.id}`;
+        const issued = await createLiveKitToken(deps.livekit!, {
+          roomName,
+          identity: participant.userId ?? participant.id,
+          name: participant.displayName,
+          role: participant.nodeRole,
+          canPublish,
+        });
+        return LiveKitTokenSchema.parse({
+          url: deps.livekit!.url.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:'),
+          token: issued.token,
+          roomName,
+          canPublish,
+          expiresAt: issued.expiresAt,
+        });
+      },
+    );
+  });
+
   app.get('/api/v1/admin/video-policy', async (request) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireOrgAdmin(auth);

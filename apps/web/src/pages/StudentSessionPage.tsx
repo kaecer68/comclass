@@ -14,6 +14,7 @@ const WhiteboardPanel = lazy(() =>
 );
 import { useCountdown } from '../lib/use-countdown.js';
 import { AiTutorPanel } from '../components/AiTutorPanel.js';
+import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
@@ -113,6 +114,8 @@ export function StudentSessionView({
           ) : null}
         </div>
       </GlassPanel>
+
+      <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} />
 
       {readOnly ? (
         <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">

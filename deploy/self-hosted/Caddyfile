@@ -49,6 +49,11 @@
 		}
 	}
 
+	# LiveKit WebSocket / Twirp 都走 /livekit 前綴；Caddy 去前綴後交給 LiveKit。
+	handle_path /livekit/* {
+		reverse_proxy livekit:7880
+	}
+
 	handle /{$S3_BUCKET:comclass}/* {
 		reverse_proxy garage:3900
 	}

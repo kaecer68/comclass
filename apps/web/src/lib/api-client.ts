@@ -57,6 +57,7 @@ import type {
   MakeupAssignment,
   OrgVideoPolicy,
   DeletionReceipt,
+  LiveKitToken,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -759,6 +760,14 @@ export const apiClient = {
     return request<SpeakingRequestResponse>(
       '/remote/speaking/request',
       { method: 'POST', body: JSON.stringify({ sessionId }) },
+      authToken,
+    );
+  },
+
+  getLiveKitToken(sessionId: string, authToken?: string | null) {
+    return request<LiveKitToken>(
+      `/sessions/${sessionId}/livekit-token`,
+      { method: 'POST', body: JSON.stringify({}) },
       authToken,
     );
   },

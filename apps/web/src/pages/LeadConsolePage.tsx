@@ -17,6 +17,7 @@ import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
+import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -506,6 +507,7 @@ export function LeadConsoleView({
             }
           />
           <div className="mt-4">
+            <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} />
             <RecordingPanel sessionId={state.sessionId} sessionStatus={state.status} />
           </div>
           <h2 className="mt-5 text-lg font-bold">待協助學生</h2>
