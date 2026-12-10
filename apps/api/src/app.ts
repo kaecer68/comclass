@@ -25,6 +25,8 @@ import { registerImpactRoutes } from './modules/impact/routes.js';
 import type { EmbeddingClient } from './modules/ai/embeddings.js';
 import type { LlmClient } from './modules/ai/llm.js';
 import { registerAiRoutes } from './modules/ai/routes.js';
+import { registerByokRoutes } from './modules/ai/byok-routes.js';
+import { registerAiRegistryRoutes } from './modules/ai/registry-routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
 
 export interface ApiDeps {
@@ -70,6 +72,8 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     },
   })) as MediaService;
   registerAiRoutes(app, { jwtSecret: deps.jwtSecret, llm: deps.llm ?? null });
+  registerByokRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
+  registerAiRegistryRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   registerImportRoutes(app, {
     db: deps.db,
     jwtSecret: deps.jwtSecret,
