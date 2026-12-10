@@ -13,6 +13,13 @@ const STATUS_LABELS: Record<VideoRecording['status'], string> = {
   deleted: '已刪除',
 };
 
+const CAPTION_LABELS: Record<VideoRecording['captionsStatus'], string> = {
+  pending: '待產生',
+  processing: '產生中',
+  ready: '已就緒',
+  failed: '失敗',
+};
+
 interface RecordingPanelProps {
   sessionId: string;
   sessionStatus: string;
@@ -23,6 +30,10 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
   const [recordings, setRecordings] = useState<VideoRecording[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [captionTarget, setCaptionTarget] = useState<VideoRecording | null>(null);
+  const [captionText, setCaptionText] = useState('');
+  const [captionStatus, setCaptionStatus] = useState<string | null>(null);
+  const [captionError, setCaptionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const token = getToken();
@@ -114,6 +125,40 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
     }
   }
 
+  async function openCaption(recording: VideoRecording) {
+    const token = getToken();
+    if (!token) return;
+    setBusyId(recording.id);
+    try {
+      const source = await apiClient.getRecordingCaptionSource(recording.id, 'zh-TW', token);
+      setCaptionTarget(recording);
+      setCaptionText(source.vtt ?? '');
+      setCaptionStatus(source.status);
+      setCaptionError(source.error);
+    } catch (error) {
+      toast.show({ title: '載入字幕失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveCaption() {
+    if (!captionTarget) return;
+    const token = getToken();
+    if (!token) return;
+    setBusyId(captionTarget.id);
+    try {
+      await apiClient.updateRecordingCaption(captionTarget.id, 'zh-TW', captionText, token);
+      toast.show({ title: '字幕已儲存', variant: 'success' });
+      setCaptionTarget(null);
+      await load();
+    } catch (error) {
+      toast.show({ title: '儲存字幕失敗', description: getErrorMessage(error), variant: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const active = recordings.find(
     (recording) => recording.status === 'recording' || recording.status === 'requested',
   );
@@ -158,7 +203,7 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     ? ` · ${Math.round(recording.durationSeconds / 60)} 分鐘`
                     : ''}
                   {recording.status === 'ready'
-                    ? ` · ${recording.publishedSchool ? '校內可播放' : '已關閉'}`
+                    ? ` · ${recording.publishedSchool ? '校內可播放' : '已關閉'} · 字幕${CAPTION_LABELS[recording.captionsStatus]}`
                     : ''}
                 </p>
                 {recording.error ? <p className="text-xs text-danger">{recording.error}</p> : null}
@@ -174,6 +219,16 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     {recording.publishedSchool ? '關閉播放' : '開放播放'}
                   </Button>
                 ) : null}
+                {recording.status === 'ready' ? (
+                  <Button
+                    variant="ghost"
+                    className="min-h-12"
+                    disabled={busyId === recording.id}
+                    onClick={() => void openCaption(recording)}
+                  >
+                    校訂字幕
+                  </Button>
+                ) : null}
                 {recording.status !== 'withdrawn' && recording.status !== 'deleted' ? (
                   <Button
                     variant="ghost"
@@ -186,6 +241,40 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                 ) : null}
               </div>
             </div>
+            {captionTarget?.id === recording.id ? (
+              <div className="mt-3 rounded-xl border border-border-default bg-surface-panel p-3">
+                <p className="text-sm font-semibold">
+                  字幕校訂（zh-TW）
+                  {captionStatus
+                    ? ` · ${CAPTION_LABELS[captionStatus as VideoRecording['captionsStatus']]}`
+                    : ''}
+                </p>
+                {captionError ? <p className="text-xs text-danger">{captionError}</p> : null}
+                <textarea
+                  className="mt-2 min-h-48 w-full rounded-lg border border-border-default bg-surface-base p-3 font-mono text-sm"
+                  value={captionText}
+                  onChange={(event) => setCaptionText(event.target.value)}
+                  placeholder={'WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n字幕文字'}
+                  spellCheck={false}
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    className="min-h-12"
+                    disabled={busyId === recording.id || !captionText.trim()}
+                    onClick={() => void saveCaption()}
+                  >
+                    儲存字幕
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="min-h-12"
+                    onClick={() => setCaptionTarget(null)}
+                  >
+                    取消
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ))}
       </div>

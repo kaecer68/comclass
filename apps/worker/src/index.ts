@@ -18,6 +18,14 @@ const videoIngest = env.EGRESS_OUTPUT_DIR
       bucket: env.S3_BUCKET,
       accessKeyId: env.S3_ACCESS_KEY_ID,
       secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+      stt: env.STT_BASE_URL
+        ? {
+            baseUrl: env.STT_BASE_URL,
+            apiKey: env.STT_API_KEY,
+            model: env.STT_MODEL,
+            language: env.STT_LANGUAGE,
+          }
+        : null,
     })
   : null;
 

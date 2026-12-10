@@ -106,6 +106,16 @@ export const EnvSchema = z.object({
   ),
   LIVEKIT_EGRESS_LOCAL_PREFIX: z.string().min(1).default('/out'),
   EGRESS_OUTPUT_DIR: z.string().min(1).optional(),
+  STT_BASE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  STT_API_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  STT_MODEL: z.string().min(1).default('whisper-1'),
+  STT_LANGUAGE: z.string().min(1).default('zh'),
   PORT: z.coerce.number().int().positive().default(3001),
   REALTIME_PORT: z.coerce.number().int().positive().default(3002),
 });

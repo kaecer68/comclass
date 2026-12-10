@@ -4,12 +4,14 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   AssignMakeupSchema,
+  CaptionSourceSchema,
   DeletionReceiptSchema,
   LiveKitTokenSchema,
   MakeupListSchema,
   OrgVideoPolicySchema,
   PlaybackSessionSchema,
   StartRecordingSchema,
+  UpdateCaptionSchema,
   UpdateRecordingSchema,
   UpdateVideoPolicySchema,
   VideoConsentSchema,
@@ -104,6 +106,18 @@ async function loadManagedRecording(
     throw new AppError('NOT_FOUND', '找不到錄影', 404);
   }
   return recording;
+}
+
+function captionLanguage(value: string): string {
+  const language = value.replace(/\.vtt$/i, '').trim();
+  if (!/^[A-Za-z0-9_-]{2,20}$/.test(language)) {
+    throw new AppError('VALIDATION_ERROR', '字幕語言格式錯誤', 400);
+  }
+  return language;
+}
+
+function captionObjectKey(orgId: string, recordingId: string, language: string): string {
+  return `recordings/${orgId}/${recordingId}/captions/${language}.vtt`;
 }
 
 async function canViewRecording(
@@ -958,6 +972,100 @@ export function registerVideoRoutes(
       },
     );
   });
+
+  app.get('/api/v1/videos/:id/captions/:language/source', async (request) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = CaptionParamsSchema.safeParse(request.params);
+    if (!params.success) throw new AppError('VALIDATION_ERROR', '字幕參數格式錯誤', 400);
+    const language = captionLanguage(params.data.language);
+    return withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const recording = await loadManagedRecording(tx, auth, params.data.id);
+        const rows = await tx
+          .select()
+          .from(videoCaptions)
+          .where(
+            and(
+              eq(videoCaptions.recordingId, recording.id),
+              eq(videoCaptions.language, language),
+            ),
+          );
+        const caption = rows[0];
+        if (!caption?.vttKey || !deps.videoStore) {
+          return CaptionSourceSchema.parse({
+            language,
+            status: caption?.status ?? 'pending',
+            vtt: null,
+            error: caption?.error ?? null,
+          });
+        }
+        const object = await deps.videoStore.getObject(caption.vttKey);
+        if (!object) {
+          throw new AppError('NOT_FOUND', '找不到字幕檔', 404);
+        }
+        return CaptionSourceSchema.parse({
+          language,
+          status: caption.status,
+          vtt: Buffer.from(object.body).toString('utf8'),
+          error: caption.error,
+        });
+      },
+    );
+  });
+
+  app.patch(
+    '/api/v1/videos/:id/captions/:language',
+    { schema: { body: UpdateCaptionSchema } },
+    async (request) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
+      const params = CaptionParamsSchema.safeParse(request.params);
+      if (!params.success) throw new AppError('VALIDATION_ERROR', '字幕參數格式錯誤', 400);
+      const language = captionLanguage(params.data.language);
+      const body = request.body as z.infer<typeof UpdateCaptionSchema>;
+      if (!deps.videoStore) {
+        throw new AppError('INTERNAL_ERROR', '字幕儲存未設定', 503);
+      }
+      const key = captionObjectKey(auth.orgId, params.data.id, language);
+      return withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const recording = await loadManagedRecording(tx, auth, params.data.id);
+          if (recording.status !== 'ready') {
+            throw new AppError('CONFLICT', '錄影尚未就緒', 409);
+          }
+          await deps.videoStore!.putObject({
+            key,
+            body: Buffer.from(body.vtt, 'utf8'),
+            contentType: 'text/vtt; charset=utf-8',
+          });
+          await tx
+            .insert(videoCaptions)
+            .values({
+              orgId: auth.orgId,
+              recordingId: recording.id,
+              language,
+              status: 'ready',
+              vttKey: key,
+            })
+            .onConflictDoUpdate({
+              target: [videoCaptions.recordingId, videoCaptions.language],
+              set: { status: 'ready', vttKey: key, error: null, updatedAt: new Date() },
+            });
+          await tx
+            .update(videoRecordings)
+            .set({ captionsStatus: 'ready', updatedAt: new Date() })
+            .where(eq(videoRecordings.id, recording.id));
+          await writeAudit(tx, auth, 'video.captions.updated', recording.id, { language });
+          return { caption: { language, status: 'ready', url: null } };
+        },
+      );
+    },
+  );
 
   app.get('/api/v1/videos/:id/captions/:language', async (request, reply) => {
     const params = CaptionParamsSchema.safeParse(request.params);

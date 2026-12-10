@@ -270,6 +270,22 @@ describe('M7B 錄影、播放與補課後端', () => {
     objects.set(`${prefix}segment-1.ts`, Buffer.from('TS'));
     objects.set(`${prefix}zh-TW.vtt`, Buffer.from('WEBVTT\n\n00:00.000 --> 00:01.000\n你好\n'));
 
+    const captionSource = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${recording.id}/captions/zh-TW/source`,
+      headers: adminHeaders,
+    });
+    expect(captionSource.statusCode).toBe(200);
+    expect(captionSource.json().vtt).toContain('你好');
+
+    const captionEdit = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${recording.id}/captions/zh-TW`,
+      headers: adminHeaders,
+      payload: { vtt: 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n校訂字幕\n' },
+    });
+    expect(captionEdit.statusCode).toBe(200);
+
     const published = await app.inject({
       method: 'PATCH',
       url: `/api/v1/videos/${recording.id}`,
@@ -312,7 +328,7 @@ describe('M7B 錄影、播放與補課後端', () => {
 
     const caption = await app.inject({ method: 'GET', url: session.captions[0]!.url });
     expect(caption.statusCode).toBe(200);
-    expect(caption.body).toContain('你好');
+    expect(caption.body).toContain('校訂字幕');
 
     const badToken = await app.inject({
       method: 'GET',
