@@ -13,6 +13,7 @@ const WhiteboardPanel = lazy(() =>
   })),
 );
 import { useCountdown } from '../lib/use-countdown.js';
+import { AiTutorPanel } from '../components/AiTutorPanel.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
@@ -273,6 +274,8 @@ export function StudentSessionView({
         ) : null}
       </section>
       </fieldset>
+
+      <AiTutorPanel sessionId={state.sessionId} active={!readOnly} />
 
       {state.screenLocked ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">

@@ -1,6 +1,8 @@
 import type {
   LessonImportStatus,
   ImpactAttestationStatus,
+  AiTutorResponse,
+  AiTutorSettings,
   AdminOrg,
   AdminOverview,
   AuthMeResponse,
@@ -384,6 +386,29 @@ export const apiClient = {
       { method: 'POST', body: JSON.stringify(input) },
       authToken,
     );
+  },
+
+  getAiTutorSettings(sessionId: string, authToken?: string | null) {
+    return request<AiTutorSettings>(`/sessions/${sessionId}/ai-settings`, {}, authToken);
+  },
+
+  updateAiTutorSettings(
+    sessionId: string,
+    input: { enabled?: boolean; maxHintLevel?: number },
+    authToken?: string | null,
+  ) {
+    return request<AiTutorSettings>(
+      `/sessions/${sessionId}/ai-settings`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  askAiTutor(
+    input: { sessionId: string; message: string; hintLevel: number },
+    authToken?: string | null,
+  ) {
+    return request<AiTutorResponse>('/ai/tutor', { method: 'POST', body: JSON.stringify(input) }, authToken);
   },
 
   listImpactAttestations(authToken?: string | null) {
