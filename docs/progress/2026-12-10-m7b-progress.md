@@ -28,16 +28,27 @@
 - `POST /api/v1/sessions/:id/livekit-token`
 - `POST /api/v1/videos/egress/webhook`（LiveKit JWT + sha256 驗簽）
 
-## M7B-2（施工中）
+## M7B-2（完成，main `85ad68d`）
 
-- 新增 `livekit/egress` 服務與 `egress_out` 共享 volume；Egress 以 room composite 產生本地 HLS 到 `/out/<org>/<recording>/`。
-- LiveKit server webhook 指向 API `/api/v1/videos/egress/webhook`。
+- PR #80：新增 `livekit/egress` 服務與 `egress_out` 共享 volume；Egress 以 room composite 產生本地 HLS 到 `/out/<org>/<recording>/`。
+- PR #81：LiveKit server 加 Redis；webhook URL 改用 `PUBLIC_BASE_URL`；TURN domain 改用 `LIVEKIT_TURN_DOMAIN`。
+- PR #82：LiveKit server 升 `v1.14.0`；`egress_ended` 非 `EGRESS_COMPLETE` 一律標 `failed`。
+- PR #83：Egress 固定 `v1.14.0`，避免 `latest`（v1.15.0）的 template SDK 問題。
+- PR #84：server 加 `advertise_internal_ip: true`，讓同網段 Egress Chrome 走內網 ICE；API 接受 `application/webhook+json`，修正 webhook 全部 415。
+- PR #85：webhook `Authorization` 同時接受原始 JWT 與 `Bearer`；新增 `egress-init` 將 `egress_out` 交給 egress uid 1001，修正 `mkdir /out/<org>: permission denied`。
 - Worker 每 5 秒掃描 `processing` 錄影，將本地 HLS 上傳到 Garage 的 `recordings/<org>/<id>/hls/`，成功後標 `ready` 並寫入時長／大小；找不到檔案逾 60 分鐘標 `failed`。
 - 新增 migration 0022 `list_processing_video_recordings()` SECURITY DEFINER，供 worker 跨 org 取待處理清單。
 
+### M7B-2 生產 E2E（2026-12-10）
+
+- 教師以 Chrome 假攝影機加入 live session；開始錄影後 Egress `START_RECORDING`、`EGRESS_ACTIVE`，`/out` 產生 `index.m3u8` 與 12 個 `.ts`。
+- 停止後 worker 上傳完成，DB `status=ready`、`duration_seconds=58`、`size_bytes=10862081`、`hls_prefix=recordings/.../hls/`。
+- `POST /videos/:id/playback-session` 回 200；manifest 200 `application/vnd.apple.mpegurl`，第一個 segment 200 `video/mp2t` 780,952 bytes。
+- LiveKit webhook 全部回 200（先前 415／401 已解）。
+
 ## 決策
 
-- LiveKit 以單節點自架：TCP 7880/7881、UDP 7882、TURN UDP 3478；Caddy `handle_path /livekit/*` 去前綴。`LIVEKIT_URL` 用 HTTPS／WSS 公開路徑。
+- LiveKit 以單節點自架：TCP 7880/7881、UDP 7882–7892、TURN UDP 3478；Caddy `handle_path /livekit/*` 去前綴。`LIVEKIT_URL` 用 HTTPS／WSS 公開路徑。
 - Token 由 API 簽發；教師可發布攝影機／麥克風，學生需教師發言授權才可發布；身分綁 session participant。
 
 - 播放使用短效 HMAC token；manifest 內每個 segment／字幕 URL 都改寫帶 token，撤權後仍每次查 DB，過期或撤回即 404。
