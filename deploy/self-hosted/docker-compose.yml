@@ -241,7 +241,7 @@ services:
 
 
   livekit:
-    image: livekit/livekit-server:v1.9.2
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?LIVEKIT_API_KEY is required}: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET is required}"
