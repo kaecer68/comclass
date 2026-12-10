@@ -1,12 +1,13 @@
 import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
-import { startImportWorker, startMediaWorker } from './queue.js';
+import { startImpactWorker, startImportWorker, startMediaWorker } from './queue.js';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
 
 const media = await startMediaWorker({ db });
 const importer = await startImportWorker({ db });
+const impact = await startImpactWorker({ db });
 
 let shuttingDown = false;
 async function shutdown(signal: string) {
@@ -17,6 +18,7 @@ async function shutdown(signal: string) {
   await Promise.all([
     media.close().catch((error) => errors.push(error)),
     importer.worker.close().catch((error) => errors.push(error)),
+    impact.worker.close().catch((error) => errors.push(error)),
   ]);
   await pool.end().catch((error) => errors.push(error));
   if (errors.length > 0) {

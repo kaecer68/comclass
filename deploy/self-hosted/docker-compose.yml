@@ -203,6 +203,8 @@ services:
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
       VISION_MODEL: ${VISION_MODEL:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      IMPACT_SIGNING_PRIVATE_KEY_B64: ${IMPACT_SIGNING_PRIVATE_KEY_B64:-}
     depends_on:
       postgres:
         condition: service_healthy

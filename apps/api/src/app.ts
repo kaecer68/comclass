@@ -21,6 +21,7 @@ import type { ExternalSignalPublisher } from './modules/sessions/external-signal
 import { registerFieldRoutes } from './modules/field/routes.js';
 import { registerCurriculumRoutes } from './modules/curriculum/routes.js';
 import { registerImportRoutes } from './modules/import/routes.js';
+import { registerImpactRoutes } from './modules/impact/routes.js';
 import type { EmbeddingClient } from './modules/ai/embeddings.js';
 import type { LlmClient } from './modules/ai/llm.js';
 import { registerAiRoutes } from './modules/ai/routes.js';
@@ -37,6 +38,7 @@ export interface ApiDeps {
   embedding?: EmbeddingClient | null;
   llm?: LlmClient | null;
   enqueueImport?: (orgId: string, jobId: string) => Promise<void>;
+  enqueueImpact?: (orgId: string, attestationId: string) => Promise<void>;
   logger?: boolean;
 }
 
@@ -73,6 +75,12 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     jwtSecret: deps.jwtSecret,
     media: lazyMedia,
     enqueueImport: deps.enqueueImport ?? (async () => undefined),
+  });
+  registerImpactRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: lazyMedia,
+    enqueueImpact: deps.enqueueImpact ?? (async () => undefined),
   });
   registerCurriculumRoutes(app, {
     db: deps.db,

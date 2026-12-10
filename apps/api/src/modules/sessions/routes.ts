@@ -36,6 +36,7 @@ import type {
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
 import { requireAuth, requireTeacher } from '../auth/guard.js';
+import { computeSessionMetrics } from '../impact/metrics.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
@@ -729,18 +730,30 @@ export function registerSessionRoutes(
     const rows = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
-      async (tx) =>
-        tx
+      async (tx) => {
+        const updated = await tx
           .update(sessions)
           .set({ status: 'ended', endedAt: new Date() })
           .where(
             and(eq(sessions.id, params.data.id), eq(sessions.leadTeacherId, auth.sub)),
           )
-          .returning({ id: sessions.id, status: sessions.status }),
+          .returning({
+            id: sessions.id,
+            status: sessions.status,
+            orgId: sessions.orgId,
+            lessonId: sessions.lessonId,
+            courseId: sessions.courseId,
+            leadTeacherId: sessions.leadTeacherId,
+            startedAt: sessions.startedAt,
+            endedAt: sessions.endedAt,
+          });
+        if (updated[0]) await computeSessionMetrics(tx, updated[0]);
+        return updated;
+      },
     );
     const row = rows[0];
     if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到課堂', request.id));
-    return reply.send(row);
+    return reply.send({ id: row.id, status: row.status });
   });
 }
 

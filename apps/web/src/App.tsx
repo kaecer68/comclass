@@ -14,6 +14,7 @@ import { SchoolPortfoliosPage } from './pages/school/SchoolPortfoliosPage.js';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage.js';
 import { TeacherCoursesPage } from './pages/teacher/TeacherCoursesPage.js';
 import { TeacherLessonsPage } from './pages/teacher/TeacherLessonsPage.js';
+import { TeacherImpactPage } from './pages/teacher/TeacherImpactPage.js';
 import { TeacherSessionsPage } from './pages/teacher/TeacherSessionsPage.js';
 import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage.js';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage.js';
@@ -114,6 +115,15 @@ export function App() {
           </RoleGuard>
         }
       />
+      <Route
+        path="/teacher/impact"
+        element={
+          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+            <TeacherImpactPage />
+          </RoleGuard>
+        }
+      />
+
       <Route
         path="/teacher/students"
         element={

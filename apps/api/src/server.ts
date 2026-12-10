@@ -9,6 +9,7 @@ import { createLlmClient } from './modules/ai/llm.js';
 import { Queue } from 'bullmq';
 
 const IMPORT_QUEUE = 'comclass-import';
+const IMPACT_QUEUE = 'comclass-impact';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -28,6 +29,7 @@ const embedding = createEmbeddingClient({
   model: env.EMBEDDING_MODEL,
 });
 const importQueue = new Queue(IMPORT_QUEUE, { connection: { url: env.REDIS_URL } });
+const impactQueue = new Queue(IMPACT_QUEUE, { connection: { url: env.REDIS_URL } });
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
   apiKey: env.AI_API_KEY,
@@ -41,6 +43,9 @@ const app = buildApiApp({
   llm,
   enqueueImport: async (orgId: string, jobId: string) => {
     await importQueue.add('import', { orgId, jobId }, { removeOnComplete: true });
+  },
+  enqueueImpact: async (orgId: string, attestationId: string) => {
+    await impactQueue.add('attest', { orgId, attestationId }, { removeOnComplete: true });
   },
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
