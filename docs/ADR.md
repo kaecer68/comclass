@@ -422,3 +422,38 @@
 - `POST /sessions/:id/end` 對已結束課堂為冪等（不覆寫 `endedAt`）；24 小時重複判定採雙邊時間窗。
 - 跨機構 Fork 計數改以 SECURITY DEFINER 函式 `count_cross_org_forks`（僅回數字、含期間過濾），避免 RLS 遮蔽與內容洩漏。
 - 公開驗證新增免登入前端 `/verify/impact/:id`；API JSON 保留給離線工具。
+
+---
+
+## ADR-020：雙產品線——校內教學系統與 Learn Hub 分離（已接受 2026-12-10）
+
+- **狀態**：已接受（業主 2026-12-10）
+- **決策**：ComClass 由「校內教學中控」擴為兩條產品線：
+  1. **校內教學系統**（現有 `apps/api`、`apps/realtime`、`apps/worker`、`apps/web`）：維持 org RLS、校內身分與私有儲存；新增遠距參與、錄影與校內複習、非同步 LMS 核心。
+  2. **Learn Hub**（新 `apps/hub`）：獨立入口、帳號、API、DB role／DB、bucket／CDN、條款與內容治理；承載免費公益內容與後期商業課程。
+- **邊界**：校內內容公開到 Hub 必須經**不可變發布快照**與審核；Hub 不得即時讀取校內私人列；課堂錄影不得直接切為公開。共用僅限無狀態 `packages/contracts`、`packages/ui`。
+- **後果**：公開平台可獨立部署與治理；代價是重複身分與營運成本，需獨立產品負責人與法務／內容營運。
+
+## ADR-021：課堂錄影、發佈選擇與旁聽政策（已接受 2026-12-10）
+
+- **狀態**：已接受（業主 2026-12-10 定案，並修正「預設關閉」為可切換）
+- **錄影預設**：機構層級 `recordingDefault = off | on` 可切換；平台初始預設 `off`。學校可切為 `on`，並指定 `storageTarget`（平台或 BYOS）與 `recordingRetentionDays`（預設 90 天，可調）。
+- **校內發佈**：`schoolPublishDefault` 固定 `all_open`（語意：校內公開＝機構內可見）；**老師可逐件設為不公開**。觀看頁仍依角色投影，不因公開而顯示超出角色的個資。
+- **Hub 發佈**：機構 `hubPublishMode`：
+  - `all_open`：新內容預設發佈，老師可逐件關閉；
+  - `all_closed`：機構不得發佈（老師不可覆寫，需管理員改政策）；
+  - `custom`：依機構規則（科目／學段／CC 授權）決定可發佈，老師仍可逐件關閉；
+  - `teacher_decides`：老師自主決定（**平台初始預設**）。
+- **逐件設定**：`school`、`hub`、`allowAudience`（是否允許旁聽）皆可逐件設定；`allowAudience` 預設否。
+- **法遵閘門（不可被政策預設覆寫）**：含學生影像／聲音的內容，Hub 發佈與旁聽需**個別 release／同意**；未取得時伺服器端一律阻擋並回報原因。課堂錄影公開到 Hub 預設禁止；公開平台先收另行製作、無學生影像的 VOD。CC BY-NC-SA 不得進入付費包。
+- **稽核**：政策變更、逐件覆寫、release、撤回皆寫入稽核；撤回依 ADR-021 刪除 SLA（立即撤權、24 小時線上刪除、備份 35 天建議值，待法務確認）。
+
+## ADR-022：內容授權、付費包與分潤（提議）
+
+- **狀態**：提議（待業主與法務確認）
+- **要點**：內容授權與軟體 AGPL 分離；免費區接受 CC BY／BY-SA／BY-NC-SA（依 CC 條款）；付費區 MVP 僅 `all_rights_reserved` 或明確商業授權，CC 先放免費區，NC 硬阻斷；交易採 `offer → order → payment → entitlement → refund/chargeback → ledger/payout`；帳本 double-entry、append-only＋reversal；平台賣方／MoR、分潤比例與稅務待定。
+
+## ADR-023：LMS 連接器與成績邊界（提議）
+
+- **狀態**：提議
+- **要點**：校內只做課程作業、教師評分、學習紀錄與標準回拋；不自建學籍、排課、官方學期成績結算；M9A 以 LTI 1.3 Advantage（Deep Linking、AGS、NRPS）、xAPI、OneRoster/CSV 與外部權威系統對接；成績冊先於 AGS 回拋（M8.5）。
