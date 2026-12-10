@@ -83,7 +83,7 @@ export function RemoteJoinPage() {
             setMessage('教師已核准您的遠距參與，正在進入課堂…');
             sessionStorage.setItem(
               `comclass.student.${detail.sessionId}`,
-              JSON.stringify({ sessionId: detail.sessionId, token: detail.wsToken }),
+              JSON.stringify({ sessionId: detail.sessionId, token: detail.wsToken, remote: true }),
             );
             navigate(`/sessions/${detail.sessionId}/student`, { replace: true });
           } else if (detail.status === 'rejected') {
@@ -183,6 +183,12 @@ export function RemoteJoinPage() {
           <Button
             className="mt-4"
             onClick={() => {
+              pollFailureRef.current = 0;
+              if (waitingIdRef.current) {
+                setPhase('waiting');
+                setMessage('已恢復等候狀態，教師核准後會自動進入課堂。');
+                return;
+              }
               joinedRef.current = false;
               void join();
             }}

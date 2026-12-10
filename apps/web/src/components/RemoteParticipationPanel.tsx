@@ -40,6 +40,8 @@ export interface RemoteParticipationPanelProps {
   sessionStatus: SessionStatus;
   /** 有即時連線時同步通知房間，避免學生端看不到發言權變化 */
   onSetSpeaking?: (participantId: string, allowed: boolean) => void;
+  /** WS 是否連線；連線時發言權只走 WS（單一事件），斷線才 fallback REST */
+  wsConnected?: boolean;
   /** 等候室輪詢間隔（毫秒）；預設 5 秒 */
   waitingPollMs?: number;
 }
@@ -64,6 +66,7 @@ export function RemoteParticipationPanel({
   sessionId,
   sessionStatus,
   onSetSpeaking,
+  wsConnected = false,
   waitingPollMs = WAITING_POLL_MS,
 }: RemoteParticipationPanelProps) {
   const toast = useToast();
@@ -231,13 +234,17 @@ export function RemoteParticipationPanel({
     setBusy(`speaking:${participantId}`);
     setError(null);
     try {
-      await apiClient.setSpeaking(sessionId, participantId, allowed, token);
-      onSetSpeaking?.(participantId, allowed);
+      if (wsConnected && onSetSpeaking) {
+        onSetSpeaking(participantId, allowed);
+        window.setTimeout(() => void loadSpeaking(), 400);
+      } else {
+        await apiClient.setSpeaking(sessionId, participantId, allowed, token);
+        await loadSpeaking();
+      }
       toast.show({
         title: allowed ? '已授權發言' : '已撤銷發言權',
         variant: 'success',
       });
-      await loadSpeaking();
     } catch (cause) {
       const message = getErrorMessage(cause);
       setError(message);

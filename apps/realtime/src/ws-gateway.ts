@@ -67,6 +67,20 @@ export interface RealtimeDeps {
     answers: Record<string, unknown>;
     clientMutationId: string;
   }) => Promise<void>;
+  /** 遠距學生 WS 連線時補開出席區間；非遠距或無紀錄時回 false。 */
+  openRemoteAttendance?: (input: {
+    sessionId: string;
+    orgId: string;
+    userId: string;
+    at: Date;
+  }) => Promise<boolean | void>;
+  /** 遠距學生最後一條 WS 斷線時關閉出席區間。 */
+  closeRemoteAttendance?: (input: {
+    sessionId: string;
+    orgId: string;
+    userId: string;
+    at: Date;
+  }) => Promise<void>;
   readyCheck?: () => Promise<void>;
   logger?: boolean;
   roomLease?: RoomLease;
@@ -374,6 +388,21 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       sessionConnections.add(connection);
       connections.set(sessionId, sessionConnections);
 
+      const remoteAttendance =
+        (claims.nodeRole === 'student' || claims.nodeRole === 'field') &&
+        claims.inPhysicalRoom === false;
+      let attendanceChain: Promise<unknown> = Promise.resolve();
+      if (remoteAttendance && deps.openRemoteAttendance) {
+        attendanceChain = deps
+          .openRemoteAttendance({
+            sessionId,
+            orgId: claims.orgId,
+            userId: claims.sub,
+            at: new Date(),
+          })
+          .catch(() => undefined);
+      }
+
       sendProjection(connection, state);
       notifyTeachers(sessionId, state);
 
@@ -382,10 +411,25 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
       });
       socket.on('close', () => {
         sessionConnections.delete(connection);
+        const stillConnected = [...sessionConnections].some(
+          (candidate) => candidate.viewer.participantId === viewer.participantId,
+        );
         const currentState = actors.get(sessionId)?.getState();
+        if (remoteAttendance && !stillConnected && deps.closeRemoteAttendance) {
+          void attendanceChain
+            .then(() =>
+              deps.closeRemoteAttendance!({
+                sessionId,
+                orgId: claims.orgId,
+                userId: claims.sub,
+                at: new Date(),
+              }),
+            )
+            .catch(() => undefined);
+        }
         if (!currentState) return;
         const currentViewer = currentState.participants[viewer.participantId];
-        if (currentViewer) currentViewer.connected = false;
+        if (currentViewer) currentViewer.connected = stillConnected;
         notifyTeachers(sessionId, currentState);
       });
 

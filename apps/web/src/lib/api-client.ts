@@ -738,6 +738,18 @@ export const apiClient = {
     );
   },
 
+  /** 頁面卸載時盡力送出離場；keepalive 不保證送達，伺服器 WS 斷線仍會關閉區間。 */
+  leaveRemoteBeacon(sessionId: string) {
+    const token = getToken();
+    if (!token) return;
+    void fetch('/api/v1/remote/leave', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ sessionId }),
+    }).catch(() => undefined);
+  },
+
   requestSpeaking(sessionId: string, authToken?: string | null) {
     return request<SpeakingRequestResponse>(
       '/remote/speaking/request',

@@ -21,6 +21,7 @@ export interface StudentSessionViewProps {
   whiteboardToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
   onBackToWorkspace?: () => void;
+  onLeaveRemote?: () => void;
 }
 
 export function StudentSessionView({
@@ -29,6 +30,7 @@ export function StudentSessionView({
   whiteboardToken,
   whiteboards = null,
   onBackToWorkspace,
+  onLeaveRemote,
 }: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
@@ -76,6 +78,11 @@ export function StudentSessionView({
           {onBackToWorkspace ? (
             <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
               返回學生工作台
+            </Button>
+          ) : null}
+          {onLeaveRemote ? (
+            <Button variant="secondary" className="min-h-12" onClick={onLeaveRemote}>
+              離開遠距課堂
             </Button>
           ) : null}
           <div className="flex items-center gap-3 text-sm text-text-secondary">
@@ -337,6 +344,16 @@ export function StudentSessionView({
 interface StoredStudent {
   sessionId: string;
   token: string;
+  remote?: boolean;
+}
+
+function readStoredStudent(sessionId: string): StoredStudent | null {
+  try {
+    const raw = sessionStorage.getItem(`comclass.student.${sessionId}`);
+    return raw ? (JSON.parse(raw) as StoredStudent) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function StudentSessionPage() {
@@ -349,6 +366,8 @@ export function StudentSessionPage() {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
+  const storedStudent = id ? readStoredStudent(id) : null;
+  const remoteMode = storedStudent?.remote === true;
   const whiteboardToken = id ? readStoredSessionToken(`comclass.student.${id}`) : undefined;
   const whiteboards = useWhiteboardDocuments(
     id ?? '',
@@ -358,9 +377,8 @@ export function StudentSessionPage() {
 
   useEffect(() => {
     if (!id) return;
-    const raw = sessionStorage.getItem(`comclass.student.${id}`);
-    if (!raw) return;
-    const stored = JSON.parse(raw) as StoredStudent;
+    const stored = readStoredStudent(id);
+    if (!stored) return;
     const ws = new SessionWsClient({
       sessionId: id,
       token: stored.token,
@@ -370,6 +388,31 @@ export function StudentSessionPage() {
     ws.connect();
     return () => ws.close();
   }, [id]);
+
+  useEffect(() => {
+    if (!id || !remoteMode) return;
+    const leave = () => apiClient.leaveRemoteBeacon(id);
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [id, remoteMode]);
+
+  async function leaveRemoteSession() {
+    if (!id) return;
+    setBusy(true);
+    try {
+      await apiClient.leaveRemote(id);
+    } catch (error) {
+      toast.show({
+        title: '離場紀錄未送出',
+        description: getErrorMessage(error),
+        variant: 'error',
+      });
+    } finally {
+      sessionStorage.removeItem(`comclass.student.${id}`);
+      setBusy(false);
+      navigate('/student');
+    }
+  }
 
   async function join() {
     setBusy(true);
@@ -441,6 +484,7 @@ export function StudentSessionPage() {
       whiteboardToken={whiteboardToken}
       whiteboards={whiteboards.data}
       onBackToWorkspace={() => navigate('/student')}
+      onLeaveRemote={remoteMode ? () => void leaveRemoteSession() : undefined}
       onSendCommand={(type, payload, clientMutationId) =>
         client?.send(type, payload, clientMutationId)
       }

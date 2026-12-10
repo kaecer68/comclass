@@ -29,6 +29,8 @@ import type {
   SpeakingParticipant,
 } from '@comclass/contracts';
 import {
+  attendanceMinutes,
+  closeOpenAttendanceIntervals,
   courseEnrollments,
   sessionAttendance,
   sessionAttendanceIntervals,
@@ -133,19 +135,6 @@ async function loadManagedSession(
   return session;
 }
 
-function attendanceMinutes(
-  intervals: Array<{ joinedAt: Date; leftAt: Date | null }>,
-  sessionEndedAt: Date | null,
-): number {
-  const cap = Math.min(Date.now(), sessionEndedAt?.getTime() ?? Number.POSITIVE_INFINITY);
-  let totalMs = 0;
-  for (const interval of intervals) {
-    const end = Math.min(interval.leftAt?.getTime() ?? cap, cap);
-    totalMs += Math.max(0, end - interval.joinedAt.getTime());
-  }
-  return Math.floor(totalMs / 60_000);
-}
-
 async function assertStillEnrolled(
   tx: TenantTransaction,
   session: { courseId: string | null },
@@ -241,6 +230,21 @@ export function registerRemoteRoutes(
               payload: { userId: row.userId },
               actorUserId: auth.sub,
             });
+          }
+          if (revoked.length > 0) {
+            await tx
+              .update(sessionWaitingRoom)
+              .set({ status: 'rejected', decidedAt: new Date(), decidedBy: auth.sub })
+              .where(
+                and(
+                  eq(sessionWaitingRoom.sessionId, session.id),
+                  inArray(
+                    sessionWaitingRoom.inviteId,
+                    revoked.map((row) => row.id),
+                  ),
+                  eq(sessionWaitingRoom.status, 'waiting'),
+                ),
+              );
           }
 
           const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
@@ -402,6 +406,15 @@ export function registerRemoteRoutes(
             decidedAt: iso(waiting.decidedAt),
           };
         }
+        const sessionRows = await tx
+          .select()
+          .from(sessions)
+          .where(eq(sessions.id, waiting.sessionId));
+        const session = sessionRows[0];
+        if (!session || session.status === 'ended') {
+          throw new AppError('CONFLICT', '課堂已結束，無法再進入', 409);
+        }
+        await assertStillEnrolled(tx, session, auth.sub);
         const participantRows = await tx
           .select()
           .from(sessionParticipants)
@@ -598,44 +611,25 @@ export function registerRemoteRoutes(
           await tx.execute(
             sql`SELECT pg_advisory_xact_lock(hashtextextended(${body.sessionId}, 0))`,
           );
-          const intervalRows = await tx
-            .select()
-            .from(sessionAttendanceIntervals)
-            .where(
-              and(
-                eq(sessionAttendanceIntervals.sessionId, body.sessionId),
-                eq(sessionAttendanceIntervals.userId, auth.sub),
-              ),
-            );
-          const open = intervalRows.filter((row) => row.leftAt === null);
-          if (open.length === 0) {
-            return { closed: false, minutes: attendanceMinutes(intervalRows, null) };
-          }
           const leftAt = new Date();
-          await tx
-            .update(sessionAttendanceIntervals)
-            .set({ leftAt })
-            .where(
-              and(
-                eq(sessionAttendanceIntervals.sessionId, body.sessionId),
-                eq(sessionAttendanceIntervals.userId, auth.sub),
-                isNull(sessionAttendanceIntervals.leftAt),
-              ),
-            );
-          const closedIntervals = intervalRows.map((row) => ({
-            joinedAt: row.joinedAt,
-            leftAt: row.leftAt ?? leftAt,
-          }));
-          const minutes = attendanceMinutes(closedIntervals, null);
-          await tx
-            .update(sessionAttendance)
-            .set({ lastLeftAt: leftAt, minutes })
-            .where(
-              and(
-                eq(sessionAttendance.sessionId, body.sessionId),
-                eq(sessionAttendance.userId, auth.sub),
-              ),
-            );
+          const closedResult = await closeOpenAttendanceIntervals(tx, {
+            sessionId: body.sessionId,
+            userId: auth.sub,
+            at: leftAt,
+          });
+          const minutes = closedResult.minutesByUser[auth.sub] ?? 0;
+          if (closedResult.closed === 0) {
+            const existing = await tx
+              .select({ minutes: sessionAttendance.minutes })
+              .from(sessionAttendance)
+              .where(
+                and(
+                  eq(sessionAttendance.sessionId, body.sessionId),
+                  eq(sessionAttendance.userId, auth.sub),
+                ),
+              );
+            return { closed: false, minutes: existing[0]?.minutes ?? 0 };
+          }
           await appendSessionEvent(tx, {
             sessionId: body.sessionId,
             orgId: auth.orgId,
@@ -743,7 +737,10 @@ export function registerRemoteRoutes(
             : [];
           const minutes =
             intervals.length > 0
-              ? attendanceMinutes(intervals, session.endedAt)
+              ? attendanceMinutes(
+                  intervals,
+                  Math.min(Date.now(), session.endedAt?.getTime() ?? Date.now()),
+                )
               : (record?.minutes ?? 0);
           let firstJoinedAt = record?.firstJoinedAt ?? null;
           for (const interval of intervals) {

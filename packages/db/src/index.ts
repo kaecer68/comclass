@@ -3,3 +3,4 @@ export * from './client.js';
 export * from './tenant.js';
 export * from './whiteboard.js';
 export * from './session-metrics.js';
+export * from './session-attendance.js';
