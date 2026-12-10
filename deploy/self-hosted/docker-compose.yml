@@ -204,7 +204,8 @@ services:
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
-      LIVEKIT_EGRESS_LOCAL_PREFIX: ${LIVEKIT_EGRESS_LOCAL_PREFIX:-egress}
+      LIVEKIT_EGRESS_LOCAL_PREFIX: ${LIVEKIT_EGRESS_LOCAL_PREFIX:-/out}
+      EGRESS_OUTPUT_DIR: /out
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
@@ -214,6 +215,8 @@ services:
       VISION_MODEL: ${VISION_MODEL:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       IMPACT_SIGNING_PRIVATE_KEY_B64: ${IMPACT_SIGNING_PRIVATE_KEY_B64:-}
+    volumes:
+      - egress_out:/out
     depends_on:
       postgres:
         condition: service_healthy
@@ -253,6 +256,10 @@ services:
           enabled: true
           domain: ${DOMAIN:-localhost}
           udp_port: 3478
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - https://${DOMAIN:-localhost}/api/v1/videos/egress/webhook
         logging:
           level: info
     ports:
@@ -260,6 +267,27 @@ services:
       - "7881:7881"
       - "7882-7892:7882-7892/udp"
       - "3478:3478/udp"
+
+  egress:
+    image: livekit/egress:latest
+    restart: unless-stopped
+    cap_add:
+      - SYS_ADMIN
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${LIVEKIT_API_KEY}
+        api_secret: ${LIVEKIT_API_SECRET}
+        ws_url: ws://livekit:7880
+        redis:
+          address: redis:6379
+        log_level: info
+    volumes:
+      - egress_out:/out
+    depends_on:
+      livekit:
+        condition: service_started
+      redis:
+        condition: service_healthy
 
   caddy:
     image: caddy:2-alpine
@@ -295,3 +323,4 @@ volumes:
   caddy_data:
   caddy_config:
   clamav_db:
+  egress_out:
