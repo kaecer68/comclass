@@ -40,6 +40,14 @@ const egress =
         localPrefix: env.LIVEKIT_EGRESS_LOCAL_PREFIX,
       })
     : null;
+const livekit =
+  env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET
+    ? {
+        url: env.LIVEKIT_URL,
+        apiKey: env.LIVEKIT_API_KEY,
+        apiSecret: env.LIVEKIT_API_SECRET,
+      }
+    : null;
 const externalSignals = createExternalSignalPublisher(env.REDIS_URL);
 const embedding = createEmbeddingClient({
   baseUrl: env.EMBEDDING_BASE_URL ?? env.AI_BASE_URL,
@@ -75,6 +83,7 @@ const app = buildApiApp({
     env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET
       ? { apiKey: env.LIVEKIT_API_KEY, apiSecret: env.LIVEKIT_API_SECRET }
       : null,
+  livekit,
   logger: env.NODE_ENV === 'production',
 });
 

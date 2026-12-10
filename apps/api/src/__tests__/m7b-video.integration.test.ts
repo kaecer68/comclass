@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { jwtVerify } from 'jose';
 import { eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
@@ -53,6 +54,11 @@ describe('M7B 錄影、播放與補課後端', () => {
     jwtSecret: SECRET,
     videoStore: store,
     egress,
+    livekit: {
+      url: 'wss://media.example.test/livekit',
+      apiKey: 'test-livekit-key',
+      apiSecret: 'test-livekit-secret-32-chars-long',
+    },
   });
 
   afterAll(async () => {
@@ -342,4 +348,50 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(crossOrg.statusCode).toBe(404);
   });
+  it('只在已進班時簽發 LiveKit token，且學生未獲發言權不可發布', async () => {
+    const f = await fixture();
+    const adminHeaders = { authorization: `Bearer ${f.teacherToken}` };
+
+    const entered = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/enter`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(entered.statusCode).toBe(200);
+
+    const teacherToken = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(teacherToken.statusCode).toBe(200);
+    const teacherBody = teacherToken.json() as { token: string; roomName: string; canPublish: boolean };
+    expect(teacherBody.roomName).toBe(`comclass-${f.sessionId}`);
+    expect(teacherBody.canPublish).toBe(true);
+    const verified = await jwtVerify(
+      teacherBody.token,
+      new TextEncoder().encode('test-livekit-secret-32-chars-long'),
+      { issuer: 'test-livekit-key' },
+    );
+    expect((verified.payload.video as { room: string }).room).toBe(`comclass-${f.sessionId}`);
+
+    const studentEntered = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/enter`,
+      headers: { authorization: `Bearer ${f.students[0]!.token}` },
+      payload: {},
+    });
+    expect(studentEntered.statusCode).toBe(200);
+    const studentToken = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
+      headers: { authorization: `Bearer ${f.students[0]!.token}` },
+      payload: {},
+    });
+    expect(studentToken.statusCode).toBe(200);
+    expect(studentToken.json().canPublish).toBe(false);
+  });
+
 });

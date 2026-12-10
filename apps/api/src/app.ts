@@ -34,6 +34,7 @@ import type { OidcService } from './modules/auth/oidc.js';
 import { registerVideoRoutes } from './modules/video/routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
+import type { LiveKitTokenConfig } from './modules/video/livekit.js';
 
 export interface ApiDeps {
   db: Database;
@@ -46,6 +47,7 @@ export interface ApiDeps {
   egress?: EgressClient | null;
   egressWebhook?: { apiKey: string; apiSecret: string } | null;
   publicBaseUrl?: string;
+  livekit?: LiveKitTokenConfig | null;
   publishExternalSignal?: ExternalSignalPublisher['publish'];
   embedding?: EmbeddingClient | null;
   llm?: LlmClient | null;
@@ -80,6 +82,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     videoStore: deps.videoStore,
     egress: deps.egress ?? null,
     egressWebhook: deps.egressWebhook ?? null,
+    livekit: deps.livekit ?? null,
     publicBaseUrl: deps.publicBaseUrl,
   });
   registerCourseRoutes(app, deps);

@@ -133,3 +133,12 @@ export const DeletionReceiptSchema = z.object({
 
 export type DeletionReceipt = z.infer<typeof DeletionReceiptSchema>;
 export type MakeupList = z.infer<typeof MakeupListSchema>;
+
+export const LiveKitTokenSchema = z.object({
+  url: z.string().min(1),
+  token: z.string().min(1),
+  roomName: z.string().min(1),
+  canPublish: z.boolean(),
+  expiresAt: z.string(),
+});
+export type LiveKitToken = z.infer<typeof LiveKitTokenSchema>;

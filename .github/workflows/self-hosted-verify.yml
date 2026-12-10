@@ -33,6 +33,8 @@ jobs:
           CORS_ORIGIN=http://127.0.0.1:8080
           ALLOW_REGISTRATION=true
           MEDIA_REQUIRE_REVIEW=false
+          LIVEKIT_API_KEY=$(openssl rand -hex 16)
+          LIVEKIT_API_SECRET=$(openssl rand -hex 32)
           EOF
 
       - name: 建置並啟動自架堆疊

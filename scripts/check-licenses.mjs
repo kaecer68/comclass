@@ -10,7 +10,7 @@ export const ALLOWED_LICENSES = new Set([
   // ESLint 9 透過 js-yaml 間接帶入 argparse；Python-2.0 為 AGPL 相容的寬鬆授權。
   'Python-2.0',
   '(MIT OR Apache-2.0)', '(MIT OR CC0-1.0)', '(BSD-2-Clause OR MIT OR Apache-2.0)',
-  '(MPL-2.0 OR Apache-2.0)', '(MIT AND Zlib)'
+  '(MPL-2.0 OR Apache-2.0)', '(MIT AND Zlib)', '(Apache-2.0 AND BSD-3-Clause)'
 ]);
 
 export const PACKAGE_LICENSE_OVERRIDES = new Map([
@@ -18,6 +18,9 @@ export const PACKAGE_LICENSE_OVERRIDES = new Map([
   // Hocuspocus Redis extension 的傳遞依賴；套件內 LICENSE.md 為 MIT，
   // 但 npm metadata 誤標為 UNLICENSED。
   ['@sesamecare-oss/redlock', 'MIT'],
+  // livekit-client 的 WebRTC 統計依賴；package.json 的 license 欄位為 MIT，
+  // 舊式 licenses 陣列另列 GPL-2.0，實際可選 MIT。
+  ['machina', 'MIT'],
 ]);
 
 export function validateLicenseList(items) {
