@@ -17,6 +17,7 @@ export interface VideoDeletionConfig {
   db: Database;
   store: DeletionStore;
   localRootDir?: string;
+  sttEnabled?: boolean;
 }
 
 interface PendingAsset extends Record<string, unknown> {
@@ -83,6 +84,7 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
         status: 'deleted',
         deletedAt: completedAt,
         deleteReceiptJson: {
+          ...(receipt ?? {}),
           recordingId,
           assets: assets.map((asset) => ({
             objectKey: asset.objectKey,
@@ -109,13 +111,37 @@ export async function cleanupWithdrawnRecordings(config: VideoDeletionConfig): P
   );
   let cleaned = 0;
   for (const row of rows.rows) {
-    if (config.localRootDir) {
-      await rm(path.join(config.localRootDir, row.org_id, row.recording_id), {
-        recursive: true,
-        force: true,
-      }).catch(() => undefined);
-    }
     await finalizeRecording(config.db, row.org_id, row.recording_id);
+    cleaned += 1;
+  }
+  return cleaned;
+}
+
+interface LocalCleanupRecording extends Record<string, unknown> {
+  recording_id: string;
+  org_id: string;
+  status: string;
+  captions_status: string;
+}
+
+export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promise<number> {
+  if (!config.localRootDir) return 0;
+  const rows = await config.db.execute<LocalCleanupRecording>(
+    sql`SELECT recording_id, org_id, status, captions_status FROM list_video_recordings_for_local_cleanup()`,
+  );
+  let cleaned = 0;
+  for (const row of rows.rows) {
+    if (
+      row.status === 'ready' &&
+      (row.captions_status === 'pending' || row.captions_status === 'processing') &&
+      config.sttEnabled
+    ) {
+      continue;
+    }
+    await rm(path.join(config.localRootDir, row.org_id, row.recording_id), {
+      recursive: true,
+      force: true,
+    }).catch(() => undefined);
     cleaned += 1;
   }
   return cleaned;
@@ -124,6 +150,7 @@ export async function cleanupWithdrawnRecordings(config: VideoDeletionConfig): P
 export async function processPendingDeletionAssets(
   config: VideoDeletionConfig,
 ): Promise<{ deleted: number; failed: number; skipped: number }> {
+  await cleanupLocalRecordings(config);
   await cleanupWithdrawnRecordings(config);
   const pending = await config.db.execute<PendingAsset>(
     sql`SELECT asset_id, org_id, recording_id, object_key, attempts FROM list_pending_video_deletion_assets()`,
@@ -177,6 +204,12 @@ export async function processPendingDeletionAssets(
           })
           .where(eq(videoDeletionAssets.id, row.asset_id));
       });
+      if (attempts >= 50) {
+        console.error('video deletion SLA exhausted', {
+          recordingId: row.recording_id,
+          objectKey: row.object_key,
+        });
+      }
       failed += 1;
     }
   }

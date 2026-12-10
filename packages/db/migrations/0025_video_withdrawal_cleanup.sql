@@ -55,3 +55,30 @@ BEGIN
     EXECUTE 'GRANT EXECUTE ON FUNCTION list_pending_video_deletion_assets() TO comclass_app';
   END IF;
 END $$;
+
+CREATE OR REPLACE FUNCTION list_video_recordings_for_local_cleanup()
+RETURNS TABLE (
+  recording_id uuid,
+  org_id uuid,
+  status text,
+  captions_status text
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+STABLE
+AS $$
+  SELECT r.id, r.org_id, r.status, r.captions_status
+  FROM video_recordings r
+  WHERE r.status IN ('ready', 'failed', 'withdrawn', 'deleted')
+  ORDER BY r.updated_at ASC
+  LIMIT 100
+$$;
+
+REVOKE ALL ON FUNCTION list_video_recordings_for_local_cleanup() FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'comclass_app') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION list_video_recordings_for_local_cleanup() TO comclass_app';
+  END IF;
+END $$;

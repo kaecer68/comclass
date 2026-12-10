@@ -223,36 +223,50 @@ export async function ingestProcessingRecordings(
     }
     try {
       const playlist = await readFile(playlistFile.absolute, 'utf8');
-      const objects: Array<{ key: string; body: Buffer; contentType: string }> = [];
       let sizeBytes = 0;
+      let stopped = false;
       for (const file of files) {
         const body = await readFile(file.absolute);
         sizeBytes += body.byteLength;
-        objects.push({
-          key: `${row.hls_prefix}${file.relative.split(path.sep).join('/')}`,
-          body,
-          contentType: contentTypeForSegment(file.relative),
-        });
+        const uploaded = await withTenantContext(
+          config.db,
+          { orgId: row.org_id, userId: null },
+          async (tx) => {
+            const locked = await tx.execute(
+              sql`SELECT status FROM video_recordings WHERE id = ${row.id} FOR UPDATE`,
+            );
+            if ((locked.rows[0] as { status?: string } | undefined)?.status !== 'processing') {
+              return false;
+            }
+            await client.send(
+              new PutObjectCommand({
+                Bucket: config.bucket,
+                Key: `${row.hls_prefix}${file.relative.split(path.sep).join('/')}`,
+                Body: body,
+                ContentType: contentTypeForSegment(file.relative),
+              }),
+            );
+            return true;
+          },
+        );
+        if (!uploaded) {
+          stopped = true;
+          break;
+        }
       }
-      const uploaded = await withTenantContext(
+      if (stopped) {
+        skipped += 1;
+        continue;
+      }
+      const finalized = await withTenantContext(
         config.db,
         { orgId: row.org_id, userId: null },
         async (tx) => {
           const locked = await tx.execute(
-            sql`SELECT status FROM video_recordings WHERE id = ${row.id} FOR SHARE`,
+            sql`SELECT status FROM video_recordings WHERE id = ${row.id} FOR UPDATE`,
           );
           if ((locked.rows[0] as { status?: string } | undefined)?.status !== 'processing') {
             return false;
-          }
-          for (const object of objects) {
-            await client.send(
-              new PutObjectCommand({
-                Bucket: config.bucket,
-                Key: object.key,
-                Body: object.body,
-                ContentType: object.contentType,
-              }),
-            );
           }
           const updated = await tx
             .update(videoRecordings)
@@ -269,7 +283,7 @@ export async function ingestProcessingRecordings(
           return Boolean(updated[0]);
         },
       );
-      if (uploaded) ingested += 1;
+      if (finalized) ingested += 1;
       else skipped += 1;
     } catch (error) {
       await withTenantContext(config.db, { orgId: row.org_id, userId: null }, (tx) =>
@@ -344,7 +358,7 @@ export async function processPendingCaptions(
         { orgId: row.org_id, userId: null },
         async (tx) => {
           const locked = await tx.execute(
-            sql`SELECT status, captions_status FROM video_recordings WHERE id = ${row.id} FOR SHARE`,
+            sql`SELECT status, captions_status FROM video_recordings WHERE id = ${row.id} FOR UPDATE`,
           );
           const lockedRow = locked.rows[0] as
             | { status?: string; captions_status?: string }

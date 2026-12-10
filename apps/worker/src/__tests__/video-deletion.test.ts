@@ -23,6 +23,8 @@ const RECORDING_ID = '0193f900-0000-7000-8000-000000000005';
 const ASSET_OK = '0193f900-0000-7000-8000-000000000006';
 const ASSET_FAIL = '0193f900-0000-7000-8000-000000000007';
 const ZERO_RECORDING_ID = '0193f900-0000-7000-8000-000000000008';
+const READY_CAPTIONED_ID = '0193f900-0000-7000-8000-000000000009';
+const READY_PENDING_ID = '0193f900-0000-7000-8000-000000000010';
 
 describe('video deletion queue', () => {
   const dbUrl =
@@ -174,6 +176,52 @@ describe('video deletion queue', () => {
     expect(recording[0]?.status).toBe('deleted');
     expect(recording[0]?.deletedAt).toBeTruthy();
     await expect(access(directory)).rejects.toThrow();
+  });
+
+  it('ready 錄影在字幕完成後清本機；STT 待產時保留', async () => {
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx.insert(videoRecordings).values([
+        {
+          id: READY_CAPTIONED_ID,
+          orgId: ORG_ID,
+          sessionId: SESSION_ID,
+          createdBy: USER_ID,
+          title: '字幕完成',
+          status: 'ready',
+          captionsStatus: 'ready',
+        },
+        {
+          id: READY_PENDING_ID,
+          orgId: ORG_ID,
+          sessionId: SESSION_ID,
+          createdBy: USER_ID,
+          title: '字幕待產',
+          status: 'ready',
+          captionsStatus: 'pending',
+        },
+      ]);
+    });
+    const root = await mkdtemp(path.join(os.tmpdir(), 'comclass-local-cleanup-'));
+    const doneDir = path.join(root, ORG_ID, READY_CAPTIONED_ID);
+    const pendingDir = path.join(root, ORG_ID, READY_PENDING_ID);
+    await mkdir(doneDir, { recursive: true });
+    await mkdir(pendingDir, { recursive: true });
+    await processPendingDeletionAssets({
+      db,
+      store: { async deleteObject() {} },
+      localRootDir: root,
+      sttEnabled: true,
+    });
+    await expect(access(doneDir)).rejects.toThrow();
+    await expect(access(pendingDir)).resolves.toBeUndefined();
+    await processPendingDeletionAssets({
+      db,
+      store: { async deleteObject() {} },
+      localRootDir: root,
+      sttEnabled: false,
+    });
+    await expect(access(pendingDir)).rejects.toThrow();
+    await rm(root, { recursive: true, force: true });
   });
 
   it('退避時間遞增且不超過 30 分鐘', () => {
