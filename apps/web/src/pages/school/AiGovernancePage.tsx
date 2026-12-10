@@ -305,13 +305,15 @@ export function AiGovernancePage() {
                 <span className="text-sm text-text-secondary">
                   {key.status === 'active' ? '有效' : '已失效'}
                 </span>
-                <Button
-                  variant="danger"
-                  disabled={busy === `byok-${key.id}` || key.status === 'revoked'}
-                  onClick={() => void revokeByokKey(key)}
-                >
-                  撤銷
-                </Button>
+                {key.status === 'active' ? (
+                  <Button
+                    variant="danger"
+                    disabled={busy === `byok-${key.id}`}
+                    onClick={() => void revokeByokKey(key)}
+                  >
+                    撤銷
+                  </Button>
+                ) : null}
               </div>
             ))}
           </div>
