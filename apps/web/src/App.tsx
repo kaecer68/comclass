@@ -26,6 +26,7 @@ import { StudentReviewPage } from './pages/student/StudentReviewPage.js';
 import { StudentPortfolioPage } from './pages/student/StudentPortfolioPage.js';
 import { ParentDashboardPage } from './pages/parent/ParentDashboardPage.js';
 import { ParentReportsPage } from './pages/parent/ParentReportsPage.js';
+import { RemoteJoinPage } from './pages/RemoteJoinPage.js';
 
 const SCHOOL_ROLES = ['super_admin', 'org_admin'] as const;
 const TEACHER_ROLES = ['super_admin', 'org_admin', 'teacher'] as const;
@@ -220,6 +221,7 @@ export function App() {
       <Route path="/join" element={<StudentSessionPage />} />
       <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
       <Route path="/field/:id" element={<FieldPage />} />
+      <Route path="/remote/join" element={<RemoteJoinPage />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

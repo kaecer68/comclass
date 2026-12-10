@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   AttendanceListSchema,
+  AttendanceUpdateResponseSchema,
   AttendanceUpdateSchema,
   RemoteInviteCreateSchema,
   RemoteInviteListSchema,
@@ -14,6 +15,7 @@ import {
   RemoteLeaveSchema,
   RemoteWaitingDetailSchema,
   RemoteWaitingListSchema,
+  RemoteRosterSchema,
   SpeakingListSchema,
   SpeakingRequestResponseSchema,
   SpeakingRequestSchema,
@@ -650,6 +652,44 @@ export function registerRemoteRoutes(
     },
   );
 
+  app.get('/api/v1/sessions/:id/remote-roster', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+    }
+
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const session = await loadManagedSession(tx, auth, params.data.id);
+        if (!session.courseId) {
+          return { students: [] };
+        }
+        const rows = await tx
+          .select({
+            userId: courseEnrollments.userId,
+            displayName: users.displayName,
+          })
+          .from(courseEnrollments)
+          .innerJoin(users, eq(users.id, courseEnrollments.userId))
+          .where(
+            and(
+              eq(courseEnrollments.courseId, session.courseId),
+              eq(courseEnrollments.courseRole, 'student'),
+            ),
+          )
+          .orderBy(asc(users.displayName));
+        return { students: rows };
+      },
+    );
+    return reply.send(RemoteRosterSchema.parse(result));
+  });
+
   app.get('/api/v1/sessions/:id/attendance', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
@@ -810,7 +850,7 @@ export function registerRemoteRoutes(
           };
         },
       );
-      return reply.send(result);
+      return reply.send(AttendanceUpdateResponseSchema.parse(result));
     },
   );
 
