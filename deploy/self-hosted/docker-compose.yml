@@ -263,8 +263,6 @@ services:
           enabled: true
           domain: ${LIVEKIT_TURN_DOMAIN:-localhost}
           udp_port: 3478
-          relay_range_start: ${LIVEKIT_TURN_RELAY_START:-30000}
-          relay_range_end: ${LIVEKIT_TURN_RELAY_END:-40000}
         webhook:
           api_key: ${LIVEKIT_API_KEY}
           urls:
@@ -276,7 +274,6 @@ services:
       - "7881:7881"
       - "7882-7892:7882-7892/udp"
       - "3478:3478/udp"
-      - "${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-40000}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-40000}/udp"
 
   egress-init:
     image: alpine:3.20
