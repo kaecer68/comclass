@@ -304,6 +304,23 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
     await roomLease.release(sessionId, nodeId);
   }
 
+  async function releaseIdleSession(sessionId: string): Promise<void> {
+    const remaining = connections.get(sessionId);
+    if (remaining && remaining.size > 0) return;
+    connections.delete(sessionId);
+    const renewal = leaseRenewals.get(sessionId);
+    if (renewal) clearInterval(renewal);
+    leaseRenewals.delete(sessionId);
+    leaseFailures.delete(sessionId);
+    actors.delete(sessionId);
+    const unsubscribe = unsubscribers.get(sessionId);
+    if (unsubscribe) {
+      await unsubscribe();
+      unsubscribers.delete(sessionId);
+    }
+    await roomLease.release(sessionId, nodeId);
+  }
+
   app.register(async (scope) => {
     await scope.register(websocket);
     scope.get(
@@ -431,6 +448,9 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
         const currentViewer = currentState.participants[viewer.participantId];
         if (currentViewer) currentViewer.connected = stillConnected;
         notifyTeachers(sessionId, currentState);
+        if (sessionConnections.size === 0) {
+          void enqueueSessionCommand(sessionId, () => releaseIdleSession(sessionId));
+        }
       });
 
       async function handleMessage(raw: string): Promise<void> {
