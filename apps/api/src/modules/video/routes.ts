@@ -219,7 +219,6 @@ export function registerVideoRoutes(
   );
 
   app.post('/api/v1/sessions/:id/livekit-token', async (request) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
     if (!deps.livekit) {
       throw new AppError('RECORDING_UNAVAILABLE', '媒體服務尚未設定', 503);
     }
@@ -236,9 +235,18 @@ export function registerVideoRoutes(
         throw new AppError('FORBIDDEN', '課堂憑證無效，請重新進入課堂', 403);
       }
     }
+    // 已登入使用者可只靠 auth；訪客（/join）沒有登入 cookie，改用已簽章的 sessionToken。
+    let auth: AuthClaims | null = null;
+    try {
+      auth = await requireAuth(request, deps.jwtSecret);
+    } catch (error) {
+      if (!sessionClaims) throw error;
+    }
+    const orgId = auth?.orgId ?? sessionClaims?.orgId;
+    if (!orgId) throw new AppError('UNAUTHORIZED', '請先登入或使用有效的課堂憑證', 401);
     return withTenantContext(
       deps.db,
-      { orgId: auth.orgId, userId: auth.sub },
+      { orgId, userId: auth?.sub ?? null },
       async (tx) => {
         const sessionRows = await tx
           .select()
@@ -253,7 +261,7 @@ export function registerVideoRoutes(
         if (sessionClaims?.participantId) {
           if (
             sessionClaims.sessionId !== session.id ||
-            sessionClaims.orgId !== auth.orgId
+            sessionClaims.orgId !== orgId
           ) {
             throw new AppError('FORBIDDEN', '課堂憑證與目前課堂不符', 403);
           }
@@ -267,7 +275,7 @@ export function registerVideoRoutes(
               ),
             );
           participant = rows[0];
-        } else {
+        } else if (auth) {
           const rows = await tx
             .select()
             .from(sessionParticipants)

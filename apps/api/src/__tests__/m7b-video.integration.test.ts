@@ -570,11 +570,17 @@ describe('M7B 錄影、播放與補課後端', () => {
     const guestToken = await app.inject({
       method: 'POST',
       url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
-      headers: { authorization: `Bearer ${f.students[0]!.token}` },
       payload: { sessionToken: guestJoin.json().wsToken },
     });
     expect(guestToken.statusCode).toBe(200);
     expect(guestToken.json().canPublish).toBe(false);
+
+    const noCredentials = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${f.sessionId}/livekit-token`,
+      payload: {},
+    });
+    expect(noCredentials.statusCode).toBe(401);
 
     const wrongSessionToken = await signToken(
       {
