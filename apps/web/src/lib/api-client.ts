@@ -504,6 +504,14 @@ export const apiClient = {
     return request<FieldAssetItem[]>(`/sessions/${sessionId}/field-assets`, {}, authToken);
   },
 
+  endSession(sessionId: string, authToken?: string | null) {
+    return request<{ id: string; status: string }>(
+      `/sessions/${sessionId}/end`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
   updateSessionStatus(sessionId: string, status: string, authToken?: string | null) {
     return request<{
       id: string;
