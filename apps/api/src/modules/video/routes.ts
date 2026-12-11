@@ -48,6 +48,7 @@ import { createLiveKitToken, type LiveKitTokenConfig } from './livekit.js';
 import { createPlaybackToken, verifyPlaybackToken } from './playback-token.js';
 import { getOrgVideoPolicy, saveOrgVideoPolicy } from './policy.js';
 import type { VideoStore } from './storage.js';
+import { HlsObjectCache } from './hls-cache.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 const VideoParamsSchema = z.object({ id: z.string().uuid() });
@@ -208,6 +209,8 @@ export function registerVideoRoutes(
     publicBaseUrl?: string;
   },
 ) {
+  const hlsCache = new HlsObjectCache();
+
   // LiveKit webhook 使用 application/webhook+json，Fastify 預設不解析而回 415。
   app.addContentTypeParser(
     'application/webhook+json',
@@ -986,7 +989,9 @@ export function registerVideoRoutes(
     if (!relative || relative.includes('..') || relative.startsWith('/')) {
       throw new AppError('NOT_FOUND', '找不到影片', 404);
     }
-    return withTenantContext(
+    const store = deps.videoStore;
+    if (!store) throw new AppError('NOT_FOUND', '找不到影片', 404);
+    const key = await withTenantContext(
       deps.db,
       { orgId: claims.orgId, userId: claims.userId },
       async (tx) => {
@@ -1005,28 +1010,26 @@ export function registerVideoRoutes(
         ) {
           throw new AppError('NOT_FOUND', '找不到影片', 404);
         }
-        const store = deps.videoStore;
-        if (!store) throw new AppError('NOT_FOUND', '找不到影片', 404);
-        const key = `${recording.hlsPrefix}${relative}`;
-        const object = await store.getObject(key);
-        if (!object) throw new AppError('NOT_FOUND', '找不到影片', 404);
-        if (relative.endsWith('.m3u8')) {
-          const text = rewritePlaylist(Buffer.from(object.body).toString('utf8'), query.token!);
-          return reply
-            .type('application/vnd.apple.mpegurl')
-            .header('cache-control', 'private, no-store')
-            .header('referrer-policy', 'no-referrer')
-            .header('content-disposition', contentDispositionInline())
-            .send(text);
-        }
-        return reply
-          .type(object.contentType ?? contentTypeFor(relative))
-          .header('cache-control', 'private, max-age=60')
-          .header('referrer-policy', 'no-referrer')
-          .header('content-disposition', contentDispositionInline())
-          .send(Buffer.from(object.body));
+        return `${recording.hlsPrefix}${relative}`;
       },
     );
+    const object = await hlsCache.get(key, () => store.getObject(key));
+    if (!object) throw new AppError('NOT_FOUND', '找不到影片', 404);
+    if (relative.endsWith('.m3u8')) {
+      const text = rewritePlaylist(Buffer.from(object.body).toString('utf8'), query.token!);
+      return reply
+        .type('application/vnd.apple.mpegurl')
+        .header('cache-control', 'private, no-store')
+        .header('referrer-policy', 'no-referrer')
+        .header('content-disposition', contentDispositionInline())
+        .send(text);
+    }
+    return reply
+      .type(object.contentType ?? contentTypeFor(relative))
+      .header('cache-control', 'private, max-age=60')
+      .header('referrer-policy', 'no-referrer')
+      .header('content-disposition', contentDispositionInline())
+      .send(Buffer.from(object.body));
   });
 
   app.get('/api/v1/videos/:id/captions/:language/source', async (request) => {

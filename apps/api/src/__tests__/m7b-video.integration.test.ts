@@ -23,9 +23,11 @@ describe('M7B 錄影、播放與補課後端', () => {
   const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
   const objects = new Map<string, Uint8Array>();
   const deleted: string[] = [];
+  const getCounts = new Map<string, number>();
 
   const store: VideoStore = {
     async getObject(key) {
+      getCounts.set(key, (getCounts.get(key) ?? 0) + 1);
       const body = objects.get(key);
       return body ? { body, contentType: null } : null;
     },
@@ -362,6 +364,11 @@ describe('M7B 錄影、播放與補課後端', () => {
     const manifest = await app.inject({ method: 'GET', url: session.url });
     expect(manifest.statusCode).toBe(200);
     expect(manifest.body).toContain('segment-1.ts?token=');
+    const manifestKey = `recordings/${f.teacher.orgId}/${recording.id}/hls/index.m3u8`;
+    const manifestLoads = getCounts.get(manifestKey);
+    const manifestAgain = await app.inject({ method: 'GET', url: session.url });
+    expect(manifestAgain.statusCode).toBe(200);
+    expect(getCounts.get(manifestKey)).toBe(manifestLoads);
 
     const caption = await app.inject({ method: 'GET', url: session.captions[0]!.url });
     expect(caption.statusCode).toBe(200);
