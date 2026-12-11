@@ -1,5 +1,7 @@
 # 4-client lab test（2026-12-11）
 
+> 使用者實際測試為 **3 台**：1 台 MacBook 內網 + iPad 4G 熱點 + iPhone 4G。本報告的「4」是本機 4 個 browser context，不是使用者的 4 台裝置。
+
 > 這是同一台 MacBook 上的 4 個 Playwright Chromium context，不是 4 台實體裝置，也不是 30 台壓測。結論只能寫「4-client lab 通過」，不能外推。
 
 ## 環境
