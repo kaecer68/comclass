@@ -5,9 +5,9 @@ import { motion } from 'framer-motion';
 import { Button, GlassPanel, SPRING_DEFAULT } from '@comclass/ui';
 import { roleHomePath, useAuth } from '../lib/auth-context.js';
 
-const NAV_ACTIVE_CLASS = 'bg-surface-panel text-accent-primary';
+const NAV_ACTIVE_CLASS = 'border border-accent-primary/40 bg-accent-primary/10 text-accent-primary';
 const NAV_CLASS =
-  'flex min-h-12 items-center rounded-xl px-3 py-3 font-semibold transition-colors';
+  'flex min-h-12 items-center rounded-xl border border-transparent px-3 py-3 font-semibold text-text-secondary transition-colors hover:bg-surface-panel hover:text-text-primary';
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: '平台治理',

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ParentOverview } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { NowCard } from '../../components/NowCard.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 
 export function ParentDashboardPage() {
+  const navigate = useNavigate();
   const toast = useToast();
   const [overview, setOverview] = useState<ParentOverview | null>(null);
   const [studentEmail, setStudentEmail] = useState('');
@@ -44,10 +47,40 @@ export function ParentDashboardPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
+        <p className="text-sm font-semibold text-text-secondary">家長工作台</p>
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">家長工作台</p>
           <h1 className="mt-1 text-3xl font-bold">孩子的學習摘要</h1>
         </GlassPanel>
+        {(() => {
+          if (!overview) return null;
+          const liveChild = overview.children.find((child) =>
+            child.recentSessions.some(
+              (session) => session.status === 'live' || session.status === 'paused',
+            ),
+          );
+          const liveSession = liveChild?.recentSessions.find(
+            (session) => session.status === 'live' || session.status === 'paused',
+          );
+          return (
+            <NowCard
+              live={Boolean(liveSession)}
+              eyebrow={liveSession ? '現在進行中' : '目前狀態'}
+              title={
+                liveSession && liveChild
+                  ? `${liveChild.displayName} 正在上課`
+                  : '目前沒有進行中的課堂'
+              }
+              description={
+                liveSession && liveChild
+                  ? `${liveSession.lessonTitle}。家長端不會進入教室；課後回放與報告由教師發布。`
+                  : '你可以查看教師已核准的學習報告；未核准草稿不會提前露出。'
+              }
+              primaryLabel="查看學習報告"
+              onPrimary={() => navigate('/parent/reports')}
+            />
+          );
+        })()}
         {overview && overview.children.length === 0 ? (
           <GlassPanel className="rounded-2xl p-5">
             <p className="font-semibold">尚無已核准之親子綁定，請聯繫學校管理員核准</p>
