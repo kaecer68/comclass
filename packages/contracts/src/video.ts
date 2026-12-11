@@ -205,7 +205,7 @@ export function accumulateWatchProgress(input: {
 }): { watchedSeconds: number; lastPositionSeconds: number } {
   const duration = Math.max(0, input.durationSeconds);
   const position = Math.min(Math.max(0, input.positionSeconds), duration);
-  const maxDelta = Math.min(30, Math.floor(Math.max(0, input.elapsedSeconds)) + 2);
+  const maxDelta = Math.min(30, Math.floor(Math.max(0, input.elapsedSeconds)));
   const delta = Math.max(0, position - input.lastPositionSeconds);
   return {
     watchedSeconds: Math.min(

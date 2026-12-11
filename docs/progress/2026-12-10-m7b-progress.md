@@ -89,8 +89,8 @@
 
 - P1-1 補課進度改累計：`last_position_seconds` + 依經過時間限速，單次最多 30 秒；短片門檻 `min(duration,max(60,90%))`，58 秒錄影門檻為 58 秒。
 - P1-2 補課自動指派：worker 標 `ready` 時在同交易依 absent/excused 名單建立；教師可對名冊內未進班學生直接標缺席，出席名單會列出缺漏名冊學生。
-- P1-3 發言權：REST 授權/撤銷後發布 `speaking` 外部訊號，realtime actor 立即套用；教師主 UI 與學生投影一致。
-- P1-4 LiveKit：REST 授權/撤銷同步呼叫 `UpdateParticipant` 更新 `canPublish`；非教師名稱仍用 `anonAlias`。
+- P1-3 發言權：教師面板一律走 REST；REST 授權/撤銷後發布 `speaking` 外部訊號，realtime actor 立即套用。
+- P1-4 LiveKit：REST 授權/撤銷同步呼叫 `UpdateParticipant` 更新 `canPublish`（失敗只記 log）；課堂 ended 呼叫 `DeleteRoom` 關閉房間；非教師名稱仍用 `anonAlias`。
 - P1-5 同意／Hub：Hub 發佈控制項標示 M8 尚未生效並停用，避免學期內誤稱已具同意閘門；實際 Hub 發佈留 M8。
 - P1-6 保留期：migration 0026 `list_expired_video_recordings()`；worker 到期排入同一刪除佇列並完成 `deleted`。
 - P1-7 出席區間：migration 0026 先合併重複 open 區間，再加 `(session_id,user_id) WHERE left_at IS NULL` 唯一索引；兩處開區間改 `onConflictDoNothing`。

@@ -1060,7 +1060,9 @@ export function registerRemoteRoutes(
           `comclass-${params.data.id}`,
           result.identity,
           result.allowed,
-        );
+        ).catch((error) => {
+          console.error('livekit speaking permission update failed', error);
+        });
       }
       await deps.publishExternalSignal?.({
         sessionId: params.data.id,

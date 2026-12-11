@@ -37,7 +37,6 @@ export interface LeadConsoleViewProps {
   onReloadWhiteboards?: () => void;
   preClassSummary?: PreClassSummary | null;
   onBackToWorkspace?: () => void;
-  wsConnected?: boolean;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -202,7 +201,6 @@ export function LeadConsoleView({
   onReloadWhiteboards,
   preClassSummary = null,
   onBackToWorkspace,
-  wsConnected = false,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
   const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
@@ -503,10 +501,6 @@ export function LeadConsoleView({
           <RemoteParticipationPanel
             sessionId={state.sessionId}
             sessionStatus={state.status}
-            wsConnected={wsConnected}
-            onSetSpeaking={(participantId, allowed) =>
-              onSendCommand('control.set_speaking', { participantId, allowed })
-            }
           />
           <div className="mt-4">
             <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} sessionToken={sessionToken} />
@@ -690,7 +684,7 @@ export function LeadConsolePage() {
   const navigate = useNavigate();
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
+  const [, setWsConnected] = useState(false);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
   const [preClassSummary, setPreClassSummary] = useState<PreClassSummary | null>(null);
   const whiteboards = useWhiteboardDocuments(
@@ -750,7 +744,6 @@ export function LeadConsolePage() {
       whiteboards={whiteboards.data}
       onReloadWhiteboards={whiteboards.reload}
       preClassSummary={preClassSummary}
-      wsConnected={wsConnected}
       onBackToWorkspace={() => navigate('/teacher')}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {

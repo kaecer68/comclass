@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { updateLiveKitParticipantPublish } from '../modules/video/livekit.js';
+import { deleteLiveKitRoom, updateLiveKitParticipantPublish } from '../modules/video/livekit.js';
 
 describe('LiveKit participant permission', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -27,5 +27,21 @@ describe('LiveKit participant permission', () => {
       identity: 'user-1',
       permission: { can_publish: false, can_subscribe: true },
     });
+  });
+
+  it('課堂結束會刪除 LiveKit 房間', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await deleteLiveKitRoom(
+      {
+        url: 'https://media.example.test/livekit',
+        apiKey: 'key',
+        apiSecret: 'secret-must-be-long-enough-for-test',
+      },
+      'comclass-session',
+    );
+    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+    expect(calls[0]![0]).toBe('https://media.example.test/livekit/twirp/livekit.Room/DeleteRoom');
+    expect(JSON.parse(calls[0]![1].body as string)).toEqual({ room: 'comclass-session' });
   });
 });

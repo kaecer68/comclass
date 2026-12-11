@@ -73,3 +73,30 @@ export async function updateLiveKitParticipantPublish(
     throw new Error(`LiveKit UpdateParticipant 失敗：${response.status} ${await response.text()}`);
   }
 }
+
+export async function deleteLiveKitRoom(
+  config: LiveKitTokenConfig,
+  roomName: string,
+): Promise<void> {
+  const token = await new SignJWT({
+    video: { roomAdmin: true, room: roomName },
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(config.apiKey)
+    .setSubject(config.apiKey)
+    .setIssuedAt()
+    .setExpirationTime('1m')
+    .sign(new TextEncoder().encode(config.apiSecret));
+  const base = config.url.replace(/^ws/, 'http').replace(/\/$/, '');
+  const response = await fetch(`${base}/twirp/livekit.Room/DeleteRoom`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ room: roomName }),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`LiveKit DeleteRoom 失敗：${response.status} ${await response.text()}`);
+  }
+}

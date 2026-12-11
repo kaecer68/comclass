@@ -316,8 +316,8 @@ describe('M7B 錄影、播放與補課後端', () => {
       payload: { watchedSeconds: 600 },
     });
     expect(cheat.statusCode).toBe(200);
-    expect(cheat.json().status).toBe('watched');
-    expect(cheat.json().watchedSeconds).toBeLessThanOrEqual(30);
+    expect(cheat.json().status).not.toBe('completed');
+    expect(cheat.json().watchedSeconds).toBeLessThanOrEqual(1);
 
     await withTenantContext(
       db,

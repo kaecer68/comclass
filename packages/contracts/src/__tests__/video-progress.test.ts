@@ -10,7 +10,7 @@ describe('補課進度', () => {
       positionSeconds: 600,
       elapsedSeconds: 1,
     });
-    expect(result.watchedSeconds).toBe(3);
+    expect(result.watchedSeconds).toBe(1);
     expect(result.lastPositionSeconds).toBe(600);
   });
 

@@ -42,6 +42,7 @@ import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
 import { summarizePreClass } from './pre-class-summary.js';
+import { deleteLiveKitRoom, type LiveKitTokenConfig } from '../video/livekit.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -63,6 +64,7 @@ export function registerSessionRoutes(
         lng: number | null;
       };
     }) => Promise<void>;
+    livekit?: LiveKitTokenConfig | null;
   },
 ) {
   app.post(
@@ -687,6 +689,11 @@ export function registerSessionRoutes(
         deps
           .publishExternalSignal({ sessionId: updated.id, status: updated.status })
           .catch(() => undefined);
+      }
+      if (updated.status === 'ended' && deps.livekit) {
+        await deleteLiveKitRoom(deps.livekit, `comclass-${updated.id}`).catch((error) => {
+          console.error('livekit room delete failed', error);
+        });
       }
       return reply.send(updated);
     },
