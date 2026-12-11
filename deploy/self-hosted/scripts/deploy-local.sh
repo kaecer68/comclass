@@ -40,5 +40,8 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
 # Caddy 只在啟動時讀 Caddyfile；部署時明確 reload，讓路由變更立即生效。
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy \
   caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+# realtime 容器重建後 Docker DNS/IP 會變；Caddy 的 dynamic upstream 可能暫存舊 IP。
+# 重啟 Caddy 讓 /ws 路由立刻指向新容器，避免部署後登入卡在「正在連線課堂」。
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart caddy >/dev/null
 printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s replicas=%s\n' \
   "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$REALTIME_REPLICAS"
