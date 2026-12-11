@@ -44,6 +44,37 @@
 - PR #99 部署後，新建房間 `7ba85f5b-986e-4b2c-9e07-d0a7db44ebd5` 經 `/end` 後從 `ListRooms` 消失。
 - 舊測試房 `comclass-49b704e6-...` 仍在 `ListRooms`；對它 `DeleteRoom` 回 500 `could not find object`，屬先前版本留下的 stale room，需另外清理／重啟驗證。
 
+
+## PR #101 快取與 30 併發重測（2026-12-11 13:30）
+
+已部署 `HlsObjectCache`（128 MB LRU）與 single-flight。
+
+### 伺服器端（API 容器→Caddy loopback，避開單一 MacBook Wi-Fi）
+
+| 測試 | 樣本 | 結果 |
+|---|---:|---|
+| 30 併發同一個暖 segment | 30 | 200；p50 58 ms、p95 65 ms |
+| 30 併發同一個冷 segment（未抓過） | 30 | 200；p50 62 ms、p95 71 ms |
+| 30 併發 19 個不同 segment | 30 | 200；p50 72 ms、p95 91 ms |
+| 30 併發 1.96 MB 靜態 JS | 30 | 200；p50 178 ms、p95 185 ms |
+
+### 外部單一 MacBook（同一個公開站）
+
+- 30 併發同一個 segment：p95 約 9,968 ms。
+- 30 併發 1.96 MB 靜態 JS：p95 約 8,532 ms。
+
+### 解讀
+
+- 伺服器端 30 併發（同 segment／不同 segment）p95 都在 100 ms 內，API、快取、Garage 不是瓶頸。
+- 外部單一 MacBook 同時抓 30 份大檔時，靜態 JS 也同樣慢（8.5 秒），因此先前 8.9 秒主要是**單一客戶端 Wi-Fi／路由器路徑**，不是伺服器或 HLS 路徑。
+- 這仍**不能**證明 30 台實體裝置的端到端 SLO；需要多台裝置／多個網路路徑實測。但可先把「伺服器容量」與「單一客戶端瓶頸」分開。
+
+### 更新判定
+
+- 伺服器端 30 併發：通過。
+- 多裝置端到端 30 併發：未驗，需實體裝置或分散式負載產生器。
+- 快取／single-flight 保留；不需要為目前 DEMO 立即上 CDN。
+
 ## 判定
 
 M7B-6 仍為 **Conditional**，不能標 Closed：
