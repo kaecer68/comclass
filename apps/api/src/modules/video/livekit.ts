@@ -53,7 +53,7 @@ export async function updateLiveKitParticipantPublish(
     .setExpirationTime('1m')
     .sign(new TextEncoder().encode(config.apiSecret));
   const base = config.url.replace(/^ws/, 'http').replace(/\/$/, '');
-  const response = await fetch(`${base}/twirp/livekit.Room/UpdateParticipant`, {
+  const response = await fetch(`${base}/twirp/livekit.RoomService/UpdateParticipant`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${token}`,
@@ -79,7 +79,7 @@ export async function deleteLiveKitRoom(
   roomName: string,
 ): Promise<void> {
   const token = await new SignJWT({
-    video: { roomAdmin: true, room: roomName },
+    video: { roomCreate: true, room: roomName },
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(config.apiKey)
@@ -88,7 +88,7 @@ export async function deleteLiveKitRoom(
     .setExpirationTime('1m')
     .sign(new TextEncoder().encode(config.apiSecret));
   const base = config.url.replace(/^ws/, 'http').replace(/\/$/, '');
-  const response = await fetch(`${base}/twirp/livekit.Room/DeleteRoom`, {
+  const response = await fetch(`${base}/twirp/livekit.RoomService/DeleteRoom`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${token}`,
