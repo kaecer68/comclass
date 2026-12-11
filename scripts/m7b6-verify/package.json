@@ -1,0 +1,25 @@
+{
+  "name": "@comclass/m7b6-verify",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "verify": "tsx run.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@comclass/contracts": "workspace:*",
+    "@comclass/db": "workspace:*",
+    "@comclass/worker": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "@comclass/api": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.15.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.2"
+  }
+}

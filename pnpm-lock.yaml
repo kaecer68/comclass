@@ -417,6 +417,40 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
 
+  scripts/m7b6-verify:
+    dependencies:
+      '@comclass/api':
+        specifier: workspace:*
+        version: link:../../apps/api
+      '@comclass/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@comclass/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@comclass/worker':
+        specifier: workspace:*
+        version: link:../../apps/worker
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.23.1
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
 packages:
 
   '@adobe/css-tools@4.5.0':

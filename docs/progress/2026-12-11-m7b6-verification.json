@@ -1,0 +1,1453 @@
+{
+  "harness": "scripts/m7b6-verify/run.ts",
+  "generatedAt": "2026-12-11T04:11:57.091Z",
+  "gitCommit": "36252b5a78df51d53314fc25c8e9337dacc2c6c2",
+  "runId": "20261211T041144-h4sny",
+  "environment": {
+    "api": "buildApiApp() → Fastify listen 127.0.0.1，真實 HTTP 請求",
+    "database": "postgres://127.0.0.1:5432/comclass_test",
+    "storage": "local filesystem VideoStore adapter（非 S3/CDN）",
+    "egress": "deterministic fake，只回傳 egressId；未連 LiveKit",
+    "synthetic": true
+  },
+  "dataset": {
+    "recordings": 20,
+    "samplesPerRecordingPerEndpoint": 10,
+    "warmupPerRecordingPerEndpoint": 1,
+    "durationMixMinutes": {
+      "5": 5,
+      "15": 5,
+      "30": 5,
+      "45": 5
+    },
+    "titlesPrefix": "[synthetic]",
+    "hls": {
+      "codec": "H.264 + AAC（ffmpeg testsrc2 + sine）",
+      "resolution": "160x90",
+      "framesPerSecond": 2,
+      "segmentSeconds": 30,
+      "masters": 4,
+      "copiedToRecordingPrefixes": 20
+    },
+    "captions": "合成 VTT，每 60 秒一句，內容含 [synthetic]",
+    "recordingsDetail": [
+      {
+        "id": "5eac609c-24f3-4c1f-8947-fb106000c07f",
+        "classKey": "A1",
+        "minutes": 5,
+        "durationSeconds": 300,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/"
+      },
+      {
+        "id": "b78640be-7a49-4032-8be4-c21369238338",
+        "classKey": "A1",
+        "minutes": 15,
+        "durationSeconds": 900,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/b78640be-7a49-4032-8be4-c21369238338/hls/"
+      },
+      {
+        "id": "6d853cf9-d0bd-41ae-821e-4627cab856c8",
+        "classKey": "A1",
+        "minutes": 30,
+        "durationSeconds": 1800,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/6d853cf9-d0bd-41ae-821e-4627cab856c8/hls/"
+      },
+      {
+        "id": "96411bd1-5fcd-485e-87d6-d39314dfb065",
+        "classKey": "A1",
+        "minutes": 45,
+        "durationSeconds": 2700,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/96411bd1-5fcd-485e-87d6-d39314dfb065/hls/"
+      },
+      {
+        "id": "4f9b44db-d6d0-470d-8971-4034fff00cbb",
+        "classKey": "A1",
+        "minutes": 5,
+        "durationSeconds": 300,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/4f9b44db-d6d0-470d-8971-4034fff00cbb/hls/"
+      },
+      {
+        "id": "dae826f5-4643-4039-b6e5-bf6af5b372b4",
+        "classKey": "A1",
+        "minutes": 15,
+        "durationSeconds": 900,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/dae826f5-4643-4039-b6e5-bf6af5b372b4/hls/"
+      },
+      {
+        "id": "9565cd59-a89a-4b13-ac5e-f45455efed7d",
+        "classKey": "A1",
+        "minutes": 30,
+        "durationSeconds": 1800,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/9565cd59-a89a-4b13-ac5e-f45455efed7d/hls/"
+      },
+      {
+        "id": "42324786-1626-40dc-abe8-702460e1f46c",
+        "classKey": "A1",
+        "minutes": 45,
+        "durationSeconds": 2700,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/42324786-1626-40dc-abe8-702460e1f46c/hls/"
+      },
+      {
+        "id": "947a434d-237b-40be-aca9-05bf39a721de",
+        "classKey": "A1",
+        "minutes": 5,
+        "durationSeconds": 300,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/947a434d-237b-40be-aca9-05bf39a721de/hls/"
+      },
+      {
+        "id": "19ab9403-2137-4241-a796-db5b558663ba",
+        "classKey": "A1",
+        "minutes": 15,
+        "durationSeconds": 900,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/19ab9403-2137-4241-a796-db5b558663ba/hls/"
+      },
+      {
+        "id": "70f9270f-ff2b-4705-aa49-cc1efadf78c1",
+        "classKey": "A2",
+        "minutes": 30,
+        "durationSeconds": 1800,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/70f9270f-ff2b-4705-aa49-cc1efadf78c1/hls/"
+      },
+      {
+        "id": "6f954c9c-9ef5-4043-8836-39907071b8a3",
+        "classKey": "A2",
+        "minutes": 45,
+        "durationSeconds": 2700,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/6f954c9c-9ef5-4043-8836-39907071b8a3/hls/"
+      },
+      {
+        "id": "cd524482-a95b-4c5c-b0f1-aaee03c24fd3",
+        "classKey": "A2",
+        "minutes": 5,
+        "durationSeconds": 300,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/cd524482-a95b-4c5c-b0f1-aaee03c24fd3/hls/"
+      },
+      {
+        "id": "00771810-c7e3-44a3-9982-639177e8d7b9",
+        "classKey": "A2",
+        "minutes": 15,
+        "durationSeconds": 900,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/00771810-c7e3-44a3-9982-639177e8d7b9/hls/"
+      },
+      {
+        "id": "4eef926e-c164-4baa-8bca-dc21c04bd557",
+        "classKey": "A2",
+        "minutes": 30,
+        "durationSeconds": 1800,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/4eef926e-c164-4baa-8bca-dc21c04bd557/hls/"
+      },
+      {
+        "id": "ca1a923c-33ef-4e67-9c1d-5bb16230757d",
+        "classKey": "A2",
+        "minutes": 45,
+        "durationSeconds": 2700,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/ca1a923c-33ef-4e67-9c1d-5bb16230757d/hls/"
+      },
+      {
+        "id": "630ade14-c95a-446e-b6bd-9aaad1cee93d",
+        "classKey": "A2",
+        "minutes": 5,
+        "durationSeconds": 300,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/630ade14-c95a-446e-b6bd-9aaad1cee93d/hls/"
+      },
+      {
+        "id": "4c70c59d-e41b-4e43-aa06-df2b2e781d43",
+        "classKey": "A2",
+        "minutes": 15,
+        "durationSeconds": 900,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/4c70c59d-e41b-4e43-aa06-df2b2e781d43/hls/"
+      },
+      {
+        "id": "dc283291-69a4-43e5-a1fd-8486f0311bd3",
+        "classKey": "A2",
+        "minutes": 30,
+        "durationSeconds": 1800,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/dc283291-69a4-43e5-a1fd-8486f0311bd3/hls/"
+      },
+      {
+        "id": "7b677976-1cc1-451b-86fd-7af633dbaf44",
+        "classKey": "A2",
+        "minutes": 45,
+        "durationSeconds": 2700,
+        "hlsPrefix": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/"
+      }
+    ]
+  },
+  "playback": {
+    "playbackSession": {
+      "overall": {
+        "samples": 200,
+        "succeeded": 200,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 3.9586250000011205,
+        "p95": 15.459666999999172,
+        "max": 34.62800000000061,
+        "statuses": {
+          "200": 200
+        },
+        "failureReasons": {}
+      },
+      "byDurationMinutes": {
+        "5m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 3.6323750000010477,
+          "p95": 27.649625000000015,
+          "max": 34.62800000000061,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "15m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 4.004000000000815,
+          "p95": 14.903833999998824,
+          "max": 28.563874999999825,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "30m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 3.8805000000011205,
+          "p95": 12.87774999999965,
+          "max": 32.27983399999903,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "45m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 3.9335829999999987,
+          "p95": 14.122084000000541,
+          "max": 15.571125000000393,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        }
+      }
+    },
+    "manifest": {
+      "overall": {
+        "samples": 200,
+        "succeeded": 200,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 1.77020900000025,
+        "p95": 7.55633300000045,
+        "max": 16.231125000000247,
+        "statuses": {
+          "200": 200
+        },
+        "failureReasons": {}
+      },
+      "byDurationMinutes": {
+        "5m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.7414580000004207,
+          "p95": 7.05620799999997,
+          "max": 15.15625,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "15m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.8884589999997843,
+          "p95": 7.55633300000045,
+          "max": 13.544792000000598,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "30m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.8249999999989086,
+          "p95": 10.389166999999361,
+          "max": 11.858833000000232,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "45m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.7114169999986188,
+          "p95": 8.105457999999999,
+          "max": 16.231125000000247,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        }
+      }
+    },
+    "firstSegment": {
+      "overall": {
+        "samples": 200,
+        "succeeded": 200,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 1.630750000000262,
+        "p95": 9.614416999998866,
+        "max": 18.765832999999475,
+        "statuses": {
+          "200": 200
+        },
+        "failureReasons": {}
+      },
+      "byDurationMinutes": {
+        "5m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.6283749999984138,
+          "p95": 8.058708000000479,
+          "max": 17.68183399999907,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "15m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.9983339999998861,
+          "p95": 16.855250000000524,
+          "max": 18.765832999999475,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "30m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.630750000000262,
+          "p95": 9.614416999998866,
+          "max": 15.843957999999475,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        },
+        "45m": {
+          "samples": 50,
+          "succeeded": 50,
+          "failed": 0,
+          "failureRate": 0,
+          "p50": 1.4474580000005517,
+          "p95": 10.50079100000039,
+          "max": 12.293165999999474,
+          "statuses": {
+            "200": 50
+          },
+          "failureReasons": {}
+        }
+      }
+    }
+  },
+  "captions": {
+    "overall": {
+      "samples": 200,
+      "succeeded": 200,
+      "failed": 0,
+      "failureRate": 0,
+      "p50": 2.683999999999287,
+      "p95": 16.119124999999258,
+      "max": 31.29620799999975,
+      "statuses": {
+        "200": 200
+      },
+      "failureReasons": {}
+    },
+    "byDurationMinutes": {
+      "5m": {
+        "samples": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 2.568959000000177,
+        "p95": 18.185374999999112,
+        "max": 19.405375000000276,
+        "statuses": {
+          "200": 50
+        },
+        "failureReasons": {}
+      },
+      "15m": {
+        "samples": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 3.0753330000006827,
+        "p95": 20.935499999999593,
+        "max": 31.29620799999975,
+        "statuses": {
+          "200": 50
+        },
+        "failureReasons": {}
+      },
+      "30m": {
+        "samples": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 2.4411660000005213,
+        "p95": 9.974165999999968,
+        "max": 13.561083000000508,
+        "statuses": {
+          "200": 50
+        },
+        "failureReasons": {}
+      },
+      "45m": {
+        "samples": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "failureRate": 0,
+        "p50": 2.4678750000002765,
+        "p95": 15.028292000000874,
+        "max": 19.558665999998993,
+        "statuses": {
+          "200": 50
+        },
+        "failureReasons": {}
+      }
+    }
+  },
+  "isolation": {
+    "crossClass": {
+      "attempts": 20,
+      "successes": 0,
+      "statuses": {
+        "404": 20
+      }
+    },
+    "crossOrg": {
+      "attempts": 20,
+      "successes": 0,
+      "statuses": {
+        "404": 20
+      }
+    },
+    "sameOrgOutsider": {
+      "attempts": 20,
+      "successes": 0,
+      "statuses": {
+        "404": 20
+      }
+    },
+    "meRecordingsLeaks": 0,
+    "invalidToken": {
+      "statuses": {
+        "401": 1
+      }
+    },
+    "expiredToken": {
+      "statuses": {
+        "401": 1
+      }
+    },
+    "wrongVideoToken": {
+      "statuses": {
+        "401": 1
+      }
+    }
+  },
+  "withdrawal": {
+    "fixtures": [
+      {
+        "recordingId": "5eac609c-24f3-4c1f-8947-fb106000c07f",
+        "title": "[synthetic] A1 5 分鐘 #1",
+        "withdrawStatus": "withdrawn",
+        "newPlaybackSessionStatus": 404,
+        "oldManifestStatus": 404,
+        "oldSegmentStatus": 404,
+        "oldCaptionStatus": 404,
+        "elapsedTo404Ms": 5.4876660000009,
+        "receipt": {
+          "recordingId": "5eac609c-24f3-4c1f-8947-fb106000c07f",
+          "status": "withdrawn",
+          "withdrawnAt": "2026-12-11T04:11:56.731Z",
+          "deletedAt": null,
+          "deletionDueAt": "2026-12-12T04:11:56.731Z",
+          "assets": [
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/captions/zh-TW.vtt",
+              "kind": "caption",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index.m3u8",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index0.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index1.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index2.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index3.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index4.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index5.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index6.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index7.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index8.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/5eac609c-24f3-4c1f-8947-fb106000c07f/hls/index9.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            }
+          ]
+        }
+      },
+      {
+        "recordingId": "7b677976-1cc1-451b-86fd-7af633dbaf44",
+        "title": "[synthetic] A2 45 分鐘 #20",
+        "withdrawStatus": "withdrawn",
+        "newPlaybackSessionStatus": 404,
+        "oldManifestStatus": 404,
+        "oldSegmentStatus": 404,
+        "oldCaptionStatus": 404,
+        "elapsedTo404Ms": 6.454708999999639,
+        "receipt": {
+          "recordingId": "7b677976-1cc1-451b-86fd-7af633dbaf44",
+          "status": "withdrawn",
+          "withdrawnAt": "2026-12-11T04:11:56.776Z",
+          "deletedAt": null,
+          "deletionDueAt": "2026-12-12T04:11:56.776Z",
+          "assets": [
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/captions/zh-TW.vtt",
+              "kind": "caption",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index.m3u8",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index0.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index1.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index10.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index11.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index12.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index13.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index14.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index15.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index16.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index17.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index18.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index19.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index2.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index20.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index21.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index22.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index23.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index24.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index25.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index26.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index27.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index28.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index29.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index3.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index30.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index31.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index32.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index33.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index34.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index35.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index36.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index37.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index38.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index39.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index4.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index40.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index41.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index42.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index43.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index44.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index45.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index46.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index47.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index48.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index49.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index5.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index50.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index51.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index52.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index53.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index54.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index55.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index56.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index57.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index58.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index59.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index6.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index60.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index61.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index62.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index63.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index64.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index65.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index66.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index67.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index68.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index69.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index7.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index70.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index71.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index72.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index73.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index74.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index75.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index76.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index77.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index78.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index79.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index8.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index80.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index81.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index82.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index83.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index84.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index85.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index86.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index87.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index88.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index89.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            },
+            {
+              "objectKey": "recordings/571607f2-c362-4dc9-b856-986d92f33982/7b677976-1cc1-451b-86fd-7af633dbaf44/hls/index9.ts",
+              "kind": "hls",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null,
+              "deletedAt": null
+            }
+          ]
+        }
+      }
+    ],
+    "workerTotalsScope": "全域佇列總數，可能含同測試 DB 先前 harness 執行的殘留；以 fixtures 的 receipt 為準",
+    "immediate": {
+      "playbackSessionStatuses": {
+        "404": 2
+      },
+      "oldTokenStatuses": {
+        "manifest": {
+          "404": 2
+        },
+        "segment": {
+          "404": 2
+        },
+        "captions": {
+          "404": 2
+        }
+      }
+    },
+    "receipt": {
+      "assetsBefore": 104,
+      "allPending": true,
+      "statusAfter": "deleted",
+      "allDeleted": true,
+      "deletedAtPresent": true,
+      "completedAtPresent": true
+    },
+    "worker": {
+      "deleted": 107,
+      "failed": 0,
+      "skipped": 0,
+      "runs": 3
+    },
+    "receiptsAfter": [
+      {
+        "recordingId": "5eac609c-24f3-4c1f-8947-fb106000c07f",
+        "status": "deleted",
+        "deletedAt": "2026-12-11T04:11:56.880Z",
+        "allDeleted": true,
+        "assets": 12
+      },
+      {
+        "recordingId": "7b677976-1cc1-451b-86fd-7af633dbaf44",
+        "status": "deleted",
+        "deletedAt": "2026-12-11T04:11:57.083Z",
+        "allDeleted": true,
+        "assets": 92
+      }
+    ],
+    "dbAfter": {
+      "status": "deleted",
+      "localCleanedAt": "2026-12-11T04:11:56.844Z",
+      "receiptCompletedAt": "2026-12-11T04:11:56.880Z",
+      "remainingDeletionAssetRows": 12,
+      "remainingDeletedStatuses": [
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted",
+        "deleted"
+      ]
+    },
+    "storeKeysRemaining": 0,
+    "captionObjectRemaining": null,
+    "failures": []
+  },
+  "failures": [],
+  "limitations": [
+    "本 harness 使用本機 Postgres 測試 DB、本機檔案系統 VideoStore 與 fake Egress；不是生產 S3/Garage/CDN 或 LiveKit 實測。",
+    "20 段全部是 ffmpeg 合成畫面與合成 VTT，不是 20 堂真實課堂錄影。",
+    "播放延遲量測在同一台 Mac、同一 process 的 API 上，沒有 CDN 邊緣、跨區網路或真實瀏覽器 hls.js 解碼成本。",
+    "跨班／跨機構只驗 API 授權與 token 簽發閘門；未驗 CDN 快取外洩或已洩漏 token 的例外處置。",
+    "未涵蓋 Hub、公開觀課、observer 同意、單一學生中途踢出（本輪明確排除）。",
+    "撤回 spot check 只抽 2 段；不是全量撤回 SLA 統計。"
+  ],
+  "notClaimed": [
+    "不得宣稱「生產環境 20 堂實錄通過」。",
+    "不得宣稱 CDN／S3 儲存延遲或成本已驗證。",
+    "不得宣稱 Hub／公開觀課／observer 同意流程已完成。",
+    "不得宣稱單一學生中途踢出、即時撤權在媒體層生效。",
+    "不得宣稱全量撤回 SLA 或 24 小時刪除 SLA 已統計。"
+  ]
+}

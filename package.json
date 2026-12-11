@@ -18,6 +18,7 @@
     "test:browser-whiteboard": "node tests/load/m2-whiteboard-browser-30.mjs",
     "test:load": "k6 run tests/load/m1-room-120.js",
     "test:spike:whiteboard": "node tests/load/m2-whiteboard-30.mjs",
+    "verify:m7b6": "pnpm --filter @comclass/m7b6-verify run verify",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:env-contract": "node scripts/check-env-contract.mjs",
     "check:zh-hant": "node scripts/check-zh-hant.mjs",
