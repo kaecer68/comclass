@@ -32,7 +32,7 @@ export function MediaRoomPanel({
 
   async function join() {
     const token = getToken();
-    if (!token) return;
+    if (!token && !sessionToken) return;
     setJoining(true);
     setError(null);
     try {
