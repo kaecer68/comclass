@@ -81,7 +81,7 @@ export const PlaybackSessionSchema = z.object({
 export type PlaybackSession = z.infer<typeof PlaybackSessionSchema>;
 
 export const VideoProgressSchema = z.object({
-  watchedSeconds: z.number().int().nonnegative(),
+  watchedSeconds: z.number().int().nonnegative().max(24 * 60 * 60),
 });
 
 /** VTT 時間戳：`HH:MM:SS.mmm` 或 `MM:SS.mmm`。 */
@@ -195,6 +195,31 @@ export const MakeupAssignmentSchema = z.object({
 });
 
 export type MakeupAssignment = z.infer<typeof MakeupAssignmentSchema>;
+
+export function accumulateWatchProgress(input: {
+  durationSeconds: number;
+  watchedSeconds: number;
+  lastPositionSeconds: number;
+  positionSeconds: number;
+  elapsedSeconds: number;
+}): { watchedSeconds: number; lastPositionSeconds: number } {
+  const duration = Math.max(0, input.durationSeconds);
+  const position = Math.min(Math.max(0, input.positionSeconds), duration);
+  const maxDelta = Math.min(30, Math.floor(Math.max(0, input.elapsedSeconds)) + 2);
+  const delta = Math.max(0, position - input.lastPositionSeconds);
+  return {
+    watchedSeconds: Math.min(
+      duration,
+      input.watchedSeconds + Math.min(delta, maxDelta),
+    ),
+    lastPositionSeconds: position,
+  };
+}
+
+export function requiredMakeupSeconds(durationSeconds: number): number {
+  if (durationSeconds <= 0) return 60;
+  return Math.min(durationSeconds, Math.max(60, Math.ceil(durationSeconds * 0.9)));
+}
 
 export const MakeupListSchema = z.object({
   assignments: z.array(MakeupAssignmentSchema),

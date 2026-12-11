@@ -125,13 +125,18 @@ export async function openRemoteAttendanceInterval(
     .limit(1);
   if (open.length > 0) return false;
 
-  await tx.insert(sessionAttendanceIntervals).values({
-    orgId: attendance.orgId,
-    sessionId: input.sessionId,
-    userId: input.userId,
-    joinedAt: input.at,
-    source: 'auto',
-  });
+  const inserted = await tx
+    .insert(sessionAttendanceIntervals)
+    .values({
+      orgId: attendance.orgId,
+      sessionId: input.sessionId,
+      userId: input.userId,
+      joinedAt: input.at,
+      source: 'auto',
+    })
+    .onConflictDoNothing()
+    .returning({ id: sessionAttendanceIntervals.id });
+  if (!inserted[0]) return false;
   await tx
     .update(sessionAttendance)
     .set({ firstJoinedAt: sql`coalesce(${sessionAttendance.firstJoinedAt}, ${input.at})` })

@@ -28,7 +28,14 @@ interface Fixture {
 
 describe('M7A 遠距參與後端', () => {
   const { db, pool } = createDb(process.env.TEST_DATABASE_URL!);
-  const app = buildApiApp({ db, jwtSecret: SECRET });
+  const signals: Array<Record<string, unknown>> = [];
+  const app = buildApiApp({
+    db,
+    jwtSecret: SECRET,
+    publishExternalSignal: async (signal) => {
+      signals.push(signal);
+    },
+  });
 
   afterAll(async () => {
     await app.close();
@@ -133,7 +140,7 @@ describe('M7A 遠距參與後端', () => {
       headers: { authorization: `Bearer ${teacherToken}` },
       payload: { lessonId: lessonRes.json().id, courseId: course.id, startMode: 'pre_class' },
     });
-    expect(sessionRes.statusCode).toBe(201);
+    expect(sessionRes.statusCode, sessionRes.body).toBe(201);
 
     const tokenFor = (id: string) =>
       signToken({ sub: id, orgId: teacher.orgId, role: 'student' }, SECRET);
@@ -542,6 +549,10 @@ describe('M7A 遠距參與後端', () => {
       payload: { allowed: true },
     });
     expect(grant.statusCode).toBe(200);
+    expect(signals.at(-1)).toMatchObject({
+      sessionId: fixture.sessionId,
+      speaking: { participantId, allowed: true },
+    });
 
     const afterGrant = await app.inject({
       method: 'GET',
@@ -558,6 +569,10 @@ describe('M7A 遠距參與後端', () => {
       payload: { allowed: false },
     });
     expect(revoke.statusCode).toBe(200);
+    expect(signals.at(-1)).toMatchObject({
+      sessionId: fixture.sessionId,
+      speaking: { participantId, allowed: false },
+    });
     const afterRevoke = await app.inject({
       method: 'GET',
       url: `/api/v1/sessions/${fixture.sessionId}/speaking`,

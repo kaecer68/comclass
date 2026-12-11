@@ -25,6 +25,7 @@ const ASSET_FAIL = '0193f900-0000-7000-8000-000000000007';
 const ZERO_RECORDING_ID = '0193f900-0000-7000-8000-000000000008';
 const READY_CAPTIONED_ID = '0193f900-0000-7000-8000-000000000009';
 const READY_PENDING_ID = '0193f900-0000-7000-8000-000000000010';
+const EXPIRED_ID = '0193f900-0000-7000-8000-000000000011';
 
 describe('video deletion queue', () => {
   const dbUrl =
@@ -283,6 +284,40 @@ describe('video deletion queue', () => {
     );
     expect(remaining).toHaveLength(0);
     await rm(root, { recursive: true, force: true });
+  });
+
+  it('保留期到期會排入刪除並完成', async () => {
+    await withTenantContext(db, { orgId: ORG_ID, userId: null }, async (tx) => {
+      await tx.insert(videoRecordings).values({
+        id: EXPIRED_ID,
+        orgId: ORG_ID,
+        sessionId: SESSION_ID,
+        createdBy: USER_ID,
+        title: '到期錄影',
+        status: 'ready',
+        hlsPrefix: `recordings/${ORG_ID}/${EXPIRED_ID}/hls/`,
+        expiresAt: new Date(Date.now() - 60_000),
+      });
+    });
+    const hlsKey = `recordings/${ORG_ID}/${EXPIRED_ID}/hls/index.m3u8`;
+    const captionKey = `recordings/${ORG_ID}/${EXPIRED_ID}/captions/zh-TW.vtt`;
+    const deletedKeys: string[] = [];
+    await processPendingDeletionAssets({
+      db,
+      store: {
+        async deleteObject(key) {
+          deletedKeys.push(key);
+        },
+        async listKeys(prefix) {
+          return [hlsKey, captionKey].filter((key) => key.startsWith(prefix));
+        },
+      },
+    });
+    const recording = await withTenantContext(db, { orgId: ORG_ID, userId: null }, (tx) =>
+      tx.select().from(videoRecordings).where(eq(videoRecordings.id, EXPIRED_ID)),
+    );
+    expect(recording[0]?.status).toBe('deleted');
+    expect(deletedKeys).toEqual(expect.arrayContaining([hlsKey, captionKey]));
   });
 
   it('退避時間遞增且不超過 30 分鐘', () => {

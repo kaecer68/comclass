@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   closeOpenAttendanceIntervals,
@@ -123,8 +123,21 @@ export function registerSessionRoutes(
 
               const sessionId = randomUUID();
               const participantId = randomUUID();
-              const joinCode = generateJoinCode();
-              const pairingCode = generatePairingCode();
+              let joinCode = generateJoinCode();
+              let pairingCode = generatePairingCode();
+              for (let attempt = 0; attempt < 20; attempt += 1) {
+                const conflict = await tx
+                  .select({ id: sessions.id })
+                  .from(sessions)
+                  .where(or(eq(sessions.joinCode, joinCode), eq(sessions.pairingCode, pairingCode)))
+                  .limit(1);
+                if (!conflict[0]) break;
+                if (attempt === 19) {
+                  throw new AppError('INTERNAL_ERROR', '無法產生唯一課堂代碼', 500);
+                }
+                joinCode = generateJoinCode();
+                pairingCode = generatePairingCode();
+              }
               const snapshot = structuredClone(lesson.astJson);
               const initialBlockId =
                 status === 'scheduled'

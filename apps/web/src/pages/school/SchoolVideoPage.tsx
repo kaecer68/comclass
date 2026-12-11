@@ -116,9 +116,10 @@ export function SchoolVideoPage() {
                 </select>
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-semibold">Hub 發佈模式</span>
+                <span className="font-semibold">Hub 發佈模式（M8 尚未生效）</span>
                 <select
                   className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
+                  disabled
                   value={policy.hubPublishMode}
                   onChange={(event) =>
                     setPolicy({
@@ -135,7 +136,7 @@ export function SchoolVideoPage() {
               </label>
             </div>
             <p className="mt-4 rounded-xl bg-surface-panel px-3 py-2 text-sm text-text-secondary">
-              校內發佈：預設全開；教師可逐件關閉。Hub 發佈與旁聽仍受 ADR-021 的同意／release 閘門。
+              校內發佈：預設全開；教師可逐件關閉。Hub 發佈與旁聽將於 M8 啟用；目前設定僅保存，不會對外發佈。
             </p>
             <div className="mt-4 flex justify-end">
               <Button className="min-h-12" disabled={busy} onClick={() => void save()}>

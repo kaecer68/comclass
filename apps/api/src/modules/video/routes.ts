@@ -15,6 +15,8 @@ import {
   UpdateRecordingSchema,
   UpdateVideoPolicySchema,
   VideoConsentSchema,
+  accumulateWatchProgress,
+  requiredMakeupSeconds,
   VideoProgressSchema,
   VideoRecordingListSchema,
   VideoRecordingSchema,
@@ -175,7 +177,7 @@ async function assignAbsentMakeup(
       ),
     );
   if (absent.length === 0) return;
-  const required = Math.max(60, Math.ceil(recording.durationSeconds * 0.9));
+  const required = requiredMakeupSeconds(recording.durationSeconds);
   await tx
     .insert(videoMakeupAssignments)
     .values(
@@ -694,22 +696,40 @@ export function registerVideoRoutes(
           const assignment = rows[0];
           if (!assignment) throw new AppError('NOT_FOUND', '找不到補課指派', 404);
           const recordingRows = await tx
-            .select({ status: videoRecordings.status, publishedSchool: videoRecordings.publishedSchool })
+            .select({
+              status: videoRecordings.status,
+              publishedSchool: videoRecordings.publishedSchool,
+              durationSeconds: videoRecordings.durationSeconds,
+            })
             .from(videoRecordings)
             .where(eq(videoRecordings.id, assignment.recordingId));
           const recordingState = recordingRows[0];
           if (!recordingState || recordingState.status !== 'ready' || !recordingState.publishedSchool) {
             throw new AppError('NOT_FOUND', '找不到可播放的錄影', 404);
           }
-          const watched = Math.max(assignment.watchedSeconds, body.watchedSeconds);
-          const completed = assignment.requiredSeconds > 0 && watched >= assignment.requiredSeconds;
+          const now = new Date();
+          const duration = Math.max(0, recordingState.durationSeconds);
+          const accumulated = accumulateWatchProgress({
+            durationSeconds: duration,
+            watchedSeconds: assignment.watchedSeconds,
+            lastPositionSeconds: assignment.lastPositionSeconds,
+            positionSeconds: body.watchedSeconds,
+            elapsedSeconds: Math.max(
+              0,
+              (now.getTime() - assignment.updatedAt.getTime()) / 1000,
+            ),
+          });
+          const watched = accumulated.watchedSeconds;
+          const required = Math.min(assignment.requiredSeconds, duration);
+          const completed = required > 0 && watched >= required;
           const updated = await tx
             .update(videoMakeupAssignments)
             .set({
               watchedSeconds: watched,
+              lastPositionSeconds: accumulated.lastPositionSeconds,
               status: completed ? 'completed' : watched > 0 ? 'watched' : 'assigned',
-              completedAt: completed ? assignment.completedAt ?? new Date() : null,
-              updatedAt: new Date(),
+              completedAt: completed ? assignment.completedAt ?? now : null,
+              updatedAt: now,
             })
             .where(eq(videoMakeupAssignments.id, assignment.id))
             .returning();
@@ -768,7 +788,7 @@ export function registerVideoRoutes(
           if (recording.status !== 'ready') {
             throw new AppError('CONFLICT', '錄影尚未就緒', 409);
           }
-          const required = Math.max(60, Math.ceil(recording.durationSeconds * 0.9));
+          const required = requiredMakeupSeconds(recording.durationSeconds);
           await tx
             .insert(videoMakeupAssignments)
             .values(
@@ -1208,14 +1228,23 @@ export function registerVideoRoutes(
   });
 }
 
-function rewritePlaylist(text: string, token: string): string {
+function withPlaybackToken(uri: string, token: string): string {
+  if (/^https?:\/\//i.test(uri)) return uri;
+  const separator = uri.includes('?') ? '&' : '?';
+  return `${uri}${separator}token=${encodeURIComponent(token)}`;
+}
+
+export function rewritePlaylist(text: string, token: string): string {
   return text
-    .split('\n')
+    .split(/\r?\n/)
     .map((line) => {
       const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) return line;
-      const separator = trimmed.includes('?') ? '&' : '?';
-      return `${trimmed}${separator}token=${encodeURIComponent(token)}`;
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        if (!/^#EXT-X-(?:MAP|KEY):/i.test(trimmed)) return line;
+        return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => `URI="${withPlaybackToken(uri, token)}"`);
+      }
+      return withPlaybackToken(trimmed, token);
     })
     .join('\n');
 }

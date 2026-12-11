@@ -424,4 +424,19 @@ describe('M7A 發言權指令與投影', () => {
     expect(studentView.participants[0]?.speakingRequested).toBe(true);
     expect(studentView.participants[0]?.speakingAllowed).toBe(false);
   });
+
+  it('套用 REST 發言權外部訊號會更新版本與學生投影', () => {
+    const { state, actor } = buildActor();
+    const student = state.participants.stu1!;
+    const result = actor.applyExternalSpeaking(student.participantId, true);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.version).toBeGreaterThan(1);
+      expect(result.event?.verb).toBe('set_speaking');
+    }
+    const studentView = ProjectedRoomStateSchema.parse(
+      projectStateForRole(actor.getState(), student),
+    );
+    expect(studentView.participants[0]?.speakingAllowed).toBe(true);
+  });
 });

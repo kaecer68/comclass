@@ -36,3 +36,40 @@ export async function createLiveKitToken(
     .sign(new TextEncoder().encode(config.apiSecret));
   return { token, expiresAt: expiresAt.toISOString() };
 }
+
+export async function updateLiveKitParticipantPublish(
+  config: LiveKitTokenConfig,
+  roomName: string,
+  identity: string,
+  canPublish: boolean,
+): Promise<void> {
+  const token = await new SignJWT({
+    video: { roomAdmin: true, room: roomName },
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(config.apiKey)
+    .setSubject(config.apiKey)
+    .setIssuedAt()
+    .setExpirationTime('1m')
+    .sign(new TextEncoder().encode(config.apiSecret));
+  const base = config.url.replace(/^ws/, 'http').replace(/\/$/, '');
+  const response = await fetch(`${base}/twirp/livekit.Room/UpdateParticipant`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      room: roomName,
+      identity,
+      permission: {
+        can_publish: canPublish,
+        can_subscribe: true,
+        can_publish_data: false,
+      },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`LiveKit UpdateParticipant 失敗：${response.status} ${await response.text()}`);
+  }
+}

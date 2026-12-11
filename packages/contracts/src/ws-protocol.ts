@@ -51,6 +51,12 @@ export const SessionExternalSignalSchema = z.object({
   nonce: z.string().min(1),
   status: SessionStatusSchema.optional(),
   fieldAsset: FieldAssetSchema.optional(),
+  speaking: z
+    .object({
+      participantId: z.string().min(1),
+      allowed: z.boolean(),
+    })
+    .optional(),
 });
 export type SessionExternalSignal = z.infer<typeof SessionExternalSignalSchema>;
 
