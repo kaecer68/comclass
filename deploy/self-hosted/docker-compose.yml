@@ -257,7 +257,8 @@ services:
           tcp_port: 7881
           port_range_start: 7882
           port_range_end: 8121
-          use_external_ip: true
+          use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
+          node_ip: ${LIVEKIT_NODE_IP:-}
           advertise_internal_ip: true
         redis:
           address: redis:6379
