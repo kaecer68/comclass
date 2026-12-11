@@ -95,6 +95,7 @@ export async function deleteLiveKitRoom(
       'content-type': 'application/json',
     },
     body: JSON.stringify({ room: roomName }),
+    signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok && response.status !== 404) {
     throw new Error(`LiveKit DeleteRoom 失敗：${response.status} ${await response.text()}`);

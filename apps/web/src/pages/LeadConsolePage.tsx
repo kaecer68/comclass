@@ -747,7 +747,11 @@ export function LeadConsolePage() {
       onBackToWorkspace={() => navigate('/teacher')}
       onSendCommand={(type, payload) => client?.send(type, payload)}
       onEndSession={() => {
-        client?.send('control.end_session', {});
+        const token = getToken();
+        if (!token) return;
+        void apiClient.endSession(id, token).catch(() => {
+          client?.send('control.end_session', {});
+        });
       }}
     />
   );

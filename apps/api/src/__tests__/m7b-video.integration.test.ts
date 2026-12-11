@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { jwtVerify, SignJWT } from 'jose';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -483,6 +483,26 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(crossOrg.statusCode).toBe(404);
   });
+  it('教師結束課堂時刪除 LiveKit 房間', async () => {
+    const f = await fixture();
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/v1/sessions/${f.sessionId}/end`,
+        headers: { authorization: `Bearer ${f.teacherToken}` },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().status).toBe('ended');
+      const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+      expect(calls[0]![0]).toBe('https://media.example.test/livekit/twirp/livekit.Room/DeleteRoom');
+      expect(JSON.parse(calls[0]![1].body as string)).toEqual({ room: `comclass-${f.sessionId}` });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('只在已進班時簽發 LiveKit token，且學生未獲發言權不可發布', async () => {
     const f = await fixture();
     const adminHeaders = { authorization: `Bearer ${f.teacherToken}` };

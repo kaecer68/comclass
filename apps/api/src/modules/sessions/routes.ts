@@ -801,6 +801,18 @@ export function registerSessionRoutes(
     );
     const row = rows[0];
     if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到課堂', request.id));
+    if (row.status === 'ended') {
+      if (deps.publishExternalSignal) {
+        deps
+          .publishExternalSignal({ sessionId: row.id, status: 'ended' })
+          .catch(() => undefined);
+      }
+      if (deps.livekit) {
+        await deleteLiveKitRoom(deps.livekit, `comclass-${row.id}`).catch((error) => {
+          console.error('livekit room delete failed', error);
+        });
+      }
+    }
     return reply.send({ id: row.id, status: row.status });
   });
 }
