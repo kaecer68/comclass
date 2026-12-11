@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import { eq, sql } from 'drizzle-orm';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import {
 
 export interface DeletionStore {
   deleteObject(key: string): Promise<void>;
+  listKeys?(prefix: string): Promise<string[]>;
 }
 
 export interface VideoDeletionConfig {
@@ -54,6 +55,24 @@ export function createS3DeletionStore(input: {
   return {
     async deleteObject(key) {
       await client.send(new DeleteObjectCommand({ Bucket: input.bucket, Key: key }));
+    },
+    async listKeys(prefix) {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({
+            Bucket: input.bucket,
+            Prefix: prefix,
+            ContinuationToken: token,
+          }),
+        );
+        for (const item of page.Contents ?? []) {
+          if (item.Key) keys.push(item.Key);
+        }
+        token = page.NextContinuationToken;
+      } while (token);
+      return keys;
     },
   };
 }
@@ -105,6 +124,93 @@ async function finalizeRecording(db: Database, orgId: string, recordingId: strin
       })
       .where(eq(videoRecordings.id, recordingId));
   });
+}
+
+interface ExpiredRecording extends Record<string, unknown> {
+  recording_id: string;
+  org_id: string;
+  hls_prefix: string | null;
+  thumbnail_key: string | null;
+  transcript_key: string | null;
+}
+
+export async function expireRecordings(config: VideoDeletionConfig): Promise<number> {
+  if (!config.store.listKeys) return 0;
+  const rows = await config.db.execute<ExpiredRecording>(
+    sql`SELECT recording_id, org_id, hls_prefix, thumbnail_key, transcript_key FROM list_expired_video_recordings()`,
+  );
+  let expired = 0;
+  for (const row of rows.rows) {
+    const keys = new Set<string>();
+    if (row.hls_prefix) {
+      for (const key of await config.store.listKeys(row.hls_prefix)) keys.add(key);
+    }
+    for (const key of await config.store.listKeys(`recordings/${row.org_id}/${row.recording_id}/captions/`)) {
+      keys.add(key);
+    }
+    if (row.thumbnail_key) keys.add(row.thumbnail_key);
+    if (row.transcript_key) keys.add(row.transcript_key);
+    const queued = await withTenantContext(config.db, { orgId: row.org_id, userId: null }, async (tx) => {
+      const locked = await tx.execute(
+        sql`SELECT status, expires_at FROM video_recordings WHERE id = ${row.recording_id} FOR UPDATE`,
+      );
+      const recording = locked.rows[0] as
+        | { status?: string; expires_at?: string | Date | null }
+        | undefined;
+      if (
+        !recording ||
+        !['ready', 'failed'].includes(recording.status ?? '') ||
+        !recording.expires_at ||
+        new Date(recording.expires_at) > new Date()
+      ) {
+        return false;
+      }
+      const now = new Date();
+      await tx
+        .update(videoRecordings)
+        .set({
+          status: 'withdrawn',
+          publishedSchool: false,
+          withdrawnAt: now,
+          updatedAt: now,
+        })
+        .where(eq(videoRecordings.id, row.recording_id));
+      for (const key of keys) {
+        await tx
+          .insert(videoDeletionAssets)
+          .values({
+            orgId: row.org_id,
+            recordingId: row.recording_id,
+            objectKey: key,
+            kind: key.includes('/captions/') ? 'caption' : 'hls',
+            nextAttemptAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoNothing();
+      }
+      await tx
+        .update(videoRecordings)
+        .set({
+          deleteReceiptJson: {
+            recordingId: row.recording_id,
+            assets: [...keys].map((objectKey) => ({
+              objectKey,
+              kind: objectKey.includes('/captions/') ? 'caption' : 'hls',
+              status: 'pending',
+              deletedAt: null,
+            })),
+            queuedAt: now.toISOString(),
+            deletionDueAt: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+            completedAt: null,
+          },
+          updatedAt: now,
+        })
+        .where(eq(videoRecordings.id, row.recording_id));
+      return true;
+    });
+    if (queued) expired += 1;
+  }
+  return expired;
 }
 
 interface WithdrawnRecording extends Record<string, unknown> {
@@ -175,6 +281,11 @@ export async function cleanupLocalRecordings(config: VideoDeletionConfig): Promi
 export async function processPendingDeletionAssets(
   config: VideoDeletionConfig,
 ): Promise<{ deleted: number; failed: number; skipped: number }> {
+  try {
+    await expireRecordings(config);
+  } catch (error) {
+    console.error('video retention expiry failed', error);
+  }
   try {
     await cleanupLocalRecordings(config);
   } catch (error) {

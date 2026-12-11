@@ -49,6 +49,11 @@ import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { studentAlias } from '../sessions/codes.js';
 import { canManageSession } from '../sessions/routes.js';
+import type { ExternalSignalPublisher } from '../sessions/external-signal.js';
+import {
+  updateLiveKitParticipantPublish,
+  type LiveKitTokenConfig,
+} from '../video/livekit.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 const WaitingParamsSchema = z.object({
@@ -160,7 +165,12 @@ async function assertStillEnrolled(
 
 export function registerRemoteRoutes(
   app: FastifyInstance,
-  deps: { db: Database; jwtSecret: string },
+  deps: {
+    db: Database;
+    jwtSecret: string;
+    publishExternalSignal?: ExternalSignalPublisher['publish'];
+    livekit?: LiveKitTokenConfig | null;
+  },
 ) {
   app.post(
     '/api/v1/sessions/:id/remote-invites',
@@ -762,6 +772,41 @@ export function registerRemoteRoutes(
             reviewStatus: record?.reviewStatus ?? null,
           };
         });
+        if (session.courseId) {
+          const rosterRows = await tx
+            .select({
+              userId: courseEnrollments.userId,
+              displayName: users.displayName,
+            })
+            .from(courseEnrollments)
+            .innerJoin(users, eq(users.id, courseEnrollments.userId))
+            .where(
+              and(
+                eq(courseEnrollments.courseId, session.courseId),
+                eq(courseEnrollments.courseRole, 'student'),
+              ),
+            );
+          const participantUserIds = new Set(
+            participantRows.map((row) => row.userId).filter((id): id is string => Boolean(id)),
+          );
+          for (const row of rosterRows) {
+            if (participantUserIds.has(row.userId)) continue;
+            const record = attendanceByUser.get(row.userId);
+            attendance.push({
+              participantId: `roster:${row.userId}`,
+              userId: row.userId,
+              displayName: row.displayName,
+              anonAlias: '未進班',
+              mode: record?.mode ?? null,
+              reason: record?.reason ?? null,
+              firstJoinedAt: iso(record?.firstJoinedAt),
+              lastLeftAt: iso(record?.lastLeftAt),
+              minutes: record?.minutes ?? 0,
+              source: record?.source ?? null,
+              reviewStatus: record?.reviewStatus ?? null,
+            });
+          }
+        }
         return { attendance };
       },
     );
@@ -798,7 +843,23 @@ export function registerRemoteRoutes(
               ),
             );
           if (!participantRows[0]) {
-            throw new AppError('NOT_FOUND', '此學生不在本課堂', 404);
+            if (!session.courseId) {
+              throw new AppError('NOT_FOUND', '此學生不在本課堂', 404);
+            }
+            const enrolled = await tx
+              .select({ id: courseEnrollments.id })
+              .from(courseEnrollments)
+              .where(
+                and(
+                  eq(courseEnrollments.courseId, session.courseId),
+                  eq(courseEnrollments.userId, params.data.userId),
+                  eq(courseEnrollments.courseRole, 'student'),
+                ),
+              )
+              .limit(1);
+            if (!enrolled[0]) {
+              throw new AppError('NOT_FOUND', '此學生不在本班名冊', 404);
+            }
           }
           const reviewedAt = new Date();
           const rows = await tx
@@ -986,9 +1047,27 @@ export function registerRemoteRoutes(
             payload: { participantId: participant.id, allowed: body.allowed },
             actorUserId: auth.sub,
           });
-          return { participantId: participant.id, allowed: body.allowed };
+          return {
+            participantId: participant.id,
+            allowed: body.allowed,
+            identity: participant.userId ?? participant.id,
+          };
         },
       );
+      if (deps.livekit) {
+        await updateLiveKitParticipantPublish(
+          deps.livekit,
+          `comclass-${params.data.id}`,
+          result.identity,
+          result.allowed,
+        ).catch((error) => {
+          console.error('livekit speaking permission update failed', error);
+        });
+      }
+      await deps.publishExternalSignal?.({
+        sessionId: params.data.id,
+        speaking: { participantId: result.participantId, allowed: result.allowed },
+      });
       return reply.send(SpeakingSetResponseSchema.parse(result));
     },
   );
@@ -1127,12 +1206,15 @@ async function admitWaiting(
           ),
         );
       if (openRows.length === 0) {
-        await tx.insert(sessionAttendanceIntervals).values({
-          orgId: auth.orgId,
-          sessionId: session.id,
-          userId: waiting.userId,
-          source: 'auto',
-        });
+        await tx
+          .insert(sessionAttendanceIntervals)
+          .values({
+            orgId: auth.orgId,
+            sessionId: session.id,
+            userId: waiting.userId,
+            source: 'auto',
+          })
+          .onConflictDoNothing();
       }
 
       await appendSessionEvent(tx, {

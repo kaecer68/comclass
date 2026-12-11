@@ -85,6 +85,19 @@
 - 同步修 P1：`delete-retry` 不重設已刪除資產；刪除重試延長至 24 小時（退避上限 30 分）；LiveKit 學生／observer 名稱改用 `anonAlias`；API 的 `LIVEKIT_EGRESS_LOCAL_PREFIX` 預設改 `/out`。
 - 尚未修：補課進度可被 seek／任意 POST 繞過、自動補課觸發鏈、REST/WS 發言權同步、LiveKit token 撤銷、同意／保留期死碼、TURN 容量與映射、HLS fMP4。
 
+### M7 M4 完整複審 P1 批次（2026-12-10）
+
+- P1-1 補課進度改累計：`last_position_seconds` + 依經過時間限速，單次最多 30 秒；短片門檻 `min(duration,max(60,90%))`，58 秒錄影門檻為 58 秒。
+- P1-2 補課自動指派：worker 標 `ready` 時在同交易依 absent/excused 名單建立；教師可對名冊內未進班學生直接標缺席，出席名單會列出缺漏名冊學生。
+- P1-3 發言權：教師面板一律走 REST；REST 授權/撤銷後發布 `speaking` 外部訊號，realtime actor 立即套用。
+- P1-4 LiveKit：REST 授權/撤銷同步呼叫 `UpdateParticipant` 更新 `canPublish`（失敗只記 log）；課堂 ended 呼叫 `DeleteRoom` 關閉房間；非教師名稱仍用 `anonAlias`。
+- P1-5 同意／Hub：Hub 發佈控制項標示 M8 尚未生效並停用，避免學期內誤稱已具同意閘門；實際 Hub 發佈留 M8。
+- P1-6 保留期：migration 0026 `list_expired_video_recordings()`；worker 到期排入同一刪除佇列並完成 `deleted`。
+- P1-7 出席區間：migration 0026 先合併重複 open 區間，再加 `(session_id,user_id) WHERE left_at IS NULL` 唯一索引；兩處開區間改 `onConflictDoNothing`。
+- P1-11 LiveKit：ICE UDP 擴為 7882-8121（240 埠）；TURN relay 30000-30499（500 埠）映射；隔離測試 500 埠可建立。
+- P1-12 HLS：manifest 改寫支援 `#EXT-X-MAP`/`#EXT-X-KEY` URI；絕對 URL 不附加 token。
+- 另修：session 建立前檢查 join/pairing code 衝突，避免測試與高課堂數下 500。
+
 ## 決策
 
 - LiveKit 以單節點自架：TCP 7880/7881、UDP 7882–7892、TURN UDP 3478；Caddy `handle_path /livekit/*` 去前綴。`LIVEKIT_URL` 用 HTTPS／WSS 公開路徑。

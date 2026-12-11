@@ -6,10 +6,10 @@ import { buildApiApp } from '../app.js';
 import {
   courseEnrollments,
   createDb,
-  sessionAttendance,
   users,
   videoCaptions,
   videoDeletionAssets,
+  videoMakeupAssignments,
   videoRecordings,
   withTenantContext,
 } from '@comclass/db';
@@ -238,19 +238,19 @@ describe('M7B 錄影、播放與補課後端', () => {
     expect(stopped.statusCode).toBe(200);
     expect(stopped.json().status).toBe('processing');
 
+    const absence = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/sessions/${f.sessionId}/attendance/${f.students[1]!.id}`,
+      headers: adminHeaders,
+      payload: { mode: 'absent', reason: '未進班' },
+    });
+    expect(absence.statusCode).toBe(200);
+
     // 準備播放版與缺席補課資料
     await withTenantContext(
       db,
       { orgId: f.teacher.orgId, userId: f.teacher.id },
       async (tx) => {
-        await tx.insert(sessionAttendance).values({
-          orgId: f.teacher.orgId,
-          sessionId: f.sessionId,
-          userId: f.students[1]!.id,
-          mode: 'absent',
-          source: 'teacher',
-          reviewStatus: 'approved',
-        });
         await tx
           .update(videoRecordings)
           .set({
@@ -309,14 +309,45 @@ describe('M7B 錄影、播放與補課後端', () => {
     expect(makeup.json().assignments).toHaveLength(1);
     expect(makeup.json().assignments[0].requiredSeconds).toBe(540);
 
-    const progress = await app.inject({
+    const cheat = await app.inject({
       method: 'POST',
       url: `/api/v1/videos/${recording.id}/progress`,
       headers: { authorization: `Bearer ${f.students[1]!.token}` },
       payload: { watchedSeconds: 600 },
     });
-    expect(progress.statusCode).toBe(200);
-    expect(progress.json().status).toBe('completed');
+    expect(cheat.statusCode).toBe(200);
+    expect(cheat.json().status).not.toBe('completed');
+    expect(cheat.json().watchedSeconds).toBeLessThanOrEqual(1);
+
+    await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: null },
+      (tx) =>
+        tx
+          .update(videoMakeupAssignments)
+          .set({ watchedSeconds: 0, lastPositionSeconds: 0, status: 'assigned' })
+          .where(eq(videoMakeupAssignments.recordingId, recording.id)),
+    );
+    let progress;
+    for (let position = 30; position <= 540; position += 30) {
+      await withTenantContext(
+        db,
+        { orgId: f.teacher.orgId, userId: null },
+        (tx) =>
+          tx
+            .update(videoMakeupAssignments)
+            .set({ updatedAt: new Date(Date.now() - 31_000) })
+            .where(eq(videoMakeupAssignments.recordingId, recording.id)),
+      );
+      progress = await app.inject({
+        method: 'POST',
+        url: `/api/v1/videos/${recording.id}/progress`,
+        headers: { authorization: `Bearer ${f.students[1]!.token}` },
+        payload: { watchedSeconds: position },
+      });
+      expect(progress.statusCode).toBe(200);
+    }
+    expect(progress?.json().status).toBe('completed');
 
     const playback = await app.inject({
       method: 'POST',

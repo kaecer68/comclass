@@ -3,14 +3,16 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
+  sessionAttendance,
   videoCaptions,
+  videoMakeupAssignments,
   videoRecordings,
   withTenantContext,
   type Database,
 } from '@comclass/db';
-import { buildWebVtt } from '@comclass/contracts';
+import { buildWebVtt, requiredMakeupSeconds } from '@comclass/contracts';
 
 export interface VideoIngestConfig {
   db: Database;
@@ -263,24 +265,57 @@ export async function ingestProcessingRecordings(
         { orgId: row.org_id, userId: null },
         async (tx) => {
           const locked = await tx.execute(
-            sql`SELECT status FROM video_recordings WHERE id = ${row.id} FOR UPDATE`,
+            sql`SELECT status, session_id, created_by, published_school FROM video_recordings WHERE id = ${row.id} FOR UPDATE`,
           );
-          if ((locked.rows[0] as { status?: string } | undefined)?.status !== 'processing') {
-            return false;
-          }
+          const lockedRow = locked.rows[0] as
+            | {
+                status?: string;
+                session_id?: string;
+                created_by?: string;
+                published_school?: boolean;
+              }
+            | undefined;
+          if (lockedRow?.status !== 'processing') return false;
+          const durationSeconds = playlistDurationSeconds(playlist);
           const updated = await tx
             .update(videoRecordings)
             .set({
               status: 'ready',
               readyAt: new Date(),
-              durationSeconds: playlistDurationSeconds(playlist),
+              durationSeconds,
               sizeBytes,
               error: null,
               updatedAt: new Date(),
             })
             .where(and(eq(videoRecordings.id, row.id), eq(videoRecordings.status, 'processing')))
             .returning({ id: videoRecordings.id });
-          return Boolean(updated[0]);
+          if (!updated[0]) return false;
+          if (lockedRow.published_school && lockedRow.session_id && lockedRow.created_by) {
+            const absent = await tx
+              .select({ userId: sessionAttendance.userId })
+              .from(sessionAttendance)
+              .where(
+                and(
+                  eq(sessionAttendance.sessionId, lockedRow.session_id),
+                  inArray(sessionAttendance.mode, ['absent', 'excused']),
+                ),
+              );
+            if (absent.length > 0) {
+              await tx
+                .insert(videoMakeupAssignments)
+                .values(
+                  absent.map((entry) => ({
+                    orgId: row.org_id,
+                    recordingId: row.id,
+                    studentId: entry.userId,
+                    assignedBy: lockedRow.created_by!,
+                    requiredSeconds: requiredMakeupSeconds(durationSeconds),
+                  })),
+                )
+                .onConflictDoNothing();
+            }
+          }
+          return true;
         },
       );
       if (finalized) ingested += 1;

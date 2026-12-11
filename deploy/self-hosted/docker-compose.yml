@@ -256,7 +256,7 @@ services:
         rtc:
           tcp_port: 7881
           port_range_start: 7882
-          port_range_end: 7892
+          port_range_end: 8121
           use_external_ip: true
           advertise_internal_ip: true
         redis:
@@ -265,6 +265,8 @@ services:
           enabled: true
           domain: ${LIVEKIT_TURN_DOMAIN:-localhost}
           udp_port: 3478
+          relay_range_start: ${LIVEKIT_TURN_RELAY_START:-30000}
+          relay_range_end: ${LIVEKIT_TURN_RELAY_END:-30499}
         webhook:
           api_key: ${LIVEKIT_API_KEY}
           urls:
@@ -274,8 +276,9 @@ services:
     ports:
       - "7880:7880"
       - "7881:7881"
-      - "7882-7892:7882-7892/udp"
+      - "7882-8121:7882-8121/udp"
       - "3478:3478/udp"
+      - "${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30499}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30499}/udp"
 
   egress-init:
     image: alpine:3.20

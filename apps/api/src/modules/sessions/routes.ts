@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   closeOpenAttendanceIntervals,
@@ -42,6 +42,7 @@ import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
 import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
 import { summarizePreClass } from './pre-class-summary.js';
+import { deleteLiveKitRoom, type LiveKitTokenConfig } from '../video/livekit.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -63,6 +64,7 @@ export function registerSessionRoutes(
         lng: number | null;
       };
     }) => Promise<void>;
+    livekit?: LiveKitTokenConfig | null;
   },
 ) {
   app.post(
@@ -123,8 +125,21 @@ export function registerSessionRoutes(
 
               const sessionId = randomUUID();
               const participantId = randomUUID();
-              const joinCode = generateJoinCode();
-              const pairingCode = generatePairingCode();
+              let joinCode = generateJoinCode();
+              let pairingCode = generatePairingCode();
+              for (let attempt = 0; attempt < 20; attempt += 1) {
+                const conflict = await tx
+                  .select({ id: sessions.id })
+                  .from(sessions)
+                  .where(or(eq(sessions.joinCode, joinCode), eq(sessions.pairingCode, pairingCode)))
+                  .limit(1);
+                if (!conflict[0]) break;
+                if (attempt === 19) {
+                  throw new AppError('INTERNAL_ERROR', '無法產生唯一課堂代碼', 500);
+                }
+                joinCode = generateJoinCode();
+                pairingCode = generatePairingCode();
+              }
               const snapshot = structuredClone(lesson.astJson);
               const initialBlockId =
                 status === 'scheduled'
@@ -674,6 +689,11 @@ export function registerSessionRoutes(
         deps
           .publishExternalSignal({ sessionId: updated.id, status: updated.status })
           .catch(() => undefined);
+      }
+      if (updated.status === 'ended' && deps.livekit) {
+        await deleteLiveKitRoom(deps.livekit, `comclass-${updated.id}`).catch((error) => {
+          console.error('livekit room delete failed', error);
+        });
       }
       return reply.send(updated);
     },

@@ -383,14 +383,18 @@ describe('M7A 遠距參與 Web', () => {
       });
     });
 
-    it('WS 已連線時發言權只走 WS、不重複打 REST', async () => {
+    it('發言權一律走 REST，確保 LiveKit 權限與外部訊號同步', async () => {
       setToken('teacher-token');
-      const calls: Array<{ url: string; method: string }> = [];
+      const calls: Array<{ url: string; method: string; body: unknown }> = [];
       vi.stubGlobal(
         'fetch',
         vi.fn(async (input: unknown, init?: RequestInit) => {
           const url = String(input);
-          calls.push({ url, method: init?.method ?? 'GET' });
+          calls.push({
+            url,
+            method: init?.method ?? 'GET',
+            body: init?.body ? JSON.parse(String(init.body)) : undefined,
+          });
           if (url.includes('/remote-roster')) return json(ROSTER);
           if (url.includes('/remote/waiting')) return json(WAITING);
           if (url.includes('/speaking')) return json(SPEAKING);
@@ -398,14 +402,16 @@ describe('M7A 遠距參與 Web', () => {
           return json({});
         }),
       );
-      const onSetSpeaking = vi.fn();
-      renderPanel({ wsConnected: true, onSetSpeaking });
+      renderPanel();
 
       expect(await screen.findByText('等待教師處理')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: '授權發言' }));
 
-      await waitFor(() => expect(onSetSpeaking).toHaveBeenCalledWith('p1', true));
-      expect(calls.some((call) => call.url.includes('/speaking/p1'))).toBe(false);
+      await waitFor(() =>
+        expect(
+          calls.some((call) => call.url.includes('/speaking/p1') && call.method === 'POST'),
+        ).toBe(true),
+      );
     });
 
     it('可送出出席覆核', async () => {

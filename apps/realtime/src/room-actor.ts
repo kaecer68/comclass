@@ -88,6 +88,32 @@ export class RoomActor {
     }
   }
 
+  /** 套用 REST 發言權變更的外部訊號。 */
+  applyExternalSpeaking(participantId: string, allowed: boolean): CommandResult {
+    const target = this.state.participants[participantId];
+    if (!target || (target.role !== 'student' && target.role !== 'field')) {
+      return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到可授權發言的學生' };
+    }
+    if (target.speakingAllowed === allowed && !(allowed && target.speakingRequested)) {
+      return { ok: true, version: this.state.version, state: this.state };
+    }
+    target.speakingAllowed = allowed;
+    if (allowed) target.speakingRequested = false;
+    this.state.participants[target.participantId] = target;
+    this.state.version += 1;
+    return {
+      ok: true,
+      version: this.state.version,
+      state: this.state,
+      event: {
+        verb: 'set_speaking',
+        objectType: 'participant',
+        objectId: target.participantId,
+        payload: { participantId: target.participantId, allowed },
+      },
+    };
+  }
+
   /**
    * 套用 REST PATCH /sessions/:id/status 的外部訊號。
    * 狀態機規則與 API 端點一致：ended 不可復活；live/pre_class 時校正 activeBlockId。

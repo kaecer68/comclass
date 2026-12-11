@@ -713,6 +713,7 @@ export const videoMakeupAssignments = pgTable(
       .default('assigned'),
     requiredSeconds: integer('required_seconds').notNull().default(0),
     watchedSeconds: integer('watched_seconds').notNull().default(0),
+    lastPositionSeconds: integer('last_position_seconds').notNull().default(0),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
