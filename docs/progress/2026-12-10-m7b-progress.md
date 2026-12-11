@@ -121,3 +121,10 @@
 - TURN relay 預設範圍為 30000–40000。曾嘗試在 compose 映射整段 1 萬個 UDP 埠，OrbStack 建立映射時卡住並使 LiveKit 無法啟動，已回復；需另設計 host network 或較小範圍映射，再以 NAT 後裝置驗證。
 - 修復 realtime room lease：最後一個 WebSocket 離線時釋放 Redis lease 與 actor，避免 2 replica 下其他節點永遠收到 4409；新增整合測試（owner 離線後另一節點可接手）。
 - M7B-0 全量 gates 綠；API 116、web 55、realtime 30、worker 23、db 8、contracts 33。
+
+## M7B-6 快取與併發（2026-12-11）
+
+- PR #101：HLS segment LRU 128MB＋single-flight；HLS route 先驗權限/狀態，再從快取取物件。
+- 伺服器端 30 併發：同 segment p95 65ms、冷 segment 71ms、19 個不同 segment 91ms；30 個 1.96MB 靜態檔 p95 185ms。
+- 外部單一 MacBook 30 併發仍慢（segment p95 約 10s、靜態檔 p95 約 8.5s）；同一瓶頸在單一客戶端 Wi-Fi／路由，不是 API/Garage。
+- 仍不能宣稱 30 台實體裝置端到端通過。
