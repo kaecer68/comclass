@@ -496,7 +496,7 @@ describe('M7B 錄影、播放與補課後端', () => {
       expect(response.statusCode).toBe(200);
       expect(response.json().status).toBe('ended');
       const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-      expect(calls[0]![0]).toBe('https://media.example.test/livekit/twirp/livekit.Room/DeleteRoom');
+      expect(calls[0]![0]).toBe('https://media.example.test/livekit/twirp/livekit.RoomService/DeleteRoom');
       expect(JSON.parse(calls[0]![1].body as string)).toEqual({ room: `comclass-${f.sessionId}` });
     } finally {
       vi.unstubAllGlobals();
