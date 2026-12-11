@@ -8,6 +8,7 @@ import { AuthContext } from '../lib/auth-context.js';
 import type { AuthContextValue } from '../lib/auth-context.js';
 import { setToken } from '../lib/api-client.js';
 import { StudentCoursesPage } from '../pages/student/StudentCoursesPage.js';
+import { StudentDashboardPage } from '../pages/student/StudentDashboardPage.js';
 import { StudentPreClassPage } from '../pages/student/StudentPreClassPage.js';
 import { ParentDashboardPage } from '../pages/parent/ParentDashboardPage.js';
 
@@ -90,6 +91,27 @@ describe('student and parent portals', () => {
     expect(enrolled).toBe(true);
   });
 
+  it('puts the live class first for a student and gives one clear action', async () => {
+    setToken('student-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.includes('/me/makeup')) return json({ assignments: [] });
+        if (url.includes('/sessions')) return json([session]);
+        if (url.includes('/courses')) return json([course]);
+        return json({});
+      }),
+    );
+
+    render(withAuth('student', <StudentDashboardPage />));
+
+    expect(await screen.findByText('現在進行中')).toBeInTheDocument();
+    expect(screen.getAllByText('密度與浮力').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: '立即進入課堂' })).toBeInTheDocument();
+    expect(screen.getByText(/現在最重要的是進入課堂/)).toBeInTheDocument();
+  });
+
   it('shows only approved parent child summaries', async () => {
     setToken('parent-token');
     vi.stubGlobal(
@@ -116,7 +138,7 @@ describe('student and parent portals', () => {
 
     expect(await screen.findByText('王小明')).toBeInTheDocument();
     expect(screen.getByText(/一年甲班/)).toBeInTheDocument();
-    expect(screen.getByText(/密度與浮力/)).toBeInTheDocument();
+    expect(screen.getAllByText(/密度與浮力/).length).toBeGreaterThan(0);
   });
 
   it('enters a pre-class session and stores the student ws token', async () => {
