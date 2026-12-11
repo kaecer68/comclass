@@ -47,7 +47,6 @@ export function ParentDashboardPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <p className="text-sm font-semibold text-text-secondary">家長工作台</p>
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">家長工作台</p>
           <h1 className="mt-1 text-3xl font-bold">孩子的學習摘要</h1>
