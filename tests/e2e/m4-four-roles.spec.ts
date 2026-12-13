@@ -112,6 +112,7 @@ test('M4 four-role closed loop', async ({ browser, request }) => {
     [sessionId, leadEnter.wsToken, founderToken],
   );
   await lead.goto(`/sessions/${sessionId}/lead`);
+  await lead.getByRole('tab', { name: /外景/ }).click();
   await expect(lead.getByText('外景指揮')).toBeVisible();
   await lead.getByPlaceholder('指派外景任務（例如：拍下水生植物與棲地）').fill('拍下萍蓬草的葉形');
   await lead.getByRole('button', { name: '指派任務' }).click();

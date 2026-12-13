@@ -62,11 +62,13 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
     await expect(page).toHaveURL(/\/sessions\/[^/]+\/student$/);
   }
 
+  await teacher.getByRole('tab', { name: /學生/ }).click();
   await expect(teacher.getByText('王小明').first()).toBeVisible();
   await expect(teacher.getByText('李小華').first()).toBeVisible();
   await expect(projector.locator('body')).not.toContainText('王小明');
   await expect(projector.locator('body')).not.toContainText('機密教師備註');
 
+  await teacher.getByRole('tab', { name: /授課/ }).click();
   await teacher.getByRole('button', { name: /即時測驗/ }).click();
   await teacher.getByRole('button', { name: '全域鎖屏' }).click();
   await expect(studentA.getByText(/專心看大屏/)).toBeVisible();

@@ -287,7 +287,7 @@ export function RemoteParticipationPanel({
   const students = roster?.students ?? [];
 
   return (
-    <section aria-label="遠距參與" className="mt-4 grid gap-3">
+    <section aria-label="遠距參與" className="grid gap-3">
       <h2 className="text-lg font-bold">遠距參與</h2>
       {error ? (
         <p className="rounded-xl bg-surface-panel px-3 py-2 text-sm text-accent-danger">{error}</p>

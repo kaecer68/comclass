@@ -17,8 +17,9 @@ import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
-import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import { MediaRoomPanel, type MediaStage } from '../components/MediaRoomPanel.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
+import { SessionTabs, type SessionTabPanel } from '../components/session/SessionTabs.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -53,6 +54,14 @@ const STATUS_LABELS: Record<ProjectedRoomState['status'], string> = {
   paused: '暫停',
   ended: '已下課 · 唯讀',
 };
+
+/** 教師中控台分區 */
+const LEAD_TAB_IDS = ['teaching', 'students', 'media', 'recording', 'field'] as const;
+type LeadTabId = (typeof LEAD_TAB_IDS)[number];
+
+function isLeadTabId(id: string): id is LeadTabId {
+  return (LEAD_TAB_IDS as readonly string[]).includes(id);
+}
 
 type ProjectedQuizBlock = Extract<ProjectedLessonBlock, { type: 'quiz' }>;
 
@@ -209,6 +218,14 @@ export function LeadConsoleView({
   const countdown = useCountdown(state.timer);
   const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  /** 目前所在的教師中控台分區；預設停在授課，不會自動跳到音視訊。 */
+  const [activeTab, setActiveTab] = useState<LeadTabId>('teaching');
+  /** 音視訊目前是否已加入；切到其他分區時仍需顯示進行中提示。 */
+  const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
+
+  function changeTab(id: string) {
+    if (isLeadTabId(id)) setActiveTab(id);
+  }
 
   useEffect(() => {
     const token = getToken();
@@ -243,6 +260,8 @@ export function LeadConsoleView({
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      // 分頁列用左右方向鍵切換分區，不要同時切換積木。
+      if (target instanceof HTMLElement && target.closest('[role="tablist"]')) return;
       const blocks = orderedBlocks(state);
       const index = blocks.findIndex((block) => block.id === state.activeBlockId);
       if (event.key === 'ArrowRight' && index >= 0 && index < blocks.length - 1) {
@@ -268,9 +287,338 @@ export function LeadConsoleView({
   const submissions = state.submissions ?? [];
   const readOnly = state.status === 'ended';
   const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
-  const studentCount = state.participants.filter(
-    (participant) => participant.role === 'student',
-  ).length;
+  const students = state.participants.filter((participant) => participant.role === 'student');
+  const studentCount = students.length;
+
+  const panels: SessionTabPanel[] = [
+    {
+      id: 'teaching',
+      label: '授課',
+      hint: '授課控制：目前內容、白板、全域鎖屏、匿名與計時。',
+      content: (
+        <div className="grid gap-3">
+          <GlassPanel className="rounded-2xl p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant={state.screenLocked ? 'lock' : 'primary'}
+                  disabled={readOnly}
+                  onClick={() => onSendCommand('control.set_lock', { locked: !state.screenLocked })}
+                >
+                  {state.screenLocked ? '解除鎖屏' : '全域鎖屏'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={readOnly}
+                  onClick={() =>
+                    onSendCommand('control.set_anonymous', {
+                      anonymous: !state.projectorAnonymous,
+                    })
+                  }
+                >
+                  {state.projectorAnonymous ? '匿名開關：開' : '匿名開關：關'}
+                </Button>
+                {[1, 3, 5].map((minutes) => (
+                  <Button
+                    key={minutes}
+                    variant="ghost"
+                    disabled={readOnly}
+                    onClick={() =>
+                      onSendCommand('control.set_timer', {
+                        durationSeconds: minutes * 60,
+                        running: true,
+                      })
+                    }
+                  >
+                    {minutes} 分
+                  </Button>
+                ))}
+                <Button
+                  variant="ghost"
+                  disabled={readOnly}
+                  onClick={() => onSendCommand('control.set_timer', { endsAtMs: null, running: false })}
+                >
+                  停止計時
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
+                {countdown ? <span>倒數 {countdown}</span> : null}
+                <span>{STATUS_LABELS[state.status]}</span>
+                <span>配對碼 {state.pairingCode}</span>
+                <span>進班碼 {state.joinCode}</span>
+                {aiSettings ? (
+                  <>
+                    <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
+                      <input
+                        type="checkbox"
+                        checked={aiSettings.enabled}
+                        disabled={readOnly || aiBusy}
+                        onChange={(event) => void updateAiSettings({ enabled: event.target.checked })}
+                      />
+                      AI 助教
+                    </label>
+                    <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
+                      提示上限
+                      <select
+                        className="min-h-12 rounded-lg border border-border-subtle bg-surface-canvas px-2"
+                        value={aiSettings.maxHintLevel}
+                        disabled={readOnly || aiBusy}
+                        onChange={(event) =>
+                          void updateAiSettings({ maxHintLevel: Number(event.target.value) })
+                        }
+                      >
+                        {[0, 1, 2, 3].map((level) => (
+                          <option key={level} value={level}>
+                            {level}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                ) : null}
+                {state.status === 'scheduled' ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => onSendCommand('control.open_pre_class', {})}
+                  >
+                    開放課前預習
+                  </Button>
+                ) : null}
+                {state.status === 'scheduled' || state.status === 'pre_class' ? (
+                  <Button onClick={() => onSendCommand('control.start_session', {})}>
+                    開始上課
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </GlassPanel>
+
+          {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
+
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]">
+            <GlassPanel className="rounded-2xl p-3">
+              <h2 className="text-lg font-bold">教學時間軸</h2>
+              {readOnly ? (
+                <p className="mt-1 text-sm text-text-secondary">
+                  課後回放：可切換積木，作答與其他控制已停用。
+                </p>
+              ) : null}
+              <div className="mt-2 grid gap-2">
+                {blocks.map((block, index) => (
+                  <Button
+                    key={block.id}
+                    variant={index === activeIndex ? 'primary' : 'secondary'}
+                    className="justify-start text-left"
+                    onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
+                  >
+                    <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
+                      {index + 1}
+                    </span>
+                    {block.title}
+                  </Button>
+                ))}
+              </div>
+            </GlassPanel>
+
+            <GlassPanel className="rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold">目前內容</h2>
+                <span className="rounded-full bg-accent-live px-3 py-1 text-sm font-bold text-on-accent">
+                  {state.observerCount > 0
+                    ? `觀課 ${state.observerCount} 人`
+                    : STATUS_LABELS[state.status]}
+                </span>
+              </div>
+
+              {state.activeBlock ? (
+                <div className="mt-3 rounded-2xl bg-surface-panel p-4">
+                  <h3 className="text-2xl font-bold">{state.activeBlock.title}</h3>
+                  {state.activeBlock.type === 'presentation' ? (
+                    <div className="mt-3 grid gap-2">
+                      {state.activeBlock.payload.slides.map((slide, index) => (
+                        <div key={slide.id ?? index} className="rounded-xl bg-surface-elevated p-3">
+                          <p className="text-lg font-semibold">{slide.title}</p>
+                          <p className="whitespace-pre-wrap text-text-secondary">{slide.markdown}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {state.activeBlock.type === 'whiteboard' ? (
+                    <div className="mt-4 rounded-2xl bg-surface-elevated p-3">
+                      {whiteboardToken ? (
+                        <LeadWhiteboard
+                          state={state}
+                          token={whiteboardToken}
+                          whiteboards={whiteboards}
+                          onSendCommand={onSendCommand}
+                          onReload={onReloadWhiteboards}
+                        />
+                      ) : (
+                        <p className="p-4 text-text-secondary">白板連線資訊遺失，請重新開課。</p>
+                      )}
+                    </div>
+                  ) : null}
+                  {state.activeBlock.type === 'quiz' ? (
+                    <div className="mt-3 grid gap-2">
+                      {state.activeBlock.payload.questions.map((question) => (
+                        <p key={question.id} className="rounded-xl bg-surface-elevated p-3">
+                          {question.prompt}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-4 text-text-secondary">尚未選擇積木</p>
+              )}
+
+              {state.activeBlock?.type === 'quiz' ? (
+                <QuizStatistics block={state.activeBlock} submissions={submissions} />
+              ) : null}
+
+              <div className="mt-4">
+                <h3 className="font-bold">作答與作品</h3>
+                <div className="mt-2 grid gap-2">
+                  {submissions.length === 0 ? (
+                    <p className="text-text-secondary">尚未收到作答</p>
+                  ) : null}
+                  {submissions.map((submission) => (
+                    <div
+                      key={submission.submissionId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-elevated p-3"
+                    >
+                      <span className="font-semibold">{submission.authorLabel}</span>
+                      <code className="text-sm text-text-secondary">{JSON.stringify(submission.answers)}</code>
+                      <Button
+                        variant="secondary"
+                        disabled={readOnly}
+                        onClick={() =>
+                          onSendCommand('control.spotlight', {
+                            submissionId: submission.submissionId,
+                          })
+                        }
+                      >
+                        匿廣播
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <h2 className="mt-5 text-lg font-bold">教師備註</h2>
+              <p className="mt-2 whitespace-pre-wrap rounded-xl bg-surface-panel p-3 text-text-secondary">
+                {state.activeBlock?.teacherOnlyNotes ?? '此積木沒有教師備註'}
+              </p>
+            </GlassPanel>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'students',
+      label: '學生',
+      hint: '進班學生、遠距參與、等候室、發言權、出席與待協助學生。',
+      badge: raisedHands.length > 0 ? `${raisedHands.length} 人舉手` : undefined,
+      content: (
+        <div className="grid gap-3">
+          <GlassPanel className="rounded-2xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">進班學生</h2>
+              <span className="text-sm text-text-secondary">{students.length} 人</span>
+            </div>
+            {students.length === 0 ? (
+              <p className="mt-2 text-text-secondary">目前沒有學生進班。</p>
+            ) : null}
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {students.map((participant) => (
+                <div
+                  key={participant.participantId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-panel px-3 py-2"
+                >
+                  <span className="font-semibold">{participant.displayName}</span>
+                  <span className="text-sm text-text-secondary">{participant.anonAlias}</span>
+                  <span className="flex flex-wrap items-center gap-1 text-xs">
+                    {!participant.connected ? (
+                      <span className="rounded-full bg-surface-elevated px-2 py-1">已離線</span>
+                    ) : null}
+                    {participant.speakingAllowed ? (
+                      <span className="rounded-full bg-accent-live px-2 py-1 text-on-accent">可發言</span>
+                    ) : null}
+                    {participant.speakingRequested ? (
+                      <span className="rounded-full bg-surface-elevated px-2 py-1">申請發言</span>
+                    ) : null}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </GlassPanel>
+
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]">
+            <GlassPanel className="rounded-2xl p-4">
+              <h2 className="text-lg font-bold">待協助學生</h2>
+              <div className="mt-2 grid gap-2">
+                {raisedHands.length === 0 ? <p className="text-text-secondary">目前無人舉手</p> : null}
+                {raisedHands.map((participant) => (
+                  <div
+                    key={participant.participantId}
+                    className="rounded-xl bg-accent-warn p-3 text-on-accent"
+                  >
+                    <p className="font-bold">{participant.displayName}</p>
+                    <p className="text-sm">{participant.anonAlias}</p>
+                  </div>
+                ))}
+              </div>
+            </GlassPanel>
+            <div className="min-w-0">
+              <RemoteParticipationPanel
+                sessionId={state.sessionId}
+                sessionStatus={state.status}
+              />
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'media',
+      label: '音視訊',
+      hint: '加入課堂音視訊；離開音視訊不會離開課堂。',
+      badge: mediaStage === 'idle' ? undefined : '進行中',
+      content: (
+        <div className="grid gap-3">
+          <MediaRoomPanel
+            sessionId={state.sessionId}
+            sessionStatus={state.status}
+            sessionToken={sessionToken}
+            onStageChange={setMediaStage}
+          />
+        </div>
+      ),
+    },
+    {
+      id: 'recording',
+      label: '錄影',
+      hint: '開始或停止錄影，處理字幕與發布。',
+      content: (
+        <div className="grid gap-3">
+          <RecordingPanel sessionId={state.sessionId} sessionStatus={state.status} />
+        </div>
+      ),
+    },
+    {
+      id: 'field',
+      label: '外景',
+      hint: '指派外景任務並查看回傳素材。',
+      badge: '後續',
+      content: (
+        <div className="grid gap-3">
+          <FieldPanel state={state} onSendCommand={onSendCommand} />
+          <p className="rounded-2xl bg-surface-panel px-3 py-2 text-sm text-text-secondary">
+            外景任務指揮與素材瀑布流已可用；觀課者管理與公開觀課為後續里程碑，目前只顯示觀課人數。
+          </p>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <SessionShell
@@ -285,258 +633,32 @@ export function LeadConsoleView({
       leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
       leaveDisabled={readOnly}
       primary={
-        <>
-      <GlassPanel className="rounded-2xl p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant={state.screenLocked ? 'lock' : 'primary'}
-              disabled={readOnly}
-              onClick={() => onSendCommand('control.set_lock', { locked: !state.screenLocked })}
-            >
-              {state.screenLocked ? '解除鎖屏' : '全域鎖屏'}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={readOnly}
-              onClick={() =>
-                onSendCommand('control.set_anonymous', {
-                  anonymous: !state.projectorAnonymous,
-                })
-              }
-            >
-              {state.projectorAnonymous ? '匿名開關：開' : '匿名開關：關'}
-            </Button>
-            {[1, 3, 5].map((minutes) => (
-              <Button
-                key={minutes}
-                variant="ghost"
-                disabled={readOnly}
-                onClick={() =>
-                  onSendCommand('control.set_timer', {
-                    durationSeconds: minutes * 60,
-                    running: true,
-                  })
-                }
+        <div className="grid gap-3">
+          {mediaStage !== 'idle' && activeTab !== 'media' ? (
+            <GlassPanel className="rounded-2xl p-3">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2"
+                role="status"
+                aria-live="polite"
               >
-                {minutes} 分
-              </Button>
-            ))}
-            <Button
-              variant="ghost"
-              disabled={readOnly}
-              onClick={() => onSendCommand('control.set_timer', { endsAtMs: null, running: false })}
-            >
-              停止計時
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
-            {countdown ? <span>倒數 {countdown}</span> : null}
-            <span>{STATUS_LABELS[state.status]}</span>
-            <span>配對碼 {state.pairingCode}</span>
-            <span>進班碼 {state.joinCode}</span>
-            {aiSettings ? (
-              <>
-                <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
-                  <input
-                    type="checkbox"
-                    checked={aiSettings.enabled}
-                    disabled={readOnly || aiBusy}
-                    onChange={(event) => void updateAiSettings({ enabled: event.target.checked })}
-                  />
-                  AI 助教
-                </label>
-                <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
-                  提示上限
-                  <select
-                    className="min-h-12 rounded-lg border border-border-subtle bg-surface-canvas px-2"
-                    value={aiSettings.maxHintLevel}
-                    disabled={readOnly || aiBusy}
-                    onChange={(event) =>
-                      void updateAiSettings({ maxHintLevel: Number(event.target.value) })
-                    }
-                  >
-                    {[0, 1, 2, 3].map((level) => (
-                      <option key={level} value={level}>
-                        {level}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : null}
-            {state.status === 'scheduled' ? (
-              <Button
-                variant="secondary"
-                onClick={() => onSendCommand('control.open_pre_class', {})}
-              >
-                開放課前預習
-              </Button>
-            ) : null}
-            {state.status === 'scheduled' || state.status === 'pre_class' ? (
-              <Button onClick={() => onSendCommand('control.start_session', {})}>
-                開始上課
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </GlassPanel>
-
-      {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
-
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)_minmax(0,25fr)]">
-        <GlassPanel className="rounded-2xl p-3">
-          <h2 className="text-lg font-bold">教學時間軸</h2>
-          {readOnly ? (
-            <p className="mt-1 text-sm text-text-secondary">
-              課後回放：可切換積木，作答與其他控制已停用。
-            </p>
-          ) : null}
-          <div className="mt-2 grid gap-2">
-            {blocks.map((block, index) => (
-              <Button
-                key={block.id}
-                variant={index === activeIndex ? 'primary' : 'secondary'}
-                className="justify-start text-left"
-                onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
-              >
-                <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
-                  {index + 1}
-                </span>
-                {block.title}
-              </Button>
-            ))}
-          </div>
-        </GlassPanel>
-
-        <GlassPanel className="rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">目前內容</h2>
-            <span className="rounded-full bg-accent-live px-3 py-1 text-sm font-bold text-on-accent">
-              {state.observerCount > 0
-                ? `觀課 ${state.observerCount} 人`
-                : STATUS_LABELS[state.status]}
-            </span>
-          </div>
-
-          {state.activeBlock ? (
-            <div className="mt-3 rounded-2xl bg-surface-panel p-4">
-              <h3 className="text-2xl font-bold">{state.activeBlock.title}</h3>
-              {state.activeBlock.type === 'presentation' ? (
-                <div className="mt-3 grid gap-2">
-                  {state.activeBlock.payload.slides.map((slide, index) => (
-                    <div key={slide.id ?? index} className="rounded-xl bg-surface-elevated p-3">
-                      <p className="text-lg font-semibold">{slide.title}</p>
-                      <p className="whitespace-pre-wrap text-text-secondary">{slide.markdown}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              {state.activeBlock.type === 'whiteboard' ? (
-                <div className="mt-4 rounded-2xl bg-surface-elevated p-3">
-                  {whiteboardToken ? (
-                    <LeadWhiteboard
-                      state={state}
-                      token={whiteboardToken}
-                      whiteboards={whiteboards}
-                      onSendCommand={onSendCommand}
-                      onReload={onReloadWhiteboards}
-                    />
-                  ) : (
-                    <p className="p-4 text-text-secondary">白板連線資訊遺失，請重新開課。</p>
-                  )}
-                </div>
-              ) : null}
-              {state.activeBlock.type === 'quiz' ? (
-                <div className="mt-3 grid gap-2">
-                  {state.activeBlock.payload.questions.map((question) => (
-                    <p key={question.id} className="rounded-xl bg-surface-elevated p-3">
-                      {question.prompt}
-                    </p>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="mt-4 text-text-secondary">尚未選擇積木</p>
-          )}
-
-          {state.activeBlock?.type === 'quiz' ? (
-            <QuizStatistics block={state.activeBlock} submissions={submissions} />
-          ) : null}
-
-          <div className="mt-4">
-            <h3 className="font-bold">作答與作品</h3>
-            <div className="mt-2 grid gap-2">
-              {submissions.length === 0 ? (
-                <p className="text-text-secondary">尚未收到作答</p>
-              ) : null}
-              {submissions.map((submission) => (
-                <div
-                  key={submission.submissionId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-elevated p-3"
+                <p className="font-semibold">音視訊進行中</p>
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  onClick={() => setActiveTab('media')}
                 >
-                  <span className="font-semibold">{submission.authorLabel}</span>
-                  <code className="text-sm text-text-secondary">{JSON.stringify(submission.answers)}</code>
-                  <Button
-                    variant="secondary"
-                    disabled={readOnly}
-                    onClick={() =>
-                      onSendCommand('control.spotlight', {
-                        submissionId: submission.submissionId,
-                      })
-                    }
-                  >
-                    匿廣播
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </GlassPanel>
-
-        <GlassPanel className="rounded-2xl p-3">
-          <h2 className="text-lg font-bold">進班學生</h2>
-          <div className="mt-2 grid gap-1 text-sm">
-            {state.participants
-              .filter((participant) => participant.role === 'student')
-              .map((participant) => (
-                <div
-                  key={participant.participantId}
-                  className="flex items-center justify-between rounded-lg bg-surface-panel px-3 py-2"
-                >
-                  <span className="font-semibold">{participant.displayName}</span>
-                  <span className="text-text-secondary">{participant.anonAlias}</span>
-                </div>
-              ))}
-          </div>
-          <RemoteParticipationPanel
-            sessionId={state.sessionId}
-            sessionStatus={state.status}
-          />
-          <div className="mt-4">
-            <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} sessionToken={sessionToken} />
-            <RecordingPanel sessionId={state.sessionId} sessionStatus={state.status} />
-          </div>
-          <h2 className="mt-5 text-lg font-bold">待協助學生</h2>
-          <div className="mt-2 grid gap-2">
-            {raisedHands.length === 0 ? <p className="text-text-secondary">目前無人舉手</p> : null}
-            {raisedHands.map((participant) => (
-              <div key={participant.participantId} className="rounded-xl bg-accent-warn p-3 text-on-accent">
-                <p className="font-bold">{participant.displayName}</p>
-                <p className="text-sm">{participant.anonAlias}</p>
+                  回到音視訊
+                </Button>
               </div>
-            ))}
-          </div>
-          <h2 className="mt-5 text-lg font-bold">教師備註</h2>
-          <p className="mt-2 whitespace-pre-wrap rounded-xl bg-surface-panel p-3 text-text-secondary">
-            {state.activeBlock?.teacherOnlyNotes ?? '此積木沒有教師備註'}
-          </p>
-        </GlassPanel>
-      </div>
-
-      <FieldPanel state={state} onSendCommand={onSendCommand} />
-        </>
+            </GlassPanel>
+          ) : null}
+          <SessionTabs
+            panels={panels}
+            activeTabId={activeTab}
+            onTabChange={changeTab}
+            label="教師中控台分區"
+          />
+        </div>
       }
     />
   );
@@ -803,7 +925,7 @@ function FieldPanel({
   }, [sessionId, state.version]);
 
   return (
-    <GlassPanel className="mt-3 rounded-2xl p-4">
+    <GlassPanel className="rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold">外景指揮</h2>
         <div className="flex flex-wrap gap-2">
