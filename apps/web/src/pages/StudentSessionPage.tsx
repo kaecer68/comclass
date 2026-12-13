@@ -15,6 +15,7 @@ const WhiteboardPanel = lazy(() =>
 import { useCountdown } from '../lib/use-countdown.js';
 import { AiTutorPanel } from '../components/AiTutorPanel.js';
 import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
@@ -24,6 +25,8 @@ export interface StudentSessionViewProps {
   whiteboards?: WhiteboardDocumentsResponse | null;
   onBackToWorkspace?: () => void;
   onLeaveRemote?: () => void;
+  /** 即時連線狀態，顯示在課堂外殼頁首 */
+  connectionStatus?: SessionConnectionStatus;
 }
 
 export function StudentSessionView({
@@ -34,6 +37,7 @@ export function StudentSessionView({
   whiteboards = null,
   onBackToWorkspace,
   onLeaveRemote,
+  connectionStatus = 'connected',
 }: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
@@ -73,22 +77,39 @@ export function StudentSessionView({
     onSendCommand('student.request_speaking', {});
   }
 
+  const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
+  const studentCount = state.participants.filter(
+    (participant) => participant.role === 'student',
+  ).length;
+
   return (
-    <main className="relative min-h-screen bg-surface-canvas p-4 pb-28 text-text-primary">
-      <GlassPanel className="rounded-2xl p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-bold">{state.activeBlock?.title ?? '等待課堂'}</span>
-          {onBackToWorkspace ? (
-            <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
-              返回學生工作台
-            </Button>
-          ) : null}
-          {onLeaveRemote ? (
-            <Button variant="secondary" className="min-h-12" onClick={onLeaveRemote}>
-              離開遠距課堂
-            </Button>
-          ) : null}
-          <div className="flex items-center gap-3 text-sm text-text-secondary">
+    <SessionShell
+      courseName={sessionTitle}
+      roleLabel="學生"
+      connectionStatus={connectionStatus}
+      studentCount={studentCount}
+      onBackToWorkspace={onBackToWorkspace}
+      backLabel="返回學生工作台"
+      onLeaveSession={onLeaveRemote ? () => onLeaveRemote() : undefined}
+      leaveLabel="離開課堂"
+      leaveHint="離開後會離開這堂遠距課堂，之後需要重新進班。"
+      media={
+        <MediaRoomPanel
+          sessionId={state.sessionId}
+          sessionStatus={state.status}
+          sessionToken={sessionToken}
+          onRequestSpeaking={requestSpeaking}
+          speakingAllowed={speakingAllowed}
+          speakingRequested={speakingRequested}
+        />
+      }
+      primary={
+        <div className="pb-28">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-panel px-3 py-2">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+            <span className="font-semibold text-text-primary">
+              {state.activeBlock?.title ?? '等待課堂'}
+            </span>
             {countdown ? <span>倒數 {countdown}</span> : null}
             <span>同步版本 {state.version}</span>
           </div>
@@ -115,234 +136,233 @@ export function StudentSessionView({
             </div>
           ) : null}
         </div>
-      </GlassPanel>
 
-      <MediaRoomPanel sessionId={state.sessionId} sessionStatus={state.status} sessionToken={sessionToken} />
-
-      {readOnly ? (
-        <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">
-          課堂已結束，以下為唯讀回放。
-        </p>
-      ) : null}
-
-      <fieldset disabled={readOnly} className="mx-auto mt-4 max-w-3xl border-0 p-0">
-      <section>
-        {block?.type === 'presentation' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-3xl font-bold">{block.payload.slides[0]?.title}</h1>
-            <p className="mt-3 whitespace-pre-wrap text-lg text-text-secondary">
-              {block.payload.slides[0]?.markdown}
-            </p>
-          </GlassPanel>
+        {readOnly ? (
+          <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">
+            課堂已結束，以下為唯讀回放。
+          </p>
         ) : null}
 
-        {block?.type === 'quiz' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            <div className="mt-4 grid gap-4">
-              {block.payload.questions.map((question) => (
-                <div key={question.id} className="rounded-2xl bg-surface-panel p-4">
-                  <p className="text-lg font-semibold">{question.prompt}</p>
-                  {question.kind === 'single_choice' ? (
-                    <div className="mt-3 grid gap-2">
-                      {question.options.map((option, index) => (
-                        <label
-                          key={`${question.id}-${index}`}
-                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-surface-elevated px-3"
-                        >
-                          <input
-                            type="radio"
-                            name={question.id}
-                            checked={answers[question.id] === index}
-                            onChange={() => updateAnswer(question.id, index)}
-                          />
-                          <span>{option}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : null}
-                  {question.kind === 'short_text' ? (
-                    <textarea
-                      className="mt-3 min-h-24 w-full rounded-xl border border-border-subtle bg-surface-elevated p-3"
-                      value={String(answers[question.id] ?? '')}
-                      onChange={(event) => updateAnswer(question.id, event.target.value)}
-                      placeholder="請輸入答案"
-                    />
-                  ) : null}
-                  {question.kind === 'multi_choice' ? (
-                    <div className="mt-3 grid gap-2">
-                      {question.options.map((option, index) => {
-                        const selected = Array.isArray(answers[question.id])
-                          ? (answers[question.id] as number[])
-                          : [];
-                        return (
+        <fieldset disabled={readOnly} className="mx-auto mt-4 max-w-3xl border-0 p-0">
+        <section>
+          {block?.type === 'presentation' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-3xl font-bold">{block.payload.slides[0]?.title}</h1>
+              <p className="mt-3 whitespace-pre-wrap text-lg text-text-secondary">
+                {block.payload.slides[0]?.markdown}
+              </p>
+            </GlassPanel>
+          ) : null}
+
+          {block?.type === 'quiz' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              <div className="mt-4 grid gap-4">
+                {block.payload.questions.map((question) => (
+                  <div key={question.id} className="rounded-2xl bg-surface-panel p-4">
+                    <p className="text-lg font-semibold">{question.prompt}</p>
+                    {question.kind === 'single_choice' ? (
+                      <div className="mt-3 grid gap-2">
+                        {question.options.map((option, index) => (
                           <label
                             key={`${question.id}-${index}`}
                             className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-surface-elevated px-3"
                           >
                             <input
-                              type="checkbox"
-                              checked={selected.includes(index)}
-                              onChange={() =>
-                                updateAnswer(
-                                  question.id,
-                                  selected.includes(index)
-                                    ? selected.filter((value) => value !== index)
-                                    : [...selected, index],
-                                )
-                              }
+                              type="radio"
+                              name={question.id}
+                              checked={answers[question.id] === index}
+                              onChange={() => updateAnswer(question.id, index)}
                             />
                             <span>{option}</span>
                           </label>
-                        );
-                      })}
+                        ))}
+                      </div>
+                    ) : null}
+                    {question.kind === 'short_text' ? (
+                      <textarea
+                        className="mt-3 min-h-24 w-full rounded-xl border border-border-subtle bg-surface-elevated p-3"
+                        value={String(answers[question.id] ?? '')}
+                        onChange={(event) => updateAnswer(question.id, event.target.value)}
+                        placeholder="請輸入答案"
+                      />
+                    ) : null}
+                    {question.kind === 'multi_choice' ? (
+                      <div className="mt-3 grid gap-2">
+                        {question.options.map((option, index) => {
+                          const selected = Array.isArray(answers[question.id])
+                            ? (answers[question.id] as number[])
+                            : [];
+                          return (
+                            <label
+                              key={`${question.id}-${index}`}
+                              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-surface-elevated px-3"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selected.includes(index)}
+                                onChange={() =>
+                                  updateAnswer(
+                                    question.id,
+                                    selected.includes(index)
+                                      ? selected.filter((value) => value !== index)
+                                      : [...selected, index],
+                                  )
+                                }
+                              />
+                              <span>{option}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              <Button className="mt-4 w-full" onClick={submit}>
+                送出答案
+              </Button>
+            </GlassPanel>
+          ) : null}
+
+          {block?.type === 'inquiry_task' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.prompt}</p>
+              <div className="mt-4 grid gap-2 text-sm text-text-secondary">
+                <p>鷹架：{block.payload.tiers.scaffold}</p>
+                <p>標準：{block.payload.tiers.standard}</p>
+                <p>挑戰：{block.payload.tiers.challenge}</p>
+              </div>
+            </GlassPanel>
+          ) : null}
+
+          {block?.type === 'media_intro' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              {block.payload.mediaUrl ? (
+                <a
+                  className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
+                  href={block.payload.mediaUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  開啟影音
+                </a>
+              ) : null}
+            </GlassPanel>
+          ) : null}
+
+          {block?.type === 'whiteboard' ? (
+            <GlassPanel className="rounded-3xl p-4">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              {whiteboardToken && whiteboards ? (
+                (() => {
+                  const document = findWhiteboardDocument(
+                    whiteboards,
+                    block.id,
+                    block.payload.mode,
+                  );
+                  if (!document) {
+                    return (
+                      <p className="mt-3 text-text-secondary">
+                        {block.payload.mode === 'group' && !whiteboards.myGroupId
+                          ? '等待老師分組後即可進入小組白板。'
+                          : '找不到這個白板，請重新整理。'}
+                      </p>
+                    );
+                  }
+                  const self = state.participants.find((participant) => participant.isSelf);
+                  return (
+                    <div className="mt-4">
+                      <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
+                        <WhiteboardPanel
+                          documentName={document.documentName}
+                          token={whiteboardToken}
+                          readOnly={state.screenLocked || readOnly}
+                          compact
+                          userName={self?.anonAlias ?? '匿名學生'}
+                        />
+                      </Suspense>
                     </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-            <Button className="mt-4 w-full" onClick={submit}>
-              送出答案
-            </Button>
-          </GlassPanel>
-        ) : null}
+                  );
+                })()
+              ) : (
+                <p className="mt-3 text-text-secondary">白板連線資訊載入中…</p>
+              )}
+            </GlassPanel>
+          ) : null}
 
-        {block?.type === 'inquiry_task' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.prompt}</p>
-            <div className="mt-4 grid gap-2 text-sm text-text-secondary">
-              <p>鷹架：{block.payload.tiers.scaffold}</p>
-              <p>標準：{block.payload.tiers.standard}</p>
-              <p>挑戰：{block.payload.tiers.challenge}</p>
-            </div>
-          </GlassPanel>
-        ) : null}
+          {block?.type === 'field_mission' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.instructions}</p>
+              <p className="mt-2 text-sm text-text-secondary">
+                允許素材：{block.payload.allowedMedia.join('、')}
+              </p>
+            </GlassPanel>
+          ) : null}
 
-        {block?.type === 'media_intro' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            {block.payload.mediaUrl ? (
+          {block?.type === 'external_embed' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
               <a
                 className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
-                href={block.payload.mediaUrl}
+                href={block.payload.fallbackLink ?? block.payload.url}
                 target="_blank"
                 rel="noreferrer"
               >
-                開啟影音
+                開啟外部資源
               </a>
-            ) : null}
-          </GlassPanel>
+            </GlassPanel>
+          ) : null}
+
+          {block?.type === 'reflection' ? (
+            <GlassPanel className="rounded-3xl p-6">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              <div className="mt-4 grid gap-3">
+                {block.payload.prompts.map((prompt, index) => (
+                  <label key={prompt} className="grid gap-1 text-sm font-semibold">
+                    反思題目 {index + 1}
+                    <textarea
+                      className="min-h-24 rounded-xl border border-border-subtle bg-surface-elevated p-3 text-base font-normal"
+                      placeholder={prompt}
+                      value={String(answers[`reflection-${index}`] ?? '')}
+                      onChange={(event) =>
+                        updateAnswer(`reflection-${index}`, event.target.value)
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </GlassPanel>
+          ) : null}
+        </section>
+        </fieldset>
+
+        <AiTutorPanel sessionId={state.sessionId} active={!readOnly} />
+
+        {state.screenLocked ? (
+          <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">
+            <GlassPanel className="max-w-xl rounded-3xl p-8 text-center">
+              <h2 className="text-3xl font-bold">請專心看大屏（Eyes on Me）</h2>
+              <p className="mt-3 text-lg text-text-secondary">你的草稿已保留，解除鎖屏後可繼續作答。</p>
+            </GlassPanel>
+          </div>
         ) : null}
 
-        {block?.type === 'whiteboard' ? (
-          <GlassPanel className="rounded-3xl p-4">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            {whiteboardToken && whiteboards ? (
-              (() => {
-                const document = findWhiteboardDocument(
-                  whiteboards,
-                  block.id,
-                  block.payload.mode,
-                );
-                if (!document) {
-                  return (
-                    <p className="mt-3 text-text-secondary">
-                      {block.payload.mode === 'group' && !whiteboards.myGroupId
-                        ? '等待老師分組後即可進入小組白板。'
-                        : '找不到這個白板，請重新整理。'}
-                    </p>
-                  );
-                }
-                const self = state.participants.find((participant) => participant.isSelf);
-                return (
-                  <div className="mt-4">
-                    <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
-                      <WhiteboardPanel
-                        documentName={document.documentName}
-                        token={whiteboardToken}
-                        readOnly={state.screenLocked || readOnly}
-                        compact
-                        userName={self?.anonAlias ?? '匿名學生'}
-                      />
-                    </Suspense>
-                  </div>
-                );
-              })()
-            ) : (
-              <p className="mt-3 text-text-secondary">白板連線資訊載入中…</p>
-            )}
-          </GlassPanel>
-        ) : null}
-
-        {block?.type === 'field_mission' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            <p className="mt-3 whitespace-pre-wrap text-lg">{block.payload.instructions}</p>
-            <p className="mt-2 text-sm text-text-secondary">
-              允許素材：{block.payload.allowedMedia.join('、')}
-            </p>
-          </GlassPanel>
-        ) : null}
-
-        {block?.type === 'external_embed' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            <a
-              className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent"
-              href={block.payload.fallbackLink ?? block.payload.url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              開啟外部資源
-            </a>
-          </GlassPanel>
-        ) : null}
-
-        {block?.type === 'reflection' ? (
-          <GlassPanel className="rounded-3xl p-6">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
-            <div className="mt-4 grid gap-3">
-              {block.payload.prompts.map((prompt, index) => (
-                <label key={prompt} className="grid gap-1 text-sm font-semibold">
-                  反思題目 {index + 1}
-                  <textarea
-                    className="min-h-24 rounded-xl border border-border-subtle bg-surface-elevated p-3 text-base font-normal"
-                    placeholder={prompt}
-                    value={String(answers[`reflection-${index}`] ?? '')}
-                    onChange={(event) =>
-                      updateAnswer(`reflection-${index}`, event.target.value)
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </GlassPanel>
-        ) : null}
-      </section>
-      </fieldset>
-
-      <AiTutorPanel sessionId={state.sessionId} active={!readOnly} />
-
-      {state.screenLocked ? (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">
-          <GlassPanel className="max-w-xl rounded-3xl p-8 text-center">
-            <h2 className="text-3xl font-bold">請專心看大屏（Eyes on Me）</h2>
-            <p className="mt-3 text-lg text-text-secondary">你的草稿已保留，解除鎖屏後可繼續作答。</p>
-          </GlassPanel>
+        {readOnly ? null : (
+          <Button
+            className="fixed bottom-4 right-4 z-40 rounded-full px-6"
+            variant={state.myHandRaised ? 'lock' : 'primary'}
+            onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
+          >
+            {state.myHandRaised ? '取消舉手' : '舉手求助'}
+          </Button>
+        )}
         </div>
-      ) : null}
-
-      {readOnly ? null : (
-        <Button
-          className="fixed bottom-4 right-4 z-40 rounded-full px-6"
-          variant={state.myHandRaised ? 'lock' : 'primary'}
-          onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
-        >
-          {state.myHandRaised ? '取消舉手' : '舉手求助'}
-        </Button>
-      )}
-    </main>
+      }
+    />
   );
 }
 
@@ -371,6 +391,7 @@ export function StudentSessionPage() {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
+  const [wsConnected, setWsConnected] = useState(true);
   const storedStudent = id ? readStoredStudent(id) : null;
   const remoteMode = storedStudent?.remote === true;
   const whiteboardToken = id ? readStoredSessionToken(`comclass.student.${id}`) : undefined;
@@ -388,6 +409,7 @@ export function StudentSessionPage() {
       sessionId: id,
       token: stored.token,
       onState: setState,
+      onConnectionChange: setWsConnected,
     });
     setClient(ws);
     ws.connect();
@@ -489,6 +511,7 @@ export function StudentSessionPage() {
       whiteboardToken={whiteboardToken}
       sessionToken={whiteboardToken}
       whiteboards={whiteboards.data}
+      connectionStatus={wsConnected ? 'connected' : 'connecting'}
       onBackToWorkspace={() => navigate('/student')}
       onLeaveRemote={remoteMode ? () => void leaveRemoteSession() : undefined}
       onSendCommand={(type, payload, clientMutationId) =>

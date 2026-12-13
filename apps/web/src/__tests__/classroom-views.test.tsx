@@ -241,7 +241,9 @@ describe('Three core classroom views', () => {
         />
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: '離開遠距課堂' }));
+    fireEvent.click(screen.getByRole('button', { name: '離開課堂' }));
+    expect(onLeaveRemote).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '確定離開課堂' }));
     expect(onLeaveRemote).toHaveBeenCalledTimes(1);
   });
 

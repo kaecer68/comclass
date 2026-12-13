@@ -18,6 +18,7 @@ import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
 import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -37,6 +38,8 @@ export interface LeadConsoleViewProps {
   onReloadWhiteboards?: () => void;
   preClassSummary?: PreClassSummary | null;
   onBackToWorkspace?: () => void;
+  /** 即時連線狀態，顯示在課堂外殼頁首 */
+  connectionStatus?: SessionConnectionStatus;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -201,6 +204,7 @@ export function LeadConsoleView({
   onReloadWhiteboards,
   preClassSummary = null,
   onBackToWorkspace,
+  connectionStatus = 'connected',
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
   const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
@@ -263,17 +267,28 @@ export function LeadConsoleView({
   const raisedHands = state.participants.filter((participant) => participant.handRaised);
   const submissions = state.submissions ?? [];
   const readOnly = state.status === 'ended';
+  const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
+  const studentCount = state.participants.filter(
+    (participant) => participant.role === 'student',
+  ).length;
 
   return (
-    <main className="min-h-screen bg-surface-canvas p-3 text-text-primary lg:p-4">
-      <GlassPanel className="sticky top-3 z-20 rounded-2xl p-3">
+    <SessionShell
+      courseName={sessionTitle}
+      roleLabel="教師"
+      connectionStatus={connectionStatus}
+      studentCount={studentCount}
+      onBackToWorkspace={onBackToWorkspace}
+      backLabel="返回教師工作台"
+      onLeaveSession={onEndSession ? () => onEndSession() : undefined}
+      leaveLabel={readOnly ? '已下課' : '下課'}
+      leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
+      leaveDisabled={readOnly}
+      primary={
+        <>
+      <GlassPanel className="rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            {onBackToWorkspace ? (
-              <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
-                返回教師工作台
-              </Button>
-            ) : null}
             <Button
               variant={state.screenLocked ? 'lock' : 'primary'}
               disabled={readOnly}
@@ -363,9 +378,6 @@ export function LeadConsoleView({
                 開始上課
               </Button>
             ) : null}
-            <Button variant="danger" disabled={readOnly} onClick={onEndSession}>
-              {readOnly ? '已下課' : '下課'}
-            </Button>
           </div>
         </div>
       </GlassPanel>
@@ -524,7 +536,9 @@ export function LeadConsoleView({
       </div>
 
       <FieldPanel state={state} onSendCommand={onSendCommand} />
-    </main>
+        </>
+      }
+    />
   );
 }
 
@@ -684,7 +698,7 @@ export function LeadConsolePage() {
   const navigate = useNavigate();
   const [state, setState] = useState<ProjectedRoomState | null>(null);
   const [client, setClient] = useState<SessionWsClient | null>(null);
-  const [, setWsConnected] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
   const [preClassSummary, setPreClassSummary] = useState<PreClassSummary | null>(null);
   const whiteboards = useWhiteboardDocuments(
@@ -739,6 +753,7 @@ export function LeadConsolePage() {
   return (
     <LeadConsoleView
       state={state}
+      connectionStatus={wsConnected ? 'connected' : 'connecting'}
       whiteboardToken={whiteboardToken}
       sessionToken={whiteboardToken}
       whiteboards={whiteboards.data}
