@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
@@ -9,27 +9,52 @@ import {
   type TeacherMediaPresence,
 } from './media-room-status.js';
 
-interface MediaRoomPanelProps {
+export interface MediaRoomPanelProps {
   sessionId: string;
   sessionStatus: string;
   sessionToken?: string;
+  /** 學生旁聽時的發言權流程；提供後會在音視訊畫面顯示「請求發言」。 */
+  onRequestSpeaking?: () => void;
+  /** 是否已取得發言權 */
+  speakingAllowed?: boolean;
+  /** 是否已送出發言請求 */
+  speakingRequested?: boolean;
 }
 
+/** 音視訊畫面狀態：未加入 → 專注 stage → 縮小回課堂 */
+type MediaStage = 'idle' | 'focused' | 'minimized';
+
+const LEAVE_HINT = '離開音視訊後仍會留在這堂課，隨時可以重新加入。';
+
+/**
+ * 課堂音視訊：加入後進入專注 stage（遠端主畫面＋自己的小窗），
+ * 可隨時縮小回課堂並用媒體條重新放大。離開音視訊不會離開課堂。
+ */
 export function MediaRoomPanel({
   sessionId,
   sessionStatus,
   sessionToken,
+  onRequestSpeaking,
+  speakingAllowed = false,
+  speakingRequested = false,
 }: MediaRoomPanelProps) {
   const toast = useToast();
   const roomRef = useRef<Room | null>(null);
-  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const localRef = useRef<HTMLDivElement>(null);
   const remoteRef = useRef<HTMLDivElement>(null);
-  const [connected, setConnected] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const leaveConfirmRef = useRef<HTMLButtonElement>(null);
+  const [stage, setStage] = useState<MediaStage>('idle');
   const [joining, setJoining] = useState(false);
   const [canPublish, setCanPublish] = useState(false);
   const [teacherPresence, setTeacherPresence] =
     useState<TeacherMediaPresence>('absent');
+  const [micEnabled, setMicEnabled] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const connected = stage !== 'idle';
 
   useEffect(() => {
     return () => {
@@ -38,9 +63,66 @@ export function MediaRoomPanel({
     };
   }, []);
 
+  // 進入專注 stage 時把焦點交給 stage，離開時也能用 Escape 縮小回課堂。
+  useEffect(() => {
+    if (stage === 'focused') stageRef.current?.focus();
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== 'focused') return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setStage('minimized');
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stage]);
+
+  useEffect(() => {
+    if (!confirmingLeave) return;
+    leaveConfirmRef.current?.focus();
+  }, [confirmingLeave]);
+
+  // 課堂結束時自動離開音視訊房間，避免留下無用的連線與畫面。
+  useEffect(() => {
+    if (sessionStatus !== 'ended') return;
+    if (!roomRef.current) return;
+    roomRef.current.disconnect();
+    roomRef.current = null;
+    setStage('idle');
+    setCanPublish(false);
+    setTeacherPresence('absent');
+    clearMediaElements();
+  }, [sessionStatus]);
+
   function syncTeacherPresence(room: Room) {
     setTeacherPresence(teacherMediaPresence(room.remoteParticipants.values()));
   }
+
+  /** 清掉所有已掛載的視訊／音訊元素，避免離線後留下殘影。 */
+  function clearMediaElements() {
+    localRef.current?.replaceChildren();
+    remoteRef.current?.replaceChildren();
+  }
+
+  const attachLocalPreview = useCallback(() => {
+    const room = roomRef.current;
+    const container = localRef.current;
+    if (!room || !container) return;
+    const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
+    const videoTrack = publication?.videoTrack;
+    if (!videoTrack) return;
+    container.replaceChildren();
+    const element = videoTrack.attach();
+    element.classList.add('w-full', 'rounded-xl');
+    element.setAttribute('aria-label', '本機攝影機');
+    container.appendChild(element);
+  }, []);
+
+  // 攝影機發布狀態改變後重新掛載自己的畫面。
+  useEffect(() => {
+    if (stage === 'idle' || !canPublish) return;
+    attachLocalPreview();
+  }, [stage, canPublish, cameraEnabled, attachLocalPreview]);
 
   async function join() {
     const token = getToken();
@@ -53,11 +135,13 @@ export function MediaRoomPanel({
       roomRef.current = room;
       room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
         const element = track.attach();
-        element.classList.add('w-full', 'rounded-xl', 'bg-black');
         if (track.kind === Track.Kind.Video) {
+          element.classList.add('w-full', 'rounded-xl', 'bg-black');
           remoteRef.current?.appendChild(element);
         } else {
-          element.setAttribute('autoplay', 'true');
+          // 音訊不需要畫面，隱藏元素避免佔位。
+          element.classList.add('hidden');
+          element.setAttribute('aria-hidden', 'true');
           remoteRef.current?.appendChild(element);
         }
         syncTeacherPresence(room);
@@ -76,17 +160,34 @@ export function MediaRoomPanel({
       room.on(RoomEvent.TrackMuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.TrackUnmuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.LocalTrackPublished, (publication) => {
-        if (publication.track && localVideoRef.current) {
-          publication.track.attach(localVideoRef.current);
+        if (publication.source === Track.Source.Microphone) {
+          setMicEnabled(true);
+        }
+        if (publication.source === Track.Source.Camera) {
+          setCameraEnabled(true);
+          attachLocalPreview();
+        }
+      });
+      room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
+        if (publication.source === Track.Source.Microphone) {
+          setMicEnabled(false);
+        }
+        if (publication.source === Track.Source.Camera) {
+          setCameraEnabled(false);
+          localRef.current?.replaceChildren();
         }
       });
       room.on(RoomEvent.Disconnected, () => {
-        setConnected(false);
+        setStage('idle');
+        setCanPublish(false);
         setTeacherPresence('absent');
+        setMicEnabled(false);
+        setCameraEnabled(false);
+        clearMediaElements();
       });
       await room.connect(issued.url, issued.token);
       setCanPublish(issued.canPublish);
-      setConnected(true);
+      setStage('focused');
       syncTeacherPresence(room);
       if (issued.canPublish) {
         await room.localParticipant.enableCameraAndMicrophone();
@@ -96,8 +197,10 @@ export function MediaRoomPanel({
       toast.show({ title: '無法加入音視訊', description: getErrorMessage(cause), variant: 'error' });
       roomRef.current?.disconnect();
       roomRef.current = null;
-      setConnected(false);
+      setStage('idle');
+      setCanPublish(false);
       setTeacherPresence('absent');
+      clearMediaElements();
     } finally {
       setJoining(false);
     }
@@ -106,12 +209,37 @@ export function MediaRoomPanel({
   function leave() {
     roomRef.current?.disconnect();
     roomRef.current = null;
-    setConnected(false);
+    setStage('idle');
     setCanPublish(false);
     setTeacherPresence('absent');
-    localVideoRef.current?.replaceChildren();
-    remoteRef.current?.replaceChildren();
-    for (const element of localVideoRef.current?.querySelectorAll('video') ?? []) element.remove();
+    setMicEnabled(false);
+    setCameraEnabled(false);
+    setConfirmingLeave(false);
+    clearMediaElements();
+  }
+
+  async function toggleMicrophone() {
+    const room = roomRef.current;
+    if (!room || !canPublish) return;
+    const next = !micEnabled;
+    try {
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setMicEnabled(next);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    }
+  }
+
+  async function toggleCamera() {
+    const room = roomRef.current;
+    if (!room || !canPublish) return;
+    const next = !cameraEnabled;
+    try {
+      await room.localParticipant.setCameraEnabled(next);
+      setCameraEnabled(next);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    }
   }
 
   const statusText = !connected
@@ -120,9 +248,32 @@ export function MediaRoomPanel({
       ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
       : viewerMediaStatusText(teacherPresence);
 
+  const leaveConfirm = (
+    <div
+      role="alertdialog"
+      aria-label="確認離開音視訊"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-panel px-3 py-2"
+    >
+      <p className="text-sm font-semibold text-text-primary">{LEAVE_HINT}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" className="min-h-12" onClick={() => setConfirmingLeave(false)}>
+          取消
+        </Button>
+        <Button
+          variant="danger"
+          className="min-h-12"
+          ref={leaveConfirmRef}
+          onClick={leave}
+        >
+          確定離開
+        </Button>
+      </div>
+    </div>
+  );
+
   if (sessionStatus === 'ended') {
     return (
-      <GlassPanel className="mt-4 rounded-2xl p-4">
+      <GlassPanel className="rounded-2xl p-4">
         <h2 className="text-lg font-bold">課堂音視訊</h2>
         <p className="mt-2 text-sm text-text-secondary">課堂已結束，音視訊房間已關閉。</p>
       </GlassPanel>
@@ -130,38 +281,148 @@ export function MediaRoomPanel({
   }
 
   return (
-    <GlassPanel className="mt-4 rounded-2xl p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">課堂音視訊</h2>
-        {connected ? (
-          <Button variant="secondary" className="min-h-12" onClick={leave}>
-            離開音視訊
-          </Button>
-        ) : (
-          <Button className="min-h-12" disabled={joining} onClick={() => void join()}>
-            {joining ? '加入中…' : '加入音視訊'}
-          </Button>
-        )}
-      </div>
-      <p
-        className="mt-2 text-sm text-text-secondary"
-        role="status"
-        aria-live="polite"
+    <>
+      {/*
+        專注 stage。未聚焦時仍保留在 DOM 中，讓已掛載的視訊元素不會被卸載，
+        重新放大時可以立刻回到同一個畫面。
+      */}
+      <div
+        ref={stageRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="音視訊專注模式"
+        tabIndex={-1}
+        hidden={stage !== 'focused'}
+        className={
+          stage === 'focused'
+            ? 'fixed inset-0 z-50 flex flex-col bg-surface-canvas'
+            : 'hidden'
+        }
       >
-        {statusText}
-      </p>
-      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      <div className={connected ? 'mt-3 grid gap-2' : 'hidden'}>
-        <video
-          ref={localVideoRef}
-          className={canPublish ? 'w-full rounded-xl bg-black' : 'hidden'}
-          muted
-          playsInline
-          autoPlay
-          aria-label="本機攝影機"
-        />
-        <div ref={remoteRef} className="grid gap-2" />
+        {stage === 'focused' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-glass px-3 py-2 backdrop-blur-[20px]">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-bold">音視訊專注模式</h2>
+              <p className="text-sm text-text-secondary" role="status" aria-live="polite">
+                {statusText}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              className="min-h-12"
+              onClick={() => setStage('minimized')}
+            >
+              縮小回課堂
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-surface-elevated p-2">
+          <div
+            ref={remoteRef}
+            className="grid h-full w-full content-center justify-items-center gap-2 overflow-auto"
+          />
+          {canPublish ? (
+            <div className="absolute bottom-3 right-3 w-36 overflow-hidden rounded-2xl border border-border-subtle bg-surface-canvas shadow-lg sm:w-56">
+              <div ref={localRef} className="aspect-video w-full overflow-hidden rounded-2xl bg-black" />
+              <p className="px-2 py-1 text-center text-xs text-text-secondary">我的畫面</p>
+            </div>
+          ) : null}
+        </div>
+
+        {stage === 'focused' ? (
+          <div className="border-t border-border-subtle bg-surface-glass px-3 py-3 backdrop-blur-[20px]">
+            <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-center gap-2">
+              <Button
+                variant="secondary"
+                className="min-h-12"
+                disabled={!canPublish}
+                onClick={() => void toggleMicrophone()}
+              >
+                {micEnabled ? '關閉麥克風' : '開啟麥克風'}
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-h-12"
+                disabled={!canPublish}
+                onClick={() => void toggleCamera()}
+              >
+                {cameraEnabled ? '關閉攝影機' : '開啟攝影機'}
+              </Button>
+              {onRequestSpeaking ? (
+                speakingAllowed ? (
+                  <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
+                    已開啟發言權
+                  </span>
+                ) : speakingRequested ? (
+                  <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
+                    已送出發言請求，等待老師回應
+                  </span>
+                ) : (
+                  <Button variant="secondary" className="min-h-12" onClick={onRequestSpeaking}>
+                    請求發言
+                  </Button>
+                )
+              ) : null}
+              <Button
+                variant="danger"
+                className="min-h-12"
+                onClick={() => setConfirmingLeave(true)}
+              >
+                離開音視訊
+              </Button>
+            </div>
+            {!canPublish ? (
+              <p className="mt-2 text-center text-sm text-text-secondary">
+                你目前是旁聽，麥克風與攝影機由教師授權後才會開啟。
+              </p>
+            ) : null}
+            {confirmingLeave ? leaveConfirm : null}
+          </div>
+        ) : null}
       </div>
-    </GlassPanel>
+
+      {stage === 'idle' ? (
+        <GlassPanel className="rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">課堂音視訊</h2>
+            <Button className="min-h-12" disabled={joining} onClick={() => void join()}>
+              {joining ? '加入中…' : '加入音視訊'}
+            </Button>
+          </div>
+          <p className="mt-2 text-sm text-text-secondary" role="status" aria-live="polite">
+            {statusText}
+          </p>
+          {error ? <p className="mt-2 text-sm text-accent-warn">{error}</p> : null}
+        </GlassPanel>
+      ) : null}
+
+      {stage === 'minimized' ? (
+        <GlassPanel className="rounded-2xl p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold">音視訊進行中</h2>
+              <p className="text-sm text-text-secondary" role="status" aria-live="polite">
+                {statusText}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" className="min-h-12" onClick={() => setStage('focused')}>
+                放大回音視訊
+              </Button>
+              <Button
+                variant="danger"
+                className="min-h-12"
+                onClick={() => setConfirmingLeave(true)}
+              >
+                離開音視訊
+              </Button>
+            </div>
+          </div>
+          {error ? <p className="mt-2 text-sm text-accent-warn">{error}</p> : null}
+          {confirmingLeave ? leaveConfirm : null}
+        </GlassPanel>
+      ) : null}
+    </>
   );
 }
