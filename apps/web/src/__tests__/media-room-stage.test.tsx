@@ -118,6 +118,10 @@ describe('課堂音視訊專注模式', () => {
     renderPanel();
     await joinRoom(true);
 
+    // 專注 stage 必須 portal 到 body，避免被外層 backdrop-filter 限制成卡片大小。
+    expect(screen.getByRole('dialog', { name: '音視訊專注模式' }).parentElement).toBe(
+      document.body,
+    );
     expect(screen.getByRole('button', { name: '關閉麥克風' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '關閉攝影機' })).toBeInTheDocument();
 

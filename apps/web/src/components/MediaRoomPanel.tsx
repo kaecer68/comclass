@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
@@ -280,7 +281,7 @@ export function MediaRoomPanel({
     );
   }
 
-  return (
+  const stageOverlay = (
     <>
       {/*
         專注 stage。未聚焦時仍保留在 DOM 中，讓已掛載的視訊元素不會被卸載，
@@ -381,6 +382,12 @@ export function MediaRoomPanel({
           </div>
         ) : null}
       </div>
+    </>
+  );
+
+  return (
+    <>
+      {createPortal(stageOverlay, document.body)}
 
       {stage === 'idle' ? (
         <GlassPanel className="rounded-2xl p-4">
