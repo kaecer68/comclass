@@ -384,7 +384,7 @@ export function LeadConsoleView({
 
       {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-[20%_55%_25%]">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)_minmax(0,25fr)]">
         <GlassPanel className="rounded-2xl p-3">
           <h2 className="text-lg font-bold">教學時間軸</h2>
           {readOnly ? (
