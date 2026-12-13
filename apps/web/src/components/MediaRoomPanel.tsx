@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
+import {
+  teacherMediaPresence,
+  viewerMediaStatusText,
+  type TeacherMediaPresence,
+} from './media-room-status.js';
 
 interface MediaRoomPanelProps {
   sessionId: string;
@@ -21,6 +26,8 @@ export function MediaRoomPanel({
   const [connected, setConnected] = useState(false);
   const [joining, setJoining] = useState(false);
   const [canPublish, setCanPublish] = useState(false);
+  const [teacherPresence, setTeacherPresence] =
+    useState<TeacherMediaPresence>('absent');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,6 +36,10 @@ export function MediaRoomPanel({
       roomRef.current = null;
     };
   }, []);
+
+  function syncTeacherPresence(room: Room) {
+    setTeacherPresence(teacherMediaPresence(room.remoteParticipants.values()));
+  }
 
   async function join() {
     const token = getToken();
@@ -48,10 +59,16 @@ export function MediaRoomPanel({
           element.setAttribute('autoplay', 'true');
           remoteRef.current?.appendChild(element);
         }
+        syncTeacherPresence(room);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
         for (const element of track.detach()) element.remove();
+        syncTeacherPresence(room);
       });
+      room.on(RoomEvent.ParticipantConnected, () => syncTeacherPresence(room));
+      room.on(RoomEvent.ParticipantDisconnected, () => syncTeacherPresence(room));
+      room.on(RoomEvent.TrackMuted, () => syncTeacherPresence(room));
+      room.on(RoomEvent.TrackUnmuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.LocalTrackPublished, (publication) => {
         if (publication.track && localVideoRef.current) {
           publication.track.attach(localVideoRef.current);
@@ -59,10 +76,12 @@ export function MediaRoomPanel({
       });
       room.on(RoomEvent.Disconnected, () => {
         setConnected(false);
+        setTeacherPresence('absent');
       });
       await room.connect(issued.url, issued.token);
       setCanPublish(issued.canPublish);
       setConnected(true);
+      syncTeacherPresence(room);
       if (issued.canPublish) {
         await room.localParticipant.enableCameraAndMicrophone();
       }
@@ -72,6 +91,7 @@ export function MediaRoomPanel({
       roomRef.current?.disconnect();
       roomRef.current = null;
       setConnected(false);
+      setTeacherPresence('absent');
     } finally {
       setJoining(false);
     }
@@ -82,10 +102,17 @@ export function MediaRoomPanel({
     roomRef.current = null;
     setConnected(false);
     setCanPublish(false);
+    setTeacherPresence('absent');
     localVideoRef.current?.replaceChildren();
     remoteRef.current?.replaceChildren();
     for (const element of localVideoRef.current?.querySelectorAll('video') ?? []) element.remove();
   }
+
+  const statusText = !connected
+    ? '加入後會等待老師上線；老師發布攝影機／麥克風時會自動顯示。'
+    : canPublish
+      ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
+      : viewerMediaStatusText(teacherPresence);
 
   if (sessionStatus === 'ended') {
     return (
@@ -110,12 +137,12 @@ export function MediaRoomPanel({
           </Button>
         )}
       </div>
-      <p className="mt-2 text-sm text-text-secondary">
-        {connected
-          ? canPublish
-            ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
-            : '已加入旁聽；教師授權發言後可重新加入發布。'
-          : '教師發布攝影機／麥克風後才能開始錄影。'}
+      <p
+        className="mt-2 text-sm text-text-secondary"
+        role="status"
+        aria-live="polite"
+      >
+        {statusText}
       </p>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       <div className={connected ? 'mt-3 grid gap-2' : 'hidden'}>
