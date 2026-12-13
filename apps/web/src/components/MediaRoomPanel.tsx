@@ -20,10 +20,12 @@ export interface MediaRoomPanelProps {
   speakingAllowed?: boolean;
   /** 是否已送出發言請求 */
   speakingRequested?: boolean;
+  /** 音視訊 stage 狀態改變時通知外層，讓教師切到其他分區時仍能看到進行中提示。 */
+  onStageChange?: (stage: MediaStage) => void;
 }
 
 /** 音視訊畫面狀態：未加入 → 專注 stage → 縮小回課堂 */
-type MediaStage = 'idle' | 'focused' | 'minimized';
+export type MediaStage = 'idle' | 'focused' | 'minimized';
 
 const LEAVE_HINT = '離開音視訊後仍會留在這堂課，隨時可以重新加入。';
 
@@ -38,6 +40,7 @@ export function MediaRoomPanel({
   onRequestSpeaking,
   speakingAllowed = false,
   speakingRequested = false,
+  onStageChange,
 }: MediaRoomPanelProps) {
   const toast = useToast();
   const roomRef = useRef<Room | null>(null);
@@ -54,6 +57,10 @@ export function MediaRoomPanel({
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onStageChange?.(stage);
+  }, [onStageChange, stage]);
 
   const connected = stage !== 'idle';
 

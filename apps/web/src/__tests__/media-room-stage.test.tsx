@@ -80,10 +80,14 @@ vi.mock('../lib/api-client.js', () => ({
   getToken: () => 'test-token',
 }));
 
-function renderPanel() {
+function renderPanel(onStageChange?: (stage: 'idle' | 'focused' | 'minimized') => void) {
   return render(
     <ToastProvider>
-      <MediaRoomPanel sessionId="s1" sessionStatus="live" />
+      <MediaRoomPanel
+        sessionId="s1"
+        sessionStatus="live"
+        onStageChange={onStageChange}
+      />
     </ToastProvider>,
   );
 }
@@ -210,5 +214,22 @@ describe('課堂音視訊專注模式', () => {
     });
     expect(document.querySelectorAll('video').length).toBe(0);
     expect(screen.getByRole('button', { name: '加入音視訊' })).toBeInTheDocument();
+  });
+
+  it('stage 狀態改變會通知外層', async () => {
+    const onStageChange = vi.fn();
+    renderPanel(onStageChange);
+    await joinRoom(true);
+    expect(onStageChange).toHaveBeenLastCalledWith('focused');
+
+    fireEvent.click(screen.getByRole('button', { name: '縮小回課堂' }));
+    expect(onStageChange).toHaveBeenLastCalledWith('minimized');
+
+    fireEvent.click(screen.getByRole('button', { name: '放大回音視訊' }));
+    expect(onStageChange).toHaveBeenLastCalledWith('focused');
+
+    fireEvent.click(screen.getByRole('button', { name: '離開音視訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '確定離開' }));
+    expect(onStageChange).toHaveBeenLastCalledWith('idle');
   });
 });

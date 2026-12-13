@@ -17,7 +17,7 @@ import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
-import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import { MediaRoomPanel, type MediaStage } from '../components/MediaRoomPanel.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { SessionTabs, type SessionTabPanel } from '../components/session/SessionTabs.js';
 
@@ -220,6 +220,8 @@ export function LeadConsoleView({
   const [aiBusy, setAiBusy] = useState(false);
   /** 目前所在的教師中控台分區；預設停在授課，不會自動跳到音視訊。 */
   const [activeTab, setActiveTab] = useState<LeadTabId>('teaching');
+  /** 音視訊目前是否已加入；切到其他分區時仍需顯示進行中提示。 */
+  const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
 
   function changeTab(id: string) {
     if (isLeadTabId(id)) setActiveTab(id);
@@ -580,12 +582,14 @@ export function LeadConsoleView({
       id: 'media',
       label: '音視訊',
       hint: '加入課堂音視訊；離開音視訊不會離開課堂。',
+      badge: mediaStage === 'idle' ? undefined : '進行中',
       content: (
         <div className="grid gap-3">
           <MediaRoomPanel
             sessionId={state.sessionId}
             sessionStatus={state.status}
             sessionToken={sessionToken}
+            onStageChange={setMediaStage}
           />
         </div>
       ),
@@ -629,12 +633,32 @@ export function LeadConsoleView({
       leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
       leaveDisabled={readOnly}
       primary={
-        <SessionTabs
-          panels={panels}
-          activeTabId={activeTab}
-          onTabChange={changeTab}
-          label="教師中控台分區"
-        />
+        <div className="grid gap-3">
+          {mediaStage !== 'idle' && activeTab !== 'media' ? (
+            <GlassPanel className="rounded-2xl p-3">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2"
+                role="status"
+                aria-live="polite"
+              >
+                <p className="font-semibold">音視訊進行中</p>
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  onClick={() => setActiveTab('media')}
+                >
+                  回到音視訊
+                </Button>
+              </div>
+            </GlassPanel>
+          ) : null}
+          <SessionTabs
+            panels={panels}
+            activeTabId={activeTab}
+            onTabChange={changeTab}
+            label="教師中控台分區"
+          />
+        </div>
       }
     />
   );
