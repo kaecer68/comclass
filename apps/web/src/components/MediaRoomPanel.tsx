@@ -3,6 +3,7 @@ import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 import {
+  isTeacherParticipant,
   teacherMediaPresence,
   viewerMediaStatusText,
   type TeacherMediaPresence,
@@ -66,7 +67,12 @@ export function MediaRoomPanel({
         syncTeacherPresence(room);
       });
       room.on(RoomEvent.ParticipantConnected, () => syncTeacherPresence(room));
-      room.on(RoomEvent.ParticipantDisconnected, () => syncTeacherPresence(room));
+      room.on(RoomEvent.ParticipantDisconnected, (participant) => {
+        if (isTeacherParticipant(participant)) {
+          remoteRef.current?.replaceChildren();
+        }
+        syncTeacherPresence(room);
+      });
       room.on(RoomEvent.TrackMuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.TrackUnmuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.LocalTrackPublished, (publication) => {
