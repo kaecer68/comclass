@@ -63,6 +63,7 @@ test('M4 field task broadcast from lead console to field node', async ({ browser
     [sessionId, wsToken, token],
   );
   await lead.goto(`/sessions/${sessionId}/lead`);
+  await lead.getByRole('tab', { name: /外景/ }).click();
   await expect(lead.getByText('外景指揮')).toBeVisible();
 
   // 外景端（同一教師帳號以 field 身分進班）
