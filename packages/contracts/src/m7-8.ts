@@ -73,14 +73,19 @@ export const ClassTimeSchema = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, '時間格式需為 HH:MM');
 
-export const CreateCourseScheduleSchema = z.object({
-  defaultLessonId: z.string().uuid().nullable().optional(),
-  weekday: WeekdaySchema,
-  periodNo: z.number().int().min(1).max(16),
-  startTime: ClassTimeSchema,
-  endTime: ClassTimeSchema,
-  roomLabel: z.string().trim().max(60).optional(),
-});
+export const CreateCourseScheduleSchema = z
+  .object({
+    defaultLessonId: z.string().uuid().nullable().optional(),
+    weekday: WeekdaySchema,
+    periodNo: z.number().int().min(1).max(16),
+    startTime: ClassTimeSchema,
+    endTime: ClassTimeSchema,
+    roomLabel: z.string().trim().max(60).optional(),
+  })
+  .refine((value) => value.endTime > value.startTime, {
+    message: '結束時間需晚於開始時間',
+    path: ['endTime'],
+  });
 export type CreateCourseScheduleInput = z.infer<typeof CreateCourseScheduleSchema>;
 
 export const CourseScheduleSchema = z.object({
@@ -145,14 +150,19 @@ export const PublicCalendarEventSchema = SchoolCalendarEventSchema.omit({ orgId:
 });
 export type PublicCalendarEvent = z.infer<typeof PublicCalendarEventSchema>;
 
-export const CreateCalendarEventSchema = z.object({
-  title: z.string().trim().min(1).max(160),
-  category: z.string().trim().min(1).max(40).default('general'),
-  startAt: z.string().datetime(),
-  endAt: z.string().datetime(),
-  visibility: CalendarVisibilitySchema.default('org'),
-  location: z.string().trim().max(120).optional(),
-});
+export const CreateCalendarEventSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    category: z.string().trim().min(1).max(40).default('general'),
+    startAt: z.string().datetime(),
+    endAt: z.string().datetime(),
+    visibility: CalendarVisibilitySchema.default('org'),
+    location: z.string().trim().max(120).optional(),
+  })
+  .refine((value) => Date.parse(value.endAt) >= Date.parse(value.startAt), {
+    message: '結束時間不可早於開始時間',
+    path: ['endAt'],
+  });
 export type CreateCalendarEventInput = z.infer<typeof CreateCalendarEventSchema>;
 
 export const PublicLiveSessionSchema = z.object({

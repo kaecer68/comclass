@@ -200,6 +200,39 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
     expect(guestAudit.json().nodeRole).toBe('observer');
     expect(guestAudit.json().anonAlias).toBe('O-01');
 
+    // P0-1：匿名旁聽 wsToken 僅供即時連線，不可越權讀取校內 API 或課堂管理端點
+    const guestWsHeaders = { authorization: `Bearer ${guestAudit.json().wsToken}` };
+    const guestCal = await app.inject({
+      method: 'GET',
+      url: '/api/v1/calendar/events',
+      headers: guestWsHeaders,
+    });
+    expect(guestCal.statusCode).toBe(403);
+    const guestFlags = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me/module-flags',
+      headers: guestWsHeaders,
+    });
+    expect(guestFlags.statusCode).toBe(403);
+    const guestToday = await app.inject({
+      method: 'GET',
+      url: '/api/v1/schedules/today',
+      headers: guestWsHeaders,
+    });
+    expect(guestToday.statusCode).toBe(403);
+    const guestGroups = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${live.sessionId}/groups`,
+      headers: guestWsHeaders,
+    });
+    expect(guestGroups.statusCode).toBe(403);
+    const guestWhiteboards = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${live.sessionId}/whiteboards`,
+      headers: guestWsHeaders,
+    });
+    expect(guestWhiteboards.statusCode).toBe(403);
+
     const enrolledAudit = await app.inject({
       method: 'POST',
       url: `/api/v1/sessions/${live.sessionId}/audit`,
@@ -214,6 +247,64 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
     });
     expect(directEnter.statusCode).toBe(200);
     expect(directEnter.json().nodeRole).toBe('student');
+    // 正式學生 wsToken 仍可在同課堂端點使用，但不可打校內 API
+    const studentGroups = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${live.sessionId}/groups`,
+      headers: { authorization: `Bearer ${directEnter.json().wsToken}` },
+    });
+    expect(studentGroups.statusCode).toBe(200);
+    const studentWsToday = await app.inject({
+      method: 'GET',
+      url: '/api/v1/schedules/today',
+      headers: { authorization: `Bearer ${directEnter.json().wsToken}` },
+    });
+    expect(studentWsToday.statusCode).toBe(403);
+    const leadPreClass = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/${live.sessionId}/pre-class-summary`,
+      headers: { authorization: `Bearer ${live.wsToken}` },
+    });
+    expect(leadPreClass.statusCode).toBe(200);
+
+    // P1-6：非公開教案即使開了線上旁聽，lookup_public_live_session 也必須與公開目錄一致拒絕
+    const privateLessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: ha,
+      payload: {
+        title: '未公開教案',
+        subject: '物理',
+        gradeBand: '高中',
+        visibility: 'private',
+        ast: astBlock('01940000-0000-7000-8000-0000000000a2'),
+      },
+    });
+    expect(privateLessonRes.statusCode).toBe(201);
+    const privateSessionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: ha,
+      payload: {
+        lessonId: privateLessonRes.json().id,
+        courseId: course.id,
+        startMode: 'live',
+        deliveryMode: 'online',
+        auditPolicy: 'public',
+      },
+    });
+    expect(privateSessionRes.statusCode).toBe(201);
+    const privateAudit = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${privateSessionRes.json().sessionId}/audit`,
+      payload: {},
+    });
+    expect(privateAudit.statusCode).toBe(404);
+    const publicLiveAfterPrivate = await app.inject({ method: 'GET', url: '/api/v1/public/live-sessions' });
+    expect(
+      publicLiveAfterPrivate.json().some((row: { sessionId: string }) => row.sessionId === privateSessionRes.json().sessionId),
+    ).toBe(false);
+
     const outEnter = await app.inject({
       method: 'POST',
       url: `/api/v1/sessions/${live.sessionId}/enter`,
@@ -285,6 +376,32 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
     });
     expect(schedulesB.statusCode).toBe(404);
 
+    // P1-6：非法時間區間在 schema 層回 400，不穿透到 DB CHECK
+    const badSchedule = await app.inject({
+      method: 'POST',
+      url: `/api/v1/courses/${course.id}/schedules`,
+      headers: ha,
+      payload: {
+        weekday,
+        periodNo: 5,
+        startTime: '11:00',
+        endTime: '10:00',
+      },
+    });
+    expect(badSchedule.statusCode).toBe(400);
+    const equalSchedule = await app.inject({
+      method: 'POST',
+      url: `/api/v1/courses/${course.id}/schedules`,
+      headers: ha,
+      payload: {
+        weekday,
+        periodNo: 5,
+        startTime: '10:00',
+        endTime: '10:00',
+      },
+    });
+    expect(equalSchedule.statusCode).toBe(400);
+
     // 行事曆：公開端點只露 public；校內行事曆含 org；乙校看不到甲校 org 事件
     const now = Date.now();
     const publicEventRes = await app.inject({
@@ -314,6 +431,19 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
       },
     });
     expect(orgEventRes.statusCode).toBe(201);
+    const reversedEvent = await app.inject({
+      method: 'POST',
+      url: '/api/v1/calendar/events',
+      headers: ha,
+      payload: {
+        title: '時間顛倒的活動',
+        category: 'meeting',
+        startAt: new Date(now + 9000_000).toISOString(),
+        endAt: new Date(now + 8000_000).toISOString(),
+        visibility: 'org',
+      },
+    });
+    expect(reversedEvent.statusCode).toBe(400);
     const from = new Date(now - 3600_000).toISOString();
     const to = new Date(now + 10 * 86400_000).toISOString();
     const publicCal = await app.inject({

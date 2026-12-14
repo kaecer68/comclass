@@ -17,7 +17,7 @@ import {
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireSessionScope } from '../auth/guard.js';
+import { requireSessionAuth } from '../auth/guard.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
@@ -26,14 +26,14 @@ export function registerWhiteboardRoutes(
   deps: { db: Database; jwtSecret: string },
 ) {
   app.get('/api/v1/sessions/:id/whiteboards', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
     const params = SessionParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    if (auth.sessionId !== params.data.id || !auth.participantId || !auth.nodeRole) {
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id);
+    if (!auth.participantId || !auth.nodeRole) {
       throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
     }
 
@@ -52,14 +52,13 @@ export function registerWhiteboardRoutes(
   });
 
   app.get('/api/v1/sessions/:id/groups', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
     const params = SessionParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    requireSessionScope(auth, params.data.id);
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id);
     const groups = await listGroups(deps.db, auth.orgId, params.data.id);
     return reply.send({ groups });
   });
@@ -68,13 +67,13 @@ export function registerWhiteboardRoutes(
     '/api/v1/sessions/:id/groups',
     { schema: { body: ReplaceSessionGroupsSchema } },
     async (request, reply) => {
-      const auth = await requireAuth(request, deps.jwtSecret);
       const params = SessionParamsSchema.safeParse(request.params);
       if (!params.success) {
         return reply
           .status(400)
           .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
       }
+      const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id);
       if (auth.role !== 'teacher' && auth.role !== 'org_admin' && auth.role !== 'super_admin') {
         throw new AppError('FORBIDDEN', '僅教師可設定分組', 403);
       }

@@ -14,7 +14,7 @@ import {
 import { auditLogs, mediaAssets, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { requireAuth } from '../auth/guard.js';
+import { requireSessionAuth } from '../auth/guard.js';
 import type { MediaService } from './service.js';
 
 const MediaParamsSchema = z.object({ id: z.string().uuid() });
@@ -28,7 +28,7 @@ export function registerMediaRoutes(
     { schema: { body: CreateMediaUploadSchema } },
     async (request, reply) => {
       const media = requireMedia(deps.media);
-      const auth = await requireAuth(request, deps.jwtSecret);
+      const auth = await requireSessionAuth(request, deps.jwtSecret);
       const body = request.body as CreateMediaUploadInput;
       if (auth.sessionId !== body.sessionId || !auth.participantId) {
         throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
@@ -70,7 +70,7 @@ export function registerMediaRoutes(
 
   app.post('/api/v1/media/:id/finalize', async (request, reply) => {
     const media = requireMedia(deps.media);
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = MediaParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
@@ -114,7 +114,7 @@ export function registerMediaRoutes(
 
   app.get('/api/v1/media/:id', async (request, reply) => {
     const media = requireMedia(deps.media);
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = MediaParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
@@ -149,7 +149,7 @@ export function registerMediaRoutes(
     '/api/v1/media/:id/moderation',
     { schema: { body: ModerateMediaSchema } },
     async (request, reply) => {
-      const auth = await requireAuth(request, deps.jwtSecret);
+      const auth = await requireSessionAuth(request, deps.jwtSecret);
       const params = MediaParamsSchema.safeParse(request.params);
       if (!params.success) {
         return reply
@@ -216,7 +216,7 @@ export function registerMediaRoutes(
     '/api/v1/media/:id/retention',
     { schema: { body: UpdateMediaRetentionSchema } },
     async (request, reply) => {
-      const auth = await requireAuth(request, deps.jwtSecret);
+      const auth = await requireSessionAuth(request, deps.jwtSecret);
       const params = MediaParamsSchema.safeParse(request.params);
       if (!params.success) {
         return reply
@@ -276,7 +276,7 @@ export function registerMediaRoutes(
 
   app.delete('/api/v1/media/:id', async (request, reply) => {
     const media = requireMedia(deps.media);
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = MediaParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply

@@ -36,7 +36,7 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireTeacher } from '../auth/guard.js';
+import { requireAuth, requireSessionAuth, requireTeacher } from '../auth/guard.js';
 import { computeSessionMetrics } from '../impact/metrics.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
@@ -718,18 +718,16 @@ export function registerSessionRoutes(
   );
 
   app.get('/api/v1/sessions/:id/pre-class-summary', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
-    requireTeacher(auth);
     const params = SessionParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    // wsToken（內含 sessionId claim）必須與目標課堂一致；一般登入 JWT 改以課堂管理權限驗證
-    if (auth.sessionId && auth.sessionId !== params.data.id) {
-      throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
-    }
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id, {
+      allowUserToken: true,
+    });
+    requireTeacher(auth);
 
     const summary = await withTenantContext(
       deps.db,
