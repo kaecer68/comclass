@@ -139,6 +139,32 @@ describe('課堂外殼 SessionShell', () => {
     expect(screen.getByText('頁尾')).toBeInTheDocument();
   });
 
+  it('媒體區可以並排在右欄，手機時視訊精簡條在上、教材在下', () => {
+    render(
+      <SessionShell
+        courseName="課堂"
+        roleLabel="教師"
+        mediaLayout="split"
+        media={<p>媒體區</p>}
+        primary={<p>主內容</p>}
+      />,
+    );
+
+    const media = screen.getByText('媒體區');
+    const body = screen.getByText('主內容');
+    const grid = media.closest('div.grid');
+    expect(grid?.className).toContain('lg:grid-cols-[minmax(0,1fr)_22rem]');
+
+    // 手機：媒體在上（order-1）、教材在下（order-2）
+    const mediaColumn = media.parentElement?.parentElement;
+    const bodyColumn = body.parentElement;
+    expect(mediaColumn?.className).toContain('order-1');
+    expect(bodyColumn?.className).toContain('order-2');
+    // 桌面：媒體在右欄、教材在左欄
+    expect(mediaColumn?.className).toContain('lg:col-start-2');
+    expect(bodyColumn?.className).toContain('lg:col-start-1');
+  });
+
   it('教師中控台改用課堂外殼：返回與下課都在頁首，下課需要確認', () => {
     const onBack = vi.fn();
     const onEnd = vi.fn();

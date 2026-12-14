@@ -25,9 +25,18 @@ const CAPTION_LABELS: Record<VideoRecording['captionsStatus'], string> = {
 interface RecordingPanelProps {
   sessionId: string;
   sessionStatus: string;
+  /**
+   * 錄影狀態改變時回報（教師端的視訊控制列快捷鈕使用）。
+   * 只回報後端真的給的狀態，不自行猜測。
+   */
+  onStatusChange?: (status: { active: boolean; startedAt: number | null }) => void;
 }
 
-export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps) {
+export function RecordingPanel({
+  sessionId,
+  sessionStatus,
+  onStatusChange,
+}: RecordingPanelProps) {
   const toast = useToast();
   const [recordings, setRecordings] = useState<VideoRecording[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -194,6 +203,16 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
   const active = recordings.find(
     (recording) => recording.status === 'recording' || recording.status === 'requested',
   );
+
+  const statusCallbackRef = useRef(onStatusChange);
+  statusCallbackRef.current = onStatusChange;
+
+  useEffect(() => {
+    statusCallbackRef.current?.({
+      active: Boolean(active),
+      startedAt: active ? Date.parse(active.createdAt) : null,
+    });
+  }, [active?.id, active?.createdAt]);
 
   return (
     <GlassPanel className="rounded-2xl p-5">

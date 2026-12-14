@@ -16,6 +16,7 @@ const WhiteboardPanel = lazy(() =>
 import { useCountdown } from '../lib/use-countdown.js';
 import { AiTutorPanel } from '../components/AiTutorPanel.js';
 import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import type { MediaLayout } from '../components/media/media-layout.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { AppIcon } from '../components/AppIcon.js';
 
@@ -79,6 +80,8 @@ export function StudentSessionView({
    */
   const [liveSpeakingAllowed, setLiveSpeakingAllowed] = useState<boolean | null>(null);
   const effectiveSpeakingAllowed = liveSpeakingAllowed ?? speakingAllowed;
+  /** 視訊版面：教材與視訊同時存在，切換版面不會中斷連線。 */
+  const [mediaLayout, setMediaLayout] = useState<MediaLayout>('side-by-side');
 
   function requestSpeaking() {
     if (effectiveSpeakingAllowed || speakingRequested) return;
@@ -97,11 +100,14 @@ export function StudentSessionView({
       onLeaveSession={onLeaveRemote ? () => onLeaveRemote() : undefined}
       leaveLabel="離開課堂"
       leaveHint="離開後會離開這堂遠距課堂，之後需要重新進班。"
+      mediaLayout="split"
       media={
         <MediaRoomPanel
           sessionId={state.sessionId}
           sessionStatus={state.status}
           sessionToken={sessionToken}
+          layout={mediaLayout}
+          onLayoutChange={setMediaLayout}
           onRequestSpeaking={requestSpeaking}
           speakingAllowed={speakingAllowed}
           speakingRequested={speakingRequested}
@@ -364,7 +370,7 @@ export function StudentSessionView({
 
         {readOnly ? null : (
           <Button
-            className="fixed bottom-4 right-4 z-40 rounded-full px-6"
+            className="fixed bottom-4 right-4 z-40 rounded-full px-6 max-sm:bottom-24"
             variant={state.myHandRaised ? 'lock' : 'primary'}
             aria-describedby="student-hand-hint"
             onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}

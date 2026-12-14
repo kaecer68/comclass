@@ -41,6 +41,16 @@ export function StudentReviewPage() {
 
   const selected = recordings.find((recording) => recording.id === selectedId) ?? null;
   const selectedMakeup = makeup.find((assignment) => assignment.recordingId === selectedId) ?? null;
+  // 徽章與播放器都用「錄影長度」為基準，兩處數字才會一致
+  const makeupBase =
+    selected && selectedMakeup
+      ? selected.durationSeconds > 0
+        ? selected.durationSeconds
+        : Math.max(1, selectedMakeup.requiredSeconds)
+      : 1;
+  const makeupWatchedPercent = selectedMakeup
+    ? Math.min(100, Math.round((selectedMakeup.watchedSeconds / makeupBase) * 100))
+    : 0;
 
   return (
     <RoleShell>
@@ -66,7 +76,7 @@ export function StudentReviewPage() {
               </div>
               {selectedMakeup ? (
                 <span className="rounded-full bg-surface-panel px-3 py-1 text-sm">
-                  {Math.min(100, Math.round((selectedMakeup.watchedSeconds / Math.max(1, selectedMakeup.requiredSeconds)) * 100))}%
+                  已看 {makeupWatchedPercent}%
                 </span>
               ) : null}
             </div>
@@ -75,6 +85,16 @@ export function StudentReviewPage() {
               title={selected.title}
               initialSeconds={selectedMakeup?.watchedSeconds ?? 0}
               trackProgress={Boolean(selectedMakeup)}
+              makeup={
+                selectedMakeup
+                  ? {
+                      watchedSeconds: selectedMakeup.watchedSeconds,
+                      requiredSeconds: selectedMakeup.requiredSeconds,
+                      durationSeconds: selected.durationSeconds,
+                      completed: selectedMakeup.status === 'completed',
+                    }
+                  : undefined
+              }
             />
           </GlassPanel>
         ) : (

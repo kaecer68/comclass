@@ -99,7 +99,7 @@ describe('授課畫面分區 tabs', () => {
 
     const cases = [
       { tab: /^學生/, panel: 'students', text: '進班學生' },
-      { tab: /^課堂視訊/, panel: 'media', text: '課堂視訊畫面' },
+      { tab: /^課堂視訊/, panel: 'media', text: '課堂視訊控制' },
       { tab: /^錄影/, panel: 'recording', text: '課堂錄影' },
       { tab: /^外景/, panel: 'field', text: '外景指揮' },
       { tab: /^授課/, panel: 'teaching', text: '教學時間軸' },
@@ -114,23 +114,20 @@ describe('授課畫面分區 tabs', () => {
     }
   });
 
-  it('課堂視訊分區切走再切回不會被卸載，連線不會中斷', () => {
+  it('視訊區放在分區之外，切換分區不會卸載視訊連線', () => {
     renderConsole();
 
-    fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
-    const mediaPanel = panelOf('media');
+    // 視訊區不在任何分區面板裡面（避免教材被視訊蓋死，也不會因切分區而重連）
     const joinButton = screen.getByRole('button', { name: '加入視訊' });
-    expect(mediaPanel).toContainElement(joinButton);
-
-    fireEvent.click(screen.getByRole('tab', { name: /^授課/ }));
-    // 同一個 DOM 節點，代表元件沒有被卸載重建
-    expect(panelOf('media')).toBe(mediaPanel);
-    expect(mediaPanel).toHaveAttribute('hidden');
-    expect(screen.getByRole('button', { name: '加入視訊', hidden: true })).toBe(joinButton);
+    for (const panel of Array.from(document.querySelectorAll('[role="tabpanel"]'))) {
+      expect(panel.contains(joinButton)).toBe(false);
+    }
 
     fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
-    expect(panelOf('media')).toBe(mediaPanel);
-    expect(mediaPanel).not.toHaveAttribute('hidden');
+    fireEvent.click(screen.getByRole('tab', { name: /^授課/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^學生/ }));
+
+    // 同一個 DOM 節點，代表元件沒有被卸載重建
     expect(screen.getByRole('button', { name: '加入視訊' })).toBe(joinButton);
   });
 
