@@ -933,6 +933,10 @@ export function registerVideoRoutes(
         return updated[0]!;
       },
     );
+    // 快取 key 為 `${hls_prefix}${relative}`（recordings/<org>/<id>/hls/…）；
+    // 字幕物件在 recordings/<org>/<id>/captions/…，目前不經此快取。
+    // 以錄影層前綴一次清除；每個 API replica 只清自己的記憶體快取，跨副本仍需 TTL／重啟。
+    hlsCache.deleteByPrefix(`recordings/${auth.orgId}/${loaded.id}/`);
     if (loaded.egressId && deps.egress) {
       await deps.egress.stop(loaded.egressId).catch(() => undefined);
     }

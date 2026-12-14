@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { jwtVerify, SignJWT } from 'jose';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
@@ -490,6 +490,85 @@ describe('M7B 錄影、播放與補課後端', () => {
     });
     expect(crossOrg.statusCode).toBe(404);
   });
+  it('撤回時清除本副本 HLS 快取，且不影響其他錄影', async () => {
+    const f = await fixture();
+    const adminHeaders = { authorization: `Bearer ${f.teacherToken}` };
+    const recordings = [
+      { id: randomUUID(), title: '快取撤回 A' },
+      { id: randomUUID(), title: '快取保留 B' },
+    ];
+    const prefixOf = (id: string) => `recordings/${f.teacher.orgId}/${id}/hls/`;
+    await withTenantContext(
+      db,
+      { orgId: f.teacher.orgId, userId: f.teacher.id },
+      async (tx) => {
+        await tx.insert(videoRecordings).values(
+          recordings.map((recording) => ({
+            id: recording.id,
+            orgId: f.teacher.orgId,
+            sessionId: f.sessionId,
+            createdBy: f.teacher.id,
+            title: recording.title,
+            status: 'ready' as const,
+            hlsPrefix: prefixOf(recording.id),
+            playlistKey: `${prefixOf(recording.id)}index.m3u8`,
+            durationSeconds: 60,
+            publishedSchool: true,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          })),
+        );
+      },
+    );
+    for (const recording of recordings) {
+      const prefix = prefixOf(recording.id);
+      objects.set(`${prefix}index.m3u8`, Buffer.from('#EXTM3U\nsegment-1.ts\n'));
+      objects.set(`${prefix}segment-1.ts`, Buffer.from('TS'));
+    }
+
+    async function playbackUrl(id: string): Promise<string> {
+      const session = await app.inject({
+        method: 'POST',
+        url: `/api/v1/videos/${id}/playback-session`,
+        headers: adminHeaders,
+        payload: {},
+      });
+      expect(session.statusCode).toBe(200);
+      return (session.json() as { url: string }).url;
+    }
+
+    const urlA = await playbackUrl(recordings[0]!.id);
+    const urlB = await playbackUrl(recordings[1]!.id);
+    expect((await app.inject({ method: 'GET', url: urlA })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: urlB })).statusCode).toBe(200);
+    const keyA = `${prefixOf(recordings[0]!.id)}index.m3u8`;
+    const keyB = `${prefixOf(recordings[1]!.id)}index.m3u8`;
+    const loadsA = getCounts.get(keyA);
+    const loadsB = getCounts.get(keyB);
+    expect(loadsA).toBe(1);
+    expect(loadsB).toBe(1);
+
+    const withdrawn = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${recordings[0]!.id}/withdraw`,
+      headers: adminHeaders,
+      payload: {},
+    });
+    expect(withdrawn.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: urlA })).statusCode).toBe(404);
+
+    // 測試探針：暫時恢復狀態，若快取已被清除，manifest 必須重新向 store 讀取。
+    await withTenantContext(db, { orgId: f.teacher.orgId, userId: null }, (tx) =>
+      tx
+        .update(videoRecordings)
+        .set({ status: 'ready', publishedSchool: true })
+        .where(eq(videoRecordings.id, recordings[0]!.id)),
+    );
+    expect((await app.inject({ method: 'GET', url: urlA })).statusCode).toBe(200);
+    expect(getCounts.get(keyA)).toBe((loadsA ?? 0) + 1);
+    expect((await app.inject({ method: 'GET', url: urlB })).statusCode).toBe(200);
+    expect(getCounts.get(keyB)).toBe(loadsB);
+  });
+
   it('教師結束課堂時刪除 LiveKit 房間', async () => {
     const f = await fixture();
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
