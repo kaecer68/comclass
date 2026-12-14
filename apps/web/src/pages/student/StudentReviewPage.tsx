@@ -51,7 +51,7 @@ export function StudentReviewPage() {
           <p className="mt-2 text-sm text-text-secondary">
             老師發布的課堂錄影會出現在這裡；缺席補課會顯示完成進度。
           </p>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
 
         {selected ? (

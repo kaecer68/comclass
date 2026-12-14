@@ -122,21 +122,21 @@ export function ImpactVerifyPage({ id }: { id: string }) {
               ) : null}
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-surface-border p-3">
+              <div className="rounded-xl border border-border-subtle p-3">
                 <dt className="text-xs text-text-secondary">教師</dt>
                 <dd className="font-bold">{data.payload.teacher}</dd>
               </div>
-              <div className="rounded-xl border border-surface-border p-3">
+              <div className="rounded-xl border border-border-subtle p-3">
                 <dt className="text-xs text-text-secondary">機構</dt>
                 <dd className="font-bold">{data.payload.organization}</dd>
               </div>
-              <div className="rounded-xl border border-surface-border p-3">
+              <div className="rounded-xl border border-border-subtle p-3">
                 <dt className="text-xs text-text-secondary">證明期間</dt>
                 <dd className="font-bold">
                   {data.payload.period.start.slice(0, 10)} 至 {data.payload.period.end.slice(0, 10)}
                 </dd>
               </div>
-              <div className="rounded-xl border border-surface-border p-3">
+              <div className="rounded-xl border border-border-subtle p-3">
                 <dt className="text-xs text-text-secondary">簽章時間</dt>
                 <dd className="font-bold">{data.payload.issuedAt.slice(0, 19)}</dd>
               </div>
@@ -150,7 +150,7 @@ export function ImpactVerifyPage({ id }: { id: string }) {
                   ['累計有效時長', `${metrics.totalMinutes ?? 0} 分鐘`],
                   ['跨機構 Fork 次數', `${metrics.crossOrgForks ?? 0} 次`],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-surface-border p-3">
+                  <div key={label} className="rounded-xl border border-border-subtle p-3">
                     <dt className="text-xs text-text-secondary">{label}</dt>
                     <dd className="text-lg font-bold">{value}</dd>
                   </div>

@@ -94,7 +94,7 @@ export function TeacherImpactPage() {
             起始日期
             <input
               type="date"
-              className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-panel px-3"
+              className="min-h-12 w-full rounded-xl border border-border-subtle bg-surface-panel px-3"
               value={periodStart}
               max={periodEnd}
               onChange={(event) => setPeriodStart(event.target.value)}
@@ -104,7 +104,7 @@ export function TeacherImpactPage() {
             結束日期
             <input
               type="date"
-              className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-panel px-3"
+              className="min-h-12 w-full rounded-xl border border-border-subtle bg-surface-panel px-3"
               value={periodEnd}
               min={periodStart}
               max={isoDate(0)}
@@ -135,7 +135,7 @@ export function TeacherImpactPage() {
                 ['累計有效時長', `${metrics.totalMinutes} 分鐘`],
                 ['跨機構 Fork 次數', `${metrics.crossOrgForks} 次`],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-surface-border p-3">
+                <div key={label} className="rounded-xl border border-border-subtle p-3">
                   <dt className="text-xs text-text-secondary">{label}</dt>
                   <dd className="text-lg font-bold">{value}</dd>
                 </div>
@@ -153,7 +153,7 @@ export function TeacherImpactPage() {
                 下載 PDF 證明
               </a>
               <a
-                className="inline-flex min-h-12 items-center rounded-xl border border-surface-border px-4 font-semibold"
+                className="inline-flex min-h-12 items-center rounded-xl border border-border-subtle px-4 font-semibold"
                 href={absolute(`/verify/impact/${status.id}`)}
                 target="_blank"
                 rel="noreferrer"
@@ -172,7 +172,7 @@ export function TeacherImpactPage() {
             {history.map((item) => (
               <li
                 key={item.id}
-                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border px-3 py-2"
+                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle px-3 py-2"
               >
                 <span className="text-sm">
                   {item.periodStart.slice(0, 10)} 至 {item.periodEnd.slice(0, 10)}・

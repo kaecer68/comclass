@@ -45,7 +45,7 @@ export function SchoolDashboardPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">{overview?.org.name ?? '機構總覽'}</h1>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
           <Button className="mt-4 min-h-12" onClick={() => navigate('/school/video')}>
             影音與錄影政策
           </Button>

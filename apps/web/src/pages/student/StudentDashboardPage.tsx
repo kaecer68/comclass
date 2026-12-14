@@ -82,7 +82,7 @@ export function StudentDashboardPage() {
       <div className="grid gap-4">
         <p className="text-sm font-semibold text-text-secondary">學生工作台</p>
         {error ? (
-          <GlassPanel className="rounded-2xl p-4 text-sm text-danger">{error}</GlassPanel>
+          <GlassPanel className="rounded-2xl p-4 text-sm text-accent-danger">{error}</GlassPanel>
         ) : null}
 
         <NowCard

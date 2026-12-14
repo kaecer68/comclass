@@ -61,7 +61,7 @@ export function SchoolVideoPage() {
           <p className="mt-2 text-sm text-text-secondary">
             平台初始預設關閉錄影。學校開啟後，教師可在進行中的課堂開始錄影；校內預設可播放，教師可逐件關閉或撤回。
           </p>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
 
         {policy ? (

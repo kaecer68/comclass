@@ -96,7 +96,7 @@ export function TeacherCoursesPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">教師工作台</p>
           <h1 className="mt-1 text-3xl font-bold">我的班級</h1>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (

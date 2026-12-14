@@ -12,7 +12,14 @@ export const SPRING_DEFAULT = {
 export const COLOR_SYSTEM = {
   canvas60: ['--surface-canvas', '--surface-elevated'],
   structure30: ['--surface-panel', '--border-subtle', '--text-primary'],
-  accent10: ['--accent-primary', '--accent-lock', '--accent-live', '--accent-warn'],
+  accent10: [
+    '--accent-primary',
+    '--accent-lock',
+    '--accent-live',
+    '--accent-warn',
+    '--accent-danger',
+    '--accent-success',
+  ],
 } as const;
 
 export const THEMES = ['classroom', 'projector', 'field'] as const;

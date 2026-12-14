@@ -594,7 +594,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold">108 課綱對齊</h2>
-            <p className="mt-1 text-sm text-text-muted">
+            <p className="mt-1 text-sm text-text-secondary">
               搜尋領綱條目，掛到下方選取的教學積木；向量模式由 bge-m3 提供語意檢索。
             </p>
           </div>
@@ -628,7 +628,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                     <p className="font-semibold">
                       {item.code} · {item.subject}（{item.stage}）
                     </p>
-                    <p className="mt-1 text-sm text-text-muted">{item.text}</p>
+                    <p className="mt-1 text-sm text-text-secondary">{item.text}</p>
                   </div>
                   <Button variant="ghost" onClick={() => attachCodeToBlock(item.code)}>
                     掛到選取積木
@@ -638,21 +638,21 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
             ))}
           </ul>
         ) : curriculumMode ? (
-          <p className="mt-3 text-sm text-text-muted">查無符合條目，請換關鍵詞再試。</p>
+          <p className="mt-3 text-sm text-text-secondary">查無符合條目，請換關鍵詞再試。</p>
         ) : (
-          <p className="mt-3 text-sm text-text-muted">輸入關鍵詞後按「搜尋課綱」。</p>
+          <p className="mt-3 text-sm text-text-secondary">輸入關鍵詞後按「搜尋課綱」。</p>
         )}
       </GlassPanel>
 
       {forks.length > 0 ? (
         <GlassPanel className="mt-4 rounded-2xl p-5">
           <h2 className="text-xl font-bold">衍生溯源</h2>
-          <p className="mt-1 text-sm text-text-muted">這份教案被下列教案衍生（授權鏈已驗證）。</p>
+          <p className="mt-1 text-sm text-text-secondary">這份教案被下列教案衍生（授權鏈已驗證）。</p>
           <ul className="mt-3 grid gap-2">
             {forks.map((fork) => (
               <li key={fork.id} className="rounded-xl bg-surface-panel p-3 text-sm">
                 <span className="font-semibold">{fork.title}</span>
-                <span className="ml-2 text-text-muted">
+                <span className="ml-2 text-text-secondary">
                   {LICENSE_LABELS[fork.contentLicense] ?? fork.contentLicense}
                 </span>
               </li>

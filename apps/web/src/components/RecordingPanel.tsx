@@ -220,7 +220,7 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     ? ` · ${recording.publishedSchool ? '校內可播放' : '已關閉'} · 字幕${CAPTION_LABELS[recording.captionsStatus]}`
                     : ''}
                 </p>
-                {recording.error ? <p className="text-xs text-danger">{recording.error}</p> : null}
+                {recording.error ? <p className="text-xs text-accent-danger">{recording.error}</p> : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {recording.status === 'ready' ? (
@@ -266,16 +266,16 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
               </div>
             </div>
             {captionTarget?.id === recording.id ? (
-              <div className="mt-3 rounded-xl border border-border-default bg-surface-panel p-3">
+              <div className="mt-3 rounded-xl border border-border-subtle bg-surface-panel p-3">
                 <p className="text-sm font-semibold">
                   字幕校訂（zh-TW）
                   {captionStatus
                     ? ` · ${CAPTION_LABELS[captionStatus as VideoRecording['captionsStatus']]}`
                     : ''}
                 </p>
-                {captionError ? <p className="text-xs text-danger">{captionError}</p> : null}
+                {captionError ? <p className="text-xs text-accent-danger">{captionError}</p> : null}
                 <textarea
-                  className="mt-2 min-h-48 w-full rounded-lg border border-border-default bg-surface-base p-3 font-mono text-sm"
+                  className="mt-2 min-h-48 w-full rounded-lg border border-border-subtle bg-surface-canvas p-3 font-mono text-sm"
                   value={captionText}
                   onChange={(event) => setCaptionText(event.target.value)}
                   placeholder={'WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n字幕文字'}
