@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -6,6 +6,7 @@ import {
   CreateCourseScheduleSchema,
   CourseScheduleSchema,
   DEFAULT_MODULE_FLAGS,
+  PublicLessonSchema,
   ModuleFlagsPatchSchema,
   ModuleFlagsResponseSchema,
   ModuleFlagsSchema,
@@ -209,6 +210,72 @@ export function registerM78Routes(
   app: FastifyInstance,
   deps: { db: Database; jwtSecret: string },
 ) {
+  // 免登入公開教案櫥窗：只回傳公開且不含作者個資的卡片欄位。
+  app.get('/api/v1/public/lessons', async (request, reply) => {
+    const query = request.query as { q?: string; limit?: string };
+    const term = (query.q ?? '').trim();
+    const limit = Math.min(Math.max(Number(query.limit ?? 12) || 12, 1), 50);
+    const where = term
+      ? and(
+          eq(lessons.visibility, 'public'),
+          or(ilike(lessons.title, `%${term}%`), ilike(lessons.subject, `%${term}%`)),
+        )
+      : eq(lessons.visibility, 'public');
+    const rows = await deps.db
+      .select({
+        id: lessons.id,
+        title: lessons.title,
+        subject: lessons.subject,
+        gradeBand: lessons.gradeBand,
+        contentLicense: lessons.contentLicense,
+        forkedFromId: lessons.forkedFromId,
+        version: lessons.version,
+        updatedAt: lessons.updatedAt,
+      })
+      .from(lessons)
+      .where(where)
+      .orderBy(desc(lessons.updatedAt))
+      .limit(limit);
+    return reply.send(
+      PublicLessonSchema.array().parse(
+        rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          subject: row.subject,
+          gradeBand: row.gradeBand,
+          contentLicense: row.contentLicense,
+          forkedFromId: row.forkedFromId,
+          version: row.version,
+          updatedAt: row.updatedAt.toISOString(),
+        })),
+      ),
+    );
+  });
+
+  app.get('/api/v1/me/module-flags', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const parsed = EffectiveFlagsQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.status(400).send(createApiError('VALIDATION_ERROR', '模組開關查詢參數錯誤', request.id));
+    }
+    const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+      const defaultModuleFlags = await readOrgDefaultFlags(tx, auth.orgId);
+      if (!parsed.data.courseId) {
+        return { defaultModuleFlags, courseModuleFlags: null, effectiveModuleFlags: defaultModuleFlags };
+      }
+      const course = (await tx.select().from(courses).where(eq(courses.id, parsed.data.courseId)))[0];
+      if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
+      if (!(await canViewCourse(tx, auth, course))) throw new AppError('FORBIDDEN', '您不是這個班級的成員', 403);
+      const courseModuleFlags = await readCourseFlags(tx, auth.orgId, course.id);
+      return {
+        defaultModuleFlags,
+        courseModuleFlags,
+        effectiveModuleFlags: ModuleFlagsSchema.parse({ ...defaultModuleFlags, ...(courseModuleFlags ?? {}) }),
+      };
+    });
+    return reply.send(ModuleFlagsResponseSchema.parse(result));
+  });
+
   app.get('/api/v1/schedules/today', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     const info = taipeiDateInfo();
@@ -253,12 +320,14 @@ export function registerM78Routes(
           : [];
         const lessonMap = new Map(lessonRows.map((row) => [row.id, row.title]));
         const liveRows = await tx
-          .select({ id: sessions.id, courseId: sessions.courseId })
+          .select({ id: sessions.id, courseId: sessions.courseId, status: sessions.status })
           .from(sessions)
           .where(eq(sessions.status, 'live'));
-        const liveByCourse = new Map<string, string>();
+        const liveByCourse = new Map<string, { id: string; status: string }>();
         for (const row of liveRows) {
-          if (row.courseId && !liveByCourse.has(row.courseId)) liveByCourse.set(row.courseId, row.id);
+          if (row.courseId && !liveByCourse.has(row.courseId)) {
+            liveByCourse.set(row.courseId, { id: row.id, status: row.status });
+          }
         }
         const items = scheduleRows
           .filter((row) => visible(row.courseId))
@@ -269,7 +338,9 @@ export function registerM78Routes(
               courseName: course.name,
               subject: course.subject,
               lessonTitle: row.defaultLessonId ? lessonMap.get(row.defaultLessonId) ?? null : null,
-              activeSessionId: liveByCourse.get(row.courseId) ?? null,
+              sessionId: liveByCourse.get(row.courseId)?.id ?? null,
+              status: liveByCourse.get(row.courseId)?.status ?? null,
+              activeSessionId: liveByCourse.get(row.courseId)?.id ?? null,
             };
           });
         return { date: info.date, weekday: info.weekday, items };

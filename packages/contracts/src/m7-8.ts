@@ -102,6 +102,8 @@ export const TodayScheduleItemSchema = CourseScheduleSchema.extend({
   courseName: z.string(),
   subject: z.string(),
   lessonTitle: z.string().nullable(),
+  sessionId: z.string().uuid().nullable(),
+  status: z.string().nullable(),
   activeSessionId: z.string().uuid().nullable(),
 });
 export type TodayScheduleItem = z.infer<typeof TodayScheduleItemSchema>;
