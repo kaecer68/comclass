@@ -3,11 +3,12 @@ import type { KeyboardEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Library, MessagesSquare, MonitorPlay, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { PublicLiveSession } from '@comclass/contracts';
+import type { PublicLesson, PublicLiveSession } from '@comclass/contracts';
 import { useAuth, roleHomePath } from '../lib/auth-context.js';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { setupInstallPrompt, type InstallPromptState } from '../lib/install-prompt.js';
 import { AppIcon } from '../components/AppIcon.js';
+import { LICENSE_LABELS } from '../lib/license-labels.js';
 import { TopBar } from '../components/shell/TopBar.js';
 import { Card } from '../components/ui/Card.js';
 import { Chip, StatusPill } from '../components/ui/Chip.js';
@@ -102,6 +103,7 @@ export function LandingPage() {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [sessions, setSessions] = useState<PublicLiveSession[]>([]);
+  const [publicLessons, setPublicLessons] = useState<PublicLesson[]>([]);
   const [auditTarget, setAuditTarget] = useState<PublicLiveSession | null>(null);
   const [auditCode, setAuditCode] = useState('');
   const [auditError, setAuditError] = useState('');
@@ -121,10 +123,13 @@ export function LandingPage() {
 
   const loadShowcase = useCallback(() => {
     setShowcase('loading');
-    void apiClient
-      .listPublicLiveSessions(null)
-      .then((rows) => {
-        setSessions(Array.isArray(rows) ? rows : []);
+    void Promise.all([
+      apiClient.listPublicLiveSessions(null),
+      apiClient.listPublicLessonShelf({ limit: 6 }, null),
+    ])
+      .then(([liveRows, lessonRows]) => {
+        setSessions(Array.isArray(liveRows) ? liveRows : []);
+        setPublicLessons(Array.isArray(lessonRows) ? lessonRows : []);
         setShowcase('ready');
       })
       .catch((cause) => {
@@ -217,6 +222,27 @@ export function LandingPage() {
     setActiveTab(0);
     setPreviewing(true);
     window.setTimeout(() => previewRef.current?.focus(), 0);
+  }
+
+  async function startDirectAudit(session: PublicLiveSession) {
+    setAuditBusy(true);
+    setAuditCode('');
+    setAuditError('');
+    setAuditDone(false);
+    try {
+      const joined = await apiClient.joinAuditSession(session.sessionId, {}, null);
+      sessionStorage.setItem(
+        `comclass.audit.${session.sessionId}`,
+        JSON.stringify({ wsToken: joined.wsToken, anonAlias: joined.anonAlias }),
+      );
+      setAuditTarget(session);
+      setAuditDone(true);
+    } catch {
+      setAuditTarget(session);
+      setAuditError('目前無法進入這堂課，請稍後再試');
+    } finally {
+      setAuditBusy(false);
+    }
   }
 
   return (
@@ -353,7 +379,7 @@ export function LandingPage() {
                 onRetry={loadShowcase}
               />
             ) : null}
-            {showcase === 'ready' && sessions.length === 0 ? (
+            {showcase === 'ready' && sessions.length === 0 && publicLessons.length === 0 ? (
               <EmptyState
                 title="精選內容即將推出"
                 description="先免費註冊，建立你的第一份公開教案"
@@ -398,10 +424,41 @@ export function LandingPage() {
                             申請旁聽
                           </button>
                         ) : (
-                          <span className="inline-flex min-h-12 items-center rounded-control bg-role-student px-4 text-title font-semibold text-on-accent">
+                          <button
+                            type="button"
+                            onClick={() => void startDirectAudit(session)}
+                            disabled={auditBusy}
+                            className="inline-flex min-h-12 items-center rounded-control bg-role-student px-4 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          >
                             直接進入
-                          </span>
+                          </button>
                         )}
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : null}
+            {showcase === 'ready' && publicLessons.length > 0 ? (
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {publicLessons.slice(0, 6).map((lesson) => (
+                  <Card key={lesson.id} className="overflow-hidden p-0">
+                    <div className="cover-band-shade flex h-[68px] items-center justify-between gap-2 bg-text-primary px-4">
+                      <span className="text-meta font-bold text-on-accent">{lesson.subject}</span>
+                      <Chip>{lesson.gradeBand}</Chip>
+                    </div>
+                    <div className="p-4">
+                      <p className="text-title font-bold text-text-primary">{lesson.title}</p>
+                      <p className="mt-1 text-meta text-text-secondary">
+                        {LICENSE_LABELS[lesson.contentLicense] ?? lesson.contentLicense}
+                      </p>
+                      <div className="mt-3">
+                        <Link
+                          to="/login"
+                          className="inline-flex min-h-12 items-center rounded-control border border-border-control px-4 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                        >
+                          免費註冊後開啟
+                        </Link>
                       </div>
                     </div>
                   </Card>
@@ -450,25 +507,29 @@ export function LandingPage() {
             </p>
           ) : (
             <>
-              <CodeInput
-                value={auditCode}
-                onChange={setAuditCode}
-                invalid={auditError !== ''}
-                describedBy={auditError ? 'audit-code-error' : undefined}
-              />
+              {auditTarget?.auditRequired ? (
+                <CodeInput
+                  value={auditCode}
+                  onChange={setAuditCode}
+                  invalid={auditError !== ''}
+                  describedBy={auditError ? 'audit-code-error' : undefined}
+                />
+              ) : null}
               {auditError ? (
                 <p id="audit-code-error" role="alert" className="text-meta text-accent-warn">
                   {auditError}
                 </p>
               ) : null}
-              <button
-                type="button"
-                disabled={auditBusy || auditCode.length !== 6}
-                onClick={() => void submitAudit()}
-                className="inline-flex min-h-12 items-center justify-center rounded-control bg-role-student px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {auditBusy ? '驗證中…' : '驗證並進入旁聽'}
-              </button>
+              {auditTarget?.auditRequired ? (
+                <button
+                  type="button"
+                  disabled={auditBusy || auditCode.length !== 6}
+                  onClick={() => void submitAudit()}
+                  className="inline-flex min-h-12 items-center justify-center rounded-control bg-role-student px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {auditBusy ? '驗證中…' : '驗證並進入旁聽'}
+                </button>
+              ) : null}
             </>
           )}
         </div>

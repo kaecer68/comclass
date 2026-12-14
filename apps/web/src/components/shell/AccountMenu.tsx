@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, ChevronDown, LogOut } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context.js';
 import { roleBadgeClass, roleTheme } from '../../lib/role-theme.js';
@@ -18,6 +18,7 @@ const FOCUSABLE =
 export function AccountMenu() {
   const { user, org, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -62,6 +63,9 @@ export function AccountMenu() {
   const theme = roleTheme(user.role);
   const roleLabel = theme.label;
   const canSwitchToTeacher = user.role === 'super_admin' || user.role === 'org_admin';
+  const inTeacherWorkspace = location.pathname.startsWith('/teacher');
+  const switchPath = inTeacherWorkspace ? '/school' : '/teacher';
+  const switchLabel = inTeacherWorkspace ? '切換至校務治理' : '切換至教師工作台';
   const initial = user.displayName.slice(0, 1);
 
   function handleLogout() {
@@ -94,12 +98,12 @@ export function AccountMenu() {
         >
           {initial}
         </span>
-        <span className="max-w-24 truncate text-body font-bold text-text-primary">
+        <span className="max-w-16 truncate text-body font-bold text-text-primary sm:max-w-24">
           {user.displayName}
         </span>
         <span
           className={cx(
-            'hidden shrink-0 items-center rounded-full border-2 px-2.5 py-1 text-meta font-bold sm:inline-flex',
+            'inline-flex shrink-0 items-center rounded-full border-2 px-2 py-1 text-meta font-bold sm:px-2.5',
             roleBadgeClass(user.role),
           )}
         >
@@ -114,8 +118,8 @@ export function AccountMenu() {
           role="menu"
           aria-label="帳號選單"
           className={cx(
-            'absolute right-0 z-50 mt-2 w-full max-w-[320px] rounded-hero bg-surface-elevated p-3 shadow-overlay',
-            'inset-x-0 bottom-0 mt-0 max-h-[80dvh] overflow-y-auto md:inset-x-auto md:bottom-auto md:mt-2',
+            'fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-hero bg-surface-elevated p-3 shadow-overlay',
+            'md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-[320px] md:rounded-hero',
           )}
         >
           <div className="mb-2 rounded-tile bg-surface-panel p-3">
@@ -150,13 +154,13 @@ export function AccountMenu() {
 
           {canSwitchToTeacher ? (
             <Link
-              to="/teacher"
+              to={switchPath}
               role="menuitem"
               onClick={() => setOpen(false)}
               className="flex min-h-12 items-center gap-2 rounded-control px-3 text-title font-semibold text-text-primary hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
             >
               <AppIcon icon={ArrowLeftRight} />
-              切換至教師工作台
+              {switchLabel}
             </Link>
           ) : null}
 

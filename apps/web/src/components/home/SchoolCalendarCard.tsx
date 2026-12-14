@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PublicCalendarEvent } from '@comclass/contracts';
-import { apiClient, getErrorMessage } from '../../lib/api-client.js';
+import type { PublicCalendarEvent, SchoolCalendarEvent } from '@comclass/contracts';
+import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { Chip } from '../ui/Chip.js';
 import { EmptyState, ErrorState, Skeleton } from '../ui/StateViews.js';
 
@@ -17,17 +17,37 @@ function dateParts(value: string): { month: string; day: string } {
  * 學校行事曆（R1 視覺規格 §5.9）。
  * 資料：GET /api/v1/public/calendar；最多顯示 5 筆。
  */
+type CalendarEventItem = Pick<
+  PublicCalendarEvent,
+  'id' | 'title' | 'category' | 'startAt' | 'location'
+>;
+
+function toCalendarItem(
+  event: PublicCalendarEvent | SchoolCalendarEvent,
+): CalendarEventItem {
+  return {
+    id: event.id,
+    title: event.title,
+    category: event.category,
+    startAt: event.startAt,
+    location: event.location,
+  };
+}
+
 export function SchoolCalendarCard() {
-  const [events, setEvents] = useState<PublicCalendarEvent[]>([]);
+  const [events, setEvents] = useState<CalendarEventItem[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
     setState('loading');
-    void apiClient
-      .listPublicCalendarEvents({}, null)
+    const token = getToken();
+    const request = token
+      ? apiClient.listCalendarEvents({}, token)
+      : apiClient.listPublicCalendarEvents({}, null);
+    void request
       .then((rows) => {
-        setEvents(Array.isArray(rows) ? rows : []);
+        setEvents(Array.isArray(rows) ? rows.map(toCalendarItem) : []);
         setState('ready');
       })
       .catch((cause) => {
