@@ -146,6 +146,14 @@ describe('課堂視訊：預檢區與加入流程', () => {
     expect(FakeRoom.instances.length).toBe(0);
   });
 
+  it('狀態文案只說已發布的裝置，不把關閉的麥克風說成已發布', async () => {
+    renderPanel();
+    await joinRoom(true);
+
+    expect(screen.getByText('已發布攝影機；麥克風關閉。')).toBeInTheDocument();
+    expect(screen.queryByText('已發布攝影機與麥克風；錄影會錄下這個房間。')).toBeNull();
+  });
+
   it('立即加入後才連線並出現控制列', async () => {
     renderPanel();
     await joinRoom(true);
