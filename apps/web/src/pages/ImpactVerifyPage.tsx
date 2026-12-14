@@ -148,7 +148,7 @@ export function ImpactVerifyPage({ id }: { id: string }) {
                   ['不重複學生人數', `${metrics.distinctStudents ?? 0} 人`],
                   ['使用教案數', `${metrics.distinctLessons ?? 0} 份`],
                   ['累計有效時長', `${metrics.totalMinutes ?? 0} 分鐘`],
-                  ['跨機構 Fork 次數', `${metrics.crossOrgForks ?? 0} 次`],
+                  ['跨校引用次數', `${metrics.crossOrgForks ?? 0} 次`],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-border-subtle p-3">
                     <dt className="text-xs text-text-secondary">{label}</dt>

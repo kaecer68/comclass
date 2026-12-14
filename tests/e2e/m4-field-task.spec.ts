@@ -52,7 +52,7 @@ test('M4 field task broadcast from lead console to field node', async ({ browser
   });
   const { wsToken } = await enter.json();
 
-  // 教師中控台
+  // 教師授課畫面
   const leadCtx = await browser.newContext();
   const lead = await leadCtx.newPage();
   await lead.addInitScript(

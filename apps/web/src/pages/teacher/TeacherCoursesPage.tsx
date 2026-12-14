@@ -107,7 +107,7 @@ export function TeacherCoursesPage() {
               </p>
               {course.enrollCode ? (
                 <p className="mt-3 rounded-xl bg-surface-panel px-3 py-3 font-mono text-lg">
-                  加入代碼：{course.enrollCode}
+                  班級加入碼：{course.enrollCode}
                 </p>
               ) : null}
               <div className="mt-3 flex flex-wrap gap-2">

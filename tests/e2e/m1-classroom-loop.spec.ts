@@ -34,20 +34,20 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
     .fill('請寫下你觀察到的現象');
   await teacher.getByRole('button', { name: '新增共筆白板' }).click();
   await teacher.getByRole('button', { name: '新增分組白板' }).click();
-  await teacher.getByLabel('教師備註（不傳送給大屏／學生）').first().fill('機密教師備註');
+  await teacher.getByLabel('教師備註（不傳送給投影畫面／學生）').first().fill('機密教師備註');
   await teacher.getByRole('button', { name: '儲存並開課' }).click();
   await expect(teacher).toHaveURL(/\/sessions\/[^/]+\/lead$/);
-  await expect(teacher.getByText(/配對碼/)).toBeVisible();
+  await expect(teacher.getByText(/投影配對碼/)).toBeVisible();
 
   const leadText = await teacher.locator('body').innerText();
-  const pairingCode = leadText.match(/配對碼 (\d{6})/)?.[1];
-  const joinCode = leadText.match(/進班碼 ([A-Z0-9]{6})/)?.[1];
+  const pairingCode = leadText.match(/投影配對碼 (\d{6})/)?.[1];
+  const joinCode = leadText.match(/課堂代碼 ([A-Z0-9]{6})/)?.[1];
   expect(pairingCode).toBeTruthy();
   expect(joinCode).toBeTruthy();
 
   await projector.goto('/projector');
-  await projector.getByLabel('配對碼').fill(pairingCode!);
-  await projector.getByRole('button', { name: '連線大屏' }).click();
+  await projector.getByLabel('投影配對碼').fill(pairingCode!);
+  await projector.getByRole('button', { name: '連線投影畫面' }).click();
   await expect(projector).toHaveURL(/\/sessions\/[^/]+\/projector$/);
   await expect(projector.locator('[data-theme="projector"]')).toBeVisible();
 
@@ -56,7 +56,7 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
     [studentB, '李小華'],
   ] as const) {
     await page.goto('/join');
-    await page.getByLabel('進班碼').fill(joinCode!);
+    await page.getByLabel('課堂代碼').fill(joinCode!);
     await page.getByLabel('姓名或暱稱').fill(name);
     await page.getByRole('button', { name: '進班' }).click();
     await expect(page).toHaveURL(/\/sessions\/[^/]+\/student$/);
@@ -70,11 +70,11 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
 
   await teacher.getByRole('tab', { name: /授課/ }).click();
   await teacher.getByRole('button', { name: /即時測驗/ }).click();
-  await teacher.getByRole('button', { name: '全域鎖屏' }).click();
-  await expect(studentA.getByText(/專心看大屏/)).toBeVisible();
-  await expect(studentB.getByText(/專心看大屏/)).toBeVisible();
-  await teacher.getByRole('button', { name: '解除鎖屏' }).click();
-  await expect(studentA.getByText(/專心看大屏/)).toBeHidden();
+  await teacher.getByRole('button', { name: '鎖定學生畫面' }).click();
+  await expect(studentA.getByText(/專心看投影畫面/)).toBeVisible();
+  await expect(studentB.getByText(/專心看投影畫面/)).toBeVisible();
+  await teacher.getByRole('button', { name: '解除鎖定' }).click();
+  await expect(studentA.getByText(/專心看投影畫面/)).toBeHidden();
 
   await teacher.getByRole('button', { name: '3 共筆白板', exact: true }).click();
   await expect(teacher.getByTestId('whiteboard-panel')).toBeVisible();
@@ -103,7 +103,7 @@ test('M1 四終端單教室閉環與隱私投影', async ({ browser }) => {
   await studentB.getByRole('button', { name: '送出答案' }).click();
   await expect(teacher.getByText('李小華').first()).toBeVisible();
 
-  await teacher.getByRole('button', { name: '匿廣播' }).first().click();
+  await teacher.getByRole('button', { name: '匿名投影分享' }).first().click();
   await expect(projector.getByText('S-01')).toBeVisible();
   await expect(projector.locator('body')).not.toContainText('王小明');
 

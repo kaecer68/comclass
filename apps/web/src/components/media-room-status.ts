@@ -35,10 +35,10 @@ export function teacherMediaPresence(
 
 export function viewerMediaStatusText(presence: TeacherMediaPresence): string {
   if (presence === 'absent') {
-    return '等待老師加入音視訊；老師上線後會自動顯示。';
+    return '等待老師加入視訊；老師上線後會自動顯示。';
   }
   if (presence === 'joined') {
-    return '老師已加入音視訊，正在等待老師開啟攝影機／麥克風。';
+    return '老師已加入視訊，正在等待老師開啟攝影機／麥克風。';
   }
-  return '老師已在音視訊中；你目前是旁聽，若要發言請按「請求發言」。';
+  return '老師已在視訊中；你目前是旁聽，若要發言請按「申請開麥發言」。';
 }

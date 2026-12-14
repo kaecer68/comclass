@@ -83,7 +83,7 @@ describe('student and parent portals', () => {
     );
 
     render(withAuth('student', <StudentCoursesPage />));
-    fireEvent.change(screen.getByLabelText('班級代碼'), { target: { value: 'abc123' } });
+    fireEvent.change(screen.getByLabelText('班級加入碼'), { target: { value: 'abc123' } });
     fireEvent.click(screen.getByRole('button', { name: '加入班級' }));
 
     await waitFor(() => expect(screen.getByText('已加入班級')).toBeInTheDocument());

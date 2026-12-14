@@ -65,7 +65,7 @@ export const ProjectorViewSchema = z.enum([
   'spotlight',
   'field_stream',
   'field_map',
-  /** 停止投影：大屏不顯示任何課堂內容 */
+  /** 停止投影：投影畫面不顯示任何課堂內容 */
   'blank',
 ]);
 

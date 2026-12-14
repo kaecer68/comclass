@@ -323,7 +323,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
   function attachCodeToBlock(code: string) {
     if (!selectedBlockId) {
-      toast.show({ title: '請先在下方點「選取」要掛課綱碼的積木', variant: 'error' });
+      toast.show({ title: '請先在下方點「選取」要掛課綱碼的教學活動', variant: 'error' });
       return;
     }
     setBlocks((current) =>
@@ -353,7 +353,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
     if (block.type !== 'inquiry_task') return;
     const topic = block.payload.prompt?.trim() || title.trim();
     if (!topic) {
-      toast.show({ title: '請先填積木題目或教案標題', variant: 'error' });
+      toast.show({ title: '請先填教學活動標題或教案標題', variant: 'error' });
       return;
     }
     setScaffoldBusyBlockId(block.id);
@@ -393,7 +393,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       return null;
     }
     if (requireBlocks && blocks.length === 0) {
-      toast.show({ title: '至少需要一個積木才能開課', variant: 'error' });
+      toast.show({ title: '至少需要一個教學活動才能開課', variant: 'error' });
       return null;
     }
     return {
@@ -494,7 +494,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
         {forkedFromId ? (
           <p className="mt-4 rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold">
-            此教案衍生自上游教案；授權條款受相容性約束，儲存時將驗證（BY-SA／NC-SA 不得放寬）。
+            此教案改編自上游教案；授權條款受相容性約束，儲存時將驗證（BY-SA／NC-SA 不得放寬）。
           </p>
         ) : null}
         <div className="mt-5 grid gap-4 md:grid-cols-5">
@@ -595,7 +595,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           <div>
             <h2 className="text-xl font-bold">108 課綱對齊</h2>
             <p className="mt-1 text-sm text-text-secondary">
-              搜尋領綱條目，掛到下方選取的教學積木；向量模式由 bge-m3 提供語意檢索。
+              搜尋課綱條目，掛到下方選取的教學活動；可切換「語意檢索」與「詞彙檢索」。
             </p>
           </div>
           {curriculumMode ? (
@@ -631,7 +631,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                     <p className="mt-1 text-sm text-text-secondary">{item.text}</p>
                   </div>
                   <Button variant="ghost" onClick={() => attachCodeToBlock(item.code)}>
-                    掛到選取積木
+                    掛到選取的教學活動
                   </Button>
                 </div>
               </li>
@@ -646,8 +646,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
       {forks.length > 0 ? (
         <GlassPanel className="mt-4 rounded-2xl p-5">
-          <h2 className="text-xl font-bold">衍生溯源</h2>
-          <p className="mt-1 text-sm text-text-secondary">這份教案被下列教案衍生（授權鏈已驗證）。</p>
+          <h2 className="text-xl font-bold">教案改編紀錄</h2>
+          <p className="mt-1 text-sm text-text-secondary">這份教案被下列教案改編（改編紀錄已驗證）。</p>
           <ul className="mt-3 grid gap-2">
             {forks.map((fork) => (
               <li key={fork.id} className="rounded-xl bg-surface-panel p-3 text-sm">
@@ -664,7 +664,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
       <section className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-bold">
-            教學積木 <span className="text-base font-normal text-text-secondary">共 {blocks.length} 個積木</span>
+            教學活動 <span className="text-base font-normal text-text-secondary">共 {blocks.length} 個教學活動</span>
           </h2>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => appendBlock(makePresentation())}>
@@ -749,7 +749,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
 
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 text-sm font-semibold">
-                  積木標題
+                  教學活動標題
                   <input
                     className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
                     value={block.title}
@@ -757,7 +757,7 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
                   />
                 </label>
                 <label className="grid gap-1 text-sm font-semibold">
-                  教師備註（不傳送給大屏／學生）
+                  教師備註（不傳送給投影畫面／學生）
                   <input
                     className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-base font-normal"
                     value={block.teacherOnlyNotes ?? ''}

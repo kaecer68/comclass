@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
@@ -8,27 +9,28 @@ import {
   viewerMediaStatusText,
   type TeacherMediaPresence,
 } from './media-room-status.js';
+import { AppIcon } from './AppIcon.js';
 
 export interface MediaRoomPanelProps {
   sessionId: string;
   sessionStatus: string;
   sessionToken?: string;
-  /** 學生旁聽時的發言權流程；提供後會在音視訊畫面顯示「請求發言」。 */
+  /** 學生旁聽時的開麥申請流程；提供後會在視訊畫面顯示「申請開麥發言」。 */
   onRequestSpeaking?: () => void;
   /** 是否已取得發言權 */
   speakingAllowed?: boolean;
   /** 是否已送出發言請求 */
   speakingRequested?: boolean;
-  /** 音視訊 stage 狀態改變時通知外層，讓教師切到其他分區時仍能看到進行中提示。 */
+  /** 視訊 stage 狀態改變時通知外層，讓教師切到其他分區時仍能看到進行中提示。 */
   onStageChange?: (stage: MediaStage) => void;
   /**
    * 通知外層目前實際可不可以發言。
-   * null 代表尚未加入音視訊、還不知道 LiveKit 權限。
+   * null 代表尚未加入視訊、還不知道 LiveKit 權限。
    */
   onSpeakingAllowedChange?: (allowed: boolean | null) => void;
 }
 
-/** 音視訊畫面狀態：未加入 → 專注 stage → 縮小回課堂 */
+/** 視訊畫面狀態：未加入 → 專注 stage → 縮小回課堂 */
 export type MediaStage = 'idle' | 'focused' | 'minimized';
 
 /** 已掛載的遠端軌：記錄掛載者，才能在參與者離線時只移除該參與者自己的畫面。 */
@@ -37,11 +39,11 @@ interface MountedRemoteTrack {
   element: HTMLElement;
 }
 
-const LEAVE_HINT = '離開音視訊後仍會留在這堂課，隨時可以重新加入。';
+const LEAVE_HINT = '離開視訊後仍會留在這堂課，隨時可以重新加入。';
 
 /**
- * 課堂音視訊：加入後進入專注 stage（遠端主畫面＋自己的小窗），
- * 可隨時縮小回課堂並用媒體條重新放大。離開音視訊不會離開課堂。
+ * 課堂視訊：加入後進入專注 stage（遠端主畫面＋自己的小窗），
+ * 可隨時縮小回課堂並用媒體條重新放大。離開視訊不會離開課堂。
  */
 export function MediaRoomPanel({
   sessionId,
@@ -117,7 +119,7 @@ export function MediaRoomPanel({
     leaveConfirmRef.current?.focus();
   }, [confirmingLeave]);
 
-  // 課堂結束時自動離開音視訊房間，避免留下無用的連線與畫面。
+  // 課堂結束時自動離開視訊房間，避免留下無用的連線與畫面。
   useEffect(() => {
     if (sessionStatus !== 'ended') return;
     if (!roomRef.current) return;
@@ -287,7 +289,7 @@ export function MediaRoomPanel({
       }
     } catch (cause) {
       setError(getErrorMessage(cause));
-      toast.show({ title: '無法加入音視訊', description: getErrorMessage(cause), variant: 'error' });
+      toast.show({ title: '無法加入視訊', description: getErrorMessage(cause), variant: 'error' });
       roomRef.current?.disconnect();
       roomRef.current = null;
       setStage('idle');
@@ -340,13 +342,13 @@ export function MediaRoomPanel({
     : canPublish
       ? micEnabled || cameraEnabled
         ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
-        : '你已取得發言權，可以自己開啟麥克風或攝影機。'
+        : '你已取得開麥權限，可以自己開啟麥克風或攝影機。'
       : viewerMediaStatusText(teacherPresence);
 
   const leaveConfirm = (
     <div
       role="alertdialog"
-      aria-label="確認離開音視訊"
+      aria-label="確認離開視訊"
       className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-panel px-3 py-2"
     >
       <p className="text-sm font-semibold text-text-primary">{LEAVE_HINT}</p>
@@ -360,6 +362,7 @@ export function MediaRoomPanel({
           ref={leaveConfirmRef}
           onClick={leave}
         >
+          <AppIcon icon={PhoneOff} />
           確定離開
         </Button>
       </div>
@@ -369,8 +372,8 @@ export function MediaRoomPanel({
   if (sessionStatus === 'ended') {
     return (
       <GlassPanel className="rounded-2xl p-4">
-        <h2 className="text-lg font-bold">課堂音視訊</h2>
-        <p className="mt-2 text-sm text-text-secondary">課堂已結束，音視訊房間已關閉。</p>
+        <h2 className="text-lg font-bold">課堂視訊畫面</h2>
+        <p className="mt-2 text-sm text-text-secondary">課堂已結束，視訊房間已關閉。</p>
       </GlassPanel>
     );
   }
@@ -385,7 +388,7 @@ export function MediaRoomPanel({
         ref={stageRef}
         role="dialog"
         aria-modal="true"
-        aria-label="音視訊專注模式"
+        aria-label="視訊全螢幕模式"
         tabIndex={-1}
         hidden={stage !== 'focused'}
         className={
@@ -397,7 +400,7 @@ export function MediaRoomPanel({
         {stage === 'focused' ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-glass px-3 py-2 backdrop-blur-[20px]">
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-bold">音視訊專注模式</h2>
+              <h2 className="truncate text-lg font-bold">視訊全螢幕模式</h2>
               <p className="text-sm text-text-secondary" role="status" aria-live="polite">
                 {statusText}
               </p>
@@ -434,6 +437,7 @@ export function MediaRoomPanel({
                 disabled={!canPublish}
                 onClick={() => void toggleMicrophone()}
               >
+                <AppIcon icon={micEnabled ? MicOff : Mic} />
                 {micEnabled ? '關閉麥克風' : '開啟麥克風'}
               </Button>
               <Button
@@ -442,20 +446,22 @@ export function MediaRoomPanel({
                 disabled={!canPublish}
                 onClick={() => void toggleCamera()}
               >
+                <AppIcon icon={cameraEnabled ? VideoOff : Video} />
                 {cameraEnabled ? '關閉攝影機' : '開啟攝影機'}
               </Button>
               {onRequestSpeaking ? (
                 speakingGranted ? (
                   <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
-                    已開啟發言權
+                    麥克風已開啟，可以發言
                   </span>
                 ) : speakingRequested ? (
                   <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
-                    已送出發言請求，等待老師回應
+                    已送出開麥申請，等待老師回應
                   </span>
                 ) : (
                   <Button variant="secondary" className="min-h-12" onClick={onRequestSpeaking}>
-                    請求發言
+                    <AppIcon icon={Mic} />
+                    申請開麥發言
                   </Button>
                 )
               ) : null}
@@ -464,7 +470,8 @@ export function MediaRoomPanel({
                 className="min-h-12"
                 onClick={() => setConfirmingLeave(true)}
               >
-                離開音視訊
+                <AppIcon icon={PhoneOff} />
+                離開視訊
               </Button>
             </div>
             {!canPublish ? (
@@ -486,9 +493,10 @@ export function MediaRoomPanel({
       {stage === 'idle' ? (
         <GlassPanel className="rounded-2xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">課堂音視訊</h2>
+            <h2 className="text-lg font-bold">課堂視訊畫面</h2>
             <Button className="min-h-12" disabled={joining} onClick={() => void join()}>
-              {joining ? '加入中…' : '加入音視訊'}
+              <AppIcon icon={Video} />
+              {joining ? '加入中…' : '加入視訊'}
             </Button>
           </div>
           <p className="mt-2 text-sm text-text-secondary" role="status" aria-live="polite">
@@ -502,21 +510,23 @@ export function MediaRoomPanel({
         <GlassPanel className="rounded-2xl p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-base font-bold">音視訊進行中</h2>
+              <h2 className="text-base font-bold">視訊進行中</h2>
               <p className="text-sm text-text-secondary" role="status" aria-live="polite">
                 {statusText}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" className="min-h-12" onClick={() => setStage('focused')}>
-                放大回音視訊
+                <AppIcon icon={Video} />
+                回到視訊
               </Button>
               <Button
                 variant="danger"
                 className="min-h-12"
                 onClick={() => setConfirmingLeave(true)}
               >
-                離開音視訊
+                <AppIcon icon={PhoneOff} />
+                離開視訊
               </Button>
             </div>
           </div>

@@ -101,7 +101,7 @@ test('M4 four-role closed loop', async ({ browser, request }) => {
     })
   ).json();
 
-  // 5) 教師中控台指派外景任務
+  // 5) 教師授課畫面指派外景任務
   const leadCtx = await browser.newContext();
   const lead = await leadCtx.newPage();
   await lead.addInitScript(

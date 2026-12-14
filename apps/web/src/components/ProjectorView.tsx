@@ -19,7 +19,7 @@ const WhiteboardPanel = lazy(() =>
 );
 
 /**
- * 大屏版面：projector 是真正的大屏頁面，preview 是教師中控台內的縮放預覽。
+ * 投影畫面版面：projector 是真正的教室大螢幕頁面，preview 是教師授課畫面內的縮放預覽。
  */
 export type ProjectorVariant = 'projector' | 'preview';
 
@@ -27,7 +27,7 @@ export interface ProjectorViewProps {
   state: ProjectedRoomState;
   whiteboardToken?: string;
   whiteboards?: WhiteboardDocumentsResponse | null;
-  /** preview 會讓版面填滿外框，讓教師端可以用縮放預覽大屏。 */
+  /** preview 會讓版面填滿外框，讓教師端可以用縮放預覽投影畫面。 */
   variant?: ProjectorVariant;
 }
 
@@ -58,12 +58,12 @@ export function ProjectorView({
         .join('　')
     : '';
 
-  // 停止投影：大屏不再顯示任何課堂內容，只留一個明確的空白狀態。
+  // 暫停投影：教室大螢幕不再顯示任何課堂內容，只留一個明確的空白狀態。
   if (state.projectorView === 'blank') {
     return (
       <div data-theme="projector" data-testid="projector-blank" className={rootClass}>
         <div className="grid h-full w-full place-items-center p-8">
-          <p className="text-[32px] font-semibold text-text-secondary">投影已停止</p>
+          <p className="text-[32px] font-semibold text-text-secondary">投影畫面已暫停</p>
         </div>
       </div>
     );
@@ -75,7 +75,7 @@ export function ProjectorView({
         <span className="text-[32px] font-bold">{block?.title ?? '等待課堂開始'}</span>
         <div className="flex flex-wrap items-center gap-6 text-[32px] font-semibold">
           {countdown ? <span>倒數 {countdown}</span> : null}
-          {state.joinCode ? <span>進班碼 {state.joinCode}</span> : null}
+          {state.joinCode ? <span>課堂代碼 {state.joinCode}</span> : null}
           {state.observerCount > 0 ? (
             <span>本課有 {state.observerCount} 位觀課者</span>
           ) : null}
@@ -131,7 +131,7 @@ export function ProjectorView({
                             documentName={document.documentName}
                             token={whiteboardToken}
                             readOnly
-                            userName="大屏"
+                            userName="投影畫面"
                           />
                         </Suspense>
                       ) : (
@@ -144,7 +144,7 @@ export function ProjectorView({
                         (document) => document.blockId === block.id,
                       )}
                       token={whiteboardToken}
-                      userName="大屏"
+                      userName="投影畫面"
                     />
                   )
                 ) : (

@@ -111,8 +111,8 @@ export function TeacherDashboardPage() {
                 </span>
                 <span>
                   {focus.status === 'pre_class'
-                    ? '課堂已建立，進中控台後按「開始上課」。'
-                    : '學生已可進入，進中控台掌握目前內容與發言權。'}
+                    ? '課堂已建立，進入教室後按「開始上課」。'
+                    : '學生已可進入，進入教室掌握目前內容與發言權。'}
                 </span>
               </div>
             ) : (
@@ -123,7 +123,7 @@ export function TeacherDashboardPage() {
             busyId === focus?.id
               ? '處理中…'
               : focus
-                ? '進入中控台'
+                ? '進入教室'
                 : '查看課堂'
           }
           onPrimary={() => {
@@ -143,7 +143,7 @@ export function TeacherDashboardPage() {
           <GlassPanel className="rounded-2xl p-4">
             <p className="text-sm font-semibold">這堂課還沒開始</p>
             <p className="mt-1 text-sm text-text-secondary">
-              進中控台後按「開始上課」，學生端才會看到可進入的課堂。
+              進入教室後按「開始上課」，學生端才會看到可進入的課堂。
             </p>
             <Button
               className="mt-3 min-h-12"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Eye, Play, Square } from 'lucide-react';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   ProjectedRoomState,
@@ -8,10 +9,11 @@ import type {
 } from '@comclass/contracts';
 import { ProjectorView as ProjectorScreen } from './ProjectorView.js';
 import { isProjecting, projectorContentLabel, projectorPreviewState } from './projector-status.js';
+import { AppIcon } from './AppIcon.js';
 
 export interface ProjectorStatusPanelProps {
   state: ProjectedRoomState;
-  /** 切換大屏投影內容。 */
+  /** 切換投影畫面內容。 */
   onSetView: (view: ProjectorView) => void;
   /** 課堂已結束時停用控制。 */
   disabled?: boolean;
@@ -21,8 +23,8 @@ export interface ProjectorStatusPanelProps {
 }
 
 /**
- * 教師端的大屏投影狀態：隨時顯示「大屏正在投影：<目前內容>」，
- * 並提供停止投影與預覽大屏。這個區塊放在分區頁籤之外，
+ * 教師端的投影畫面狀態：隨時顯示「投影畫面正在顯示：<目前內容>」，
+ * 並提供暫停投影畫面與預覽投影。這個區塊放在分區頁籤之外，
  * 切到其他分頁時仍然看得到目前投影狀態。
  */
 export function ProjectorStatusPanel({
@@ -44,13 +46,13 @@ export function ProjectorStatusPanel({
       >
         <div className="min-w-0">
           <p className="font-semibold">
-            {projecting ? '大屏正在投影：' : '大屏已停止投影：'}
+            {projecting ? '投影畫面正在顯示：' : '投影畫面已暫停：'}
             {projectorContentLabel(state)}
           </p>
           <p className="text-sm text-text-secondary">
             {projecting
-              ? '大屏正在播放上面的內容；切換分頁不會影響投影。'
-              : '大屏目前是空白畫面，學生端看不到任何課堂內容。'}
+              ? '投影畫面正在播放上面的內容；切換分頁不會影響投影。'
+              : '投影畫面已暫停（學生平板仍可瀏覽教材；如需暫停學生操作請按「鎖定學生畫面」）。'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -59,7 +61,8 @@ export function ProjectorStatusPanel({
             className="min-h-12"
             onClick={() => setPreviewing(true)}
           >
-            預覽大屏
+            <AppIcon icon={Eye} />
+            預覽投影
           </Button>
           {projecting ? (
             <Button
@@ -68,7 +71,8 @@ export function ProjectorStatusPanel({
               disabled={disabled}
               onClick={() => onSetView('blank')}
             >
-              停止投影
+              <AppIcon icon={Square} />
+              暫停投影畫面
             </Button>
           ) : (
             <Button
@@ -76,6 +80,7 @@ export function ProjectorStatusPanel({
               disabled={disabled}
               onClick={() => onSetView('block')}
             >
+              <AppIcon icon={Play} />
               開始投影
             </Button>
           )}
@@ -94,7 +99,7 @@ export function ProjectorStatusPanel({
 }
 
 /**
- * 大屏預覽：把大屏畫面縮放後放在對話框裡，
+ * 投影預覽：把投影畫面縮放後放在對話框裡，
  * 不用離開教師目前的工作區，也不會影響真正的投影。
  */
 export function ProjectorPreviewDialog({
@@ -128,12 +133,12 @@ export function ProjectorPreviewDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="大屏預覽"
+      aria-label="投影預覽"
       className="fixed inset-0 z-50 grid place-items-center bg-surface-glass p-4 backdrop-blur-[20px]"
     >
       <div className="flex max-h-[90vh] w-full max-w-6xl flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">大屏預覽</h2>
+          <h2 className="text-lg font-bold">投影預覽</h2>
           <Button
             variant="secondary"
             className="min-h-12"

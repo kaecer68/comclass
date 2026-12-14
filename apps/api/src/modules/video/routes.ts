@@ -255,7 +255,7 @@ export function registerVideoRoutes(
         const session = sessionRows[0];
         if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
         if (session.status === 'ended') {
-          throw new AppError('CONFLICT', '課堂已結束，無法加入音視訊', 409);
+          throw new AppError('CONFLICT', '課堂已結束，無法加入視訊', 409);
         }
         let participant;
         if (sessionClaims?.participantId) {
@@ -288,7 +288,7 @@ export function registerVideoRoutes(
           participant = rows[0];
         }
         if (!participant) {
-          throw new AppError('FORBIDDEN', '請先進入課堂再開啟音視訊', 403);
+          throw new AppError('FORBIDDEN', '請先進入課堂再開啟視訊', 403);
         }
         const teacherRole = participant.nodeRole === 'lead' || participant.nodeRole === 'co_teacher';
         const canPublish =

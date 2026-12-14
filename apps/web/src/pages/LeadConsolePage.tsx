@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Images, Lock, LockOpen, Map as MapIcon, Presentation, Share2 } from 'lucide-react';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   AiTutorSettings,
@@ -21,6 +22,7 @@ import { MediaRoomPanel, type MediaStage } from '../components/MediaRoomPanel.js
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { SessionTabs, type SessionTabPanel } from '../components/session/SessionTabs.js';
 import { ProjectorStatusPanel } from '../components/ProjectorStatusPanel.js';
+import { AppIcon } from '../components/AppIcon.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -29,6 +31,7 @@ const WhiteboardPanel = lazy(() =>
 );
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { useCountdown } from '../lib/use-countdown.js';
+import { SESSION_STATUS_LABELS } from '../lib/status-labels.js';
 
 export interface LeadConsoleViewProps {
   state: ProjectedRoomState;
@@ -48,15 +51,16 @@ function orderedBlocks(state: ProjectedRoomState) {
   return [...state.blocksSummary].sort((left, right) => left.order - right.order);
 }
 
-const STATUS_LABELS: Record<ProjectedRoomState['status'], string> = {
-  scheduled: '待開始',
-  pre_class: '課前預習',
-  live: '進行中',
-  paused: '暫停',
-  ended: '已下課 · 唯讀',
-};
+/**
+ * 課堂狀態標籤：全站共用 status-labels 的同一份對照，
+ * 只有「已下課」多一個唯讀註記，避免各頁各寫一套。
+ */
+function statusLabel(status: ProjectedRoomState['status']): string {
+  const base = SESSION_STATUS_LABELS[status];
+  return status === 'ended' ? `${base} · 唯讀` : base;
+}
 
-/** 教師中控台分區 */
+/** 授課畫面分區 */
 const LEAD_TAB_IDS = ['teaching', 'students', 'media', 'recording', 'field'] as const;
 type LeadTabId = (typeof LEAD_TAB_IDS)[number];
 
@@ -219,9 +223,9 @@ export function LeadConsoleView({
   const countdown = useCountdown(state.timer);
   const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
-  /** 目前所在的教師中控台分區；預設停在授課，不會自動跳到音視訊。 */
+  /** 目前所在的授課畫面分區；預設停在授課，不會自動跳到課堂視訊。 */
   const [activeTab, setActiveTab] = useState<LeadTabId>('teaching');
-  /** 音視訊目前是否已加入；切到其他分區時仍需顯示進行中提示。 */
+  /** 課堂視訊目前是否已加入；切到其他分區時仍需顯示進行中提示。 */
   const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
 
   function changeTab(id: string) {
@@ -261,7 +265,7 @@ export function LeadConsoleView({
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      // 分頁列用左右方向鍵切換分區，不要同時切換積木。
+      // 分頁列用左右方向鍵切換分區，不要同時切換教學活動。
       if (target instanceof HTMLElement && target.closest('[role="tablist"]')) return;
       const blocks = orderedBlocks(state);
       const index = blocks.findIndex((block) => block.id === state.activeBlockId);
@@ -287,7 +291,36 @@ export function LeadConsoleView({
   const raisedHands = state.participants.filter((participant) => participant.handRaised);
   const submissions = state.submissions ?? [];
   const readOnly = state.status === 'ended';
-  const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
+  /**
+   * 頁首標題優先顯示「班級・教案」名稱；取不到名稱才退回課堂代碼，
+   * 讓教師一眼看出自己在哪一堂課而不是只看到一串代碼。
+   */
+  const [sessionLabel, setSessionLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+    let cancelled = false;
+    void apiClient
+      .listSessions({}, token)
+      .then((rows) => {
+        if (cancelled) return;
+        const row = rows.find((item) => item.id === state.sessionId);
+        const parts = [row?.courseName, row?.lessonTitle].filter(
+          (value): value is string => Boolean(value && value.trim()),
+        );
+        setSessionLabel(parts.length > 0 ? parts.join('・') : null);
+      })
+      .catch(() => {
+        if (!cancelled) setSessionLabel(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.sessionId]);
+
+  const sessionTitle =
+    sessionLabel ?? (state.joinCode ? `課堂代碼 ${state.joinCode}` : '課堂');
   const students = state.participants.filter((participant) => participant.role === 'student');
   const studentCount = students.length;
 
@@ -295,7 +328,7 @@ export function LeadConsoleView({
     {
       id: 'teaching',
       label: '授課',
-      hint: '授課控制：目前內容、白板、全域鎖屏、匿名與計時。',
+      hint: '授課控制：目前內容、白板、鎖定學生畫面、匿名與計時。',
       content: (
         <div className="grid gap-3">
           <GlassPanel className="rounded-2xl p-3">
@@ -306,7 +339,8 @@ export function LeadConsoleView({
                   disabled={readOnly}
                   onClick={() => onSendCommand('control.set_lock', { locked: !state.screenLocked })}
                 >
-                  {state.screenLocked ? '解除鎖屏' : '全域鎖屏'}
+                  <AppIcon icon={state.screenLocked ? LockOpen : Lock} />
+                  {state.screenLocked ? '解除鎖定' : '鎖定學生畫面'}
                 </Button>
                 <Button
                   variant="secondary"
@@ -344,9 +378,9 @@ export function LeadConsoleView({
               </div>
               <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
                 {countdown ? <span>倒數 {countdown}</span> : null}
-                <span>{STATUS_LABELS[state.status]}</span>
-                <span>配對碼 {state.pairingCode}</span>
-                <span>進班碼 {state.joinCode}</span>
+                <span>{statusLabel(state.status)}</span>
+                <span>投影配對碼 {state.pairingCode}</span>
+                <span>課堂代碼 {state.joinCode}</span>
                 {aiSettings ? (
                   <>
                     <label className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-panel px-3">
@@ -401,7 +435,7 @@ export function LeadConsoleView({
               <h2 className="text-lg font-bold">教學時間軸</h2>
               {readOnly ? (
                 <p className="mt-1 text-sm text-text-secondary">
-                  課後回放：可切換積木，作答與其他控制已停用。
+                  課後回放：可切換教學活動，作答與其他控制已停用。
                 </p>
               ) : null}
               <div className="mt-2 grid gap-2">
@@ -427,7 +461,7 @@ export function LeadConsoleView({
                 <span className="rounded-full bg-accent-live px-3 py-1 text-sm font-bold text-on-accent">
                   {state.observerCount > 0
                     ? `觀課 ${state.observerCount} 人`
-                    : STATUS_LABELS[state.status]}
+                    : statusLabel(state.status)}
                 </span>
               </div>
 
@@ -470,7 +504,7 @@ export function LeadConsoleView({
                   ) : null}
                 </div>
               ) : (
-                <p className="mt-4 text-text-secondary">尚未選擇積木</p>
+                <p className="mt-4 text-text-secondary">尚未選擇教學活動</p>
               )}
 
               {state.activeBlock?.type === 'quiz' ? (
@@ -499,7 +533,8 @@ export function LeadConsoleView({
                           })
                         }
                       >
-                        匿廣播
+                        <AppIcon icon={Share2} />
+                        匿名投影分享
                       </Button>
                     </div>
                   ))}
@@ -507,7 +542,7 @@ export function LeadConsoleView({
               </div>
               <h2 className="mt-5 text-lg font-bold">教師備註</h2>
               <p className="mt-2 whitespace-pre-wrap rounded-xl bg-surface-panel p-3 text-text-secondary">
-                {state.activeBlock?.teacherOnlyNotes ?? '此積木沒有教師備註'}
+                {state.activeBlock?.teacherOnlyNotes ?? '此教學活動沒有教師備註'}
               </p>
             </GlassPanel>
           </div>
@@ -581,8 +616,8 @@ export function LeadConsoleView({
     },
     {
       id: 'media',
-      label: '音視訊',
-      hint: '加入課堂音視訊；離開音視訊不會離開課堂。',
+      label: '課堂視訊',
+      hint: '加入課堂視訊；離開視訊不會離開課堂。',
       badge: mediaStage === 'idle' ? undefined : '進行中',
       content: (
         <div className="grid gap-3">
@@ -609,12 +644,12 @@ export function LeadConsoleView({
       id: 'field',
       label: '外景',
       hint: '指派外景任務並查看回傳素材。',
-      badge: '後續',
+      badge: '即將推出',
       content: (
         <div className="grid gap-3">
           <FieldPanel state={state} onSendCommand={onSendCommand} />
           <p className="rounded-2xl bg-surface-panel px-3 py-2 text-sm text-text-secondary">
-            外景任務指揮與素材瀑布流已可用；觀課者管理與公開觀課為後續里程碑，目前只顯示觀課人數。
+            外景任務指揮與素材照片牆已可用；觀課者管理與公開觀課即將推出，目前只顯示觀課人數。
           </p>
         </div>
       ),
@@ -642,13 +677,13 @@ export function LeadConsoleView({
                 role="status"
                 aria-live="polite"
               >
-                <p className="font-semibold">音視訊進行中</p>
+                <p className="font-semibold">視訊進行中</p>
                 <Button
                   variant="secondary"
                   className="min-h-12"
                   onClick={() => setActiveTab('media')}
                 >
-                  回到音視訊
+                  回到視訊
                 </Button>
               </div>
             </GlassPanel>
@@ -664,7 +699,7 @@ export function LeadConsoleView({
             panels={panels}
             activeTabId={activeTab}
             onTabChange={changeTab}
-            label="教師中控台分區"
+            label="授課畫面分區"
           />
         </div>
       }
@@ -941,19 +976,22 @@ function FieldPanel({
             variant="secondary"
             onClick={() => onSendCommand('control.set_view', { view: 'field_stream' })}
           >
-            大屏切瀑布流
+            <AppIcon icon={Images} />
+            投影切換：照片牆
           </Button>
           <Button
             variant="secondary"
             onClick={() => onSendCommand('control.set_view', { view: 'field_map' })}
           >
-            大屏切地圖
+            <AppIcon icon={MapIcon} />
+            投影切換：地圖
           </Button>
           <Button
             variant="ghost"
             onClick={() => onSendCommand('control.set_view', { view: 'block' })}
           >
-            大屏回簡報
+            <AppIcon icon={Presentation} />
+            投影切換：簡報
           </Button>
           <a href={`/field/${sessionId}`} target="_blank" rel="noreferrer">
             <Button variant="ghost">開啟外景端</Button>
@@ -985,7 +1023,7 @@ function FieldPanel({
           目前任務：{state.fieldTask.text}
         </p>
       ) : null}
-      <h3 className="mt-4 text-lg font-bold">外景瀑布流（{assets.length} 筆就緒）</h3>
+      <h3 className="mt-4 text-lg font-bold">外景照片牆（{assets.length} 筆就緒）</h3>
       <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
         {assets.map((asset) => (
           <figure key={asset.assetId} className="rounded-xl bg-surface-panel p-2">

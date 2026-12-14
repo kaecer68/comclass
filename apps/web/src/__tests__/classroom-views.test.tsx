@@ -77,10 +77,10 @@ describe('Three core classroom views', () => {
         <LeadConsoleView state={state} onSendCommand={sendCmd} />
       </ToastProvider>,
     );
-    expect(screen.getByText('配對碼 654321')).toBeInTheDocument();
+    expect(screen.getByText('投影配對碼 654321')).toBeInTheDocument();
     expect(screen.getByText('測驗統計')).toBeInTheDocument();
     expect(screen.getByLabelText('100°C 1 票')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '全域鎖屏' }));
+    fireEvent.click(screen.getByRole('button', { name: '鎖定學生畫面' }));
     expect(sendCmd).toHaveBeenCalledWith('control.set_lock', { locked: true });
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(sendCmd).toHaveBeenCalledWith('control.goto_block', { blockId: 'b2' });
@@ -167,11 +167,11 @@ describe('Three core classroom views', () => {
         <StudentSessionView state={state} onSendCommand={sendCmd} />
       </ToastProvider>,
     );
-    expect(screen.getByText(/專心看大屏/)).toBeInTheDocument();
+    expect(screen.getByText(/專心看投影畫面/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '舉手求助' }).className).toContain('min-h-12');
   });
 
-  it('StudentSessionView 顯示發言權狀態並可請求發言', () => {
+  it('StudentSessionView 顯示開麥申請狀態並可申請開麥發言', () => {
     const sendCmd = vi.fn();
     const state: ProjectedRoomState = {
       sessionId: 's1',
@@ -208,7 +208,7 @@ describe('Three core classroom views', () => {
       </ToastProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '請求發言' }));
+    fireEvent.click(screen.getByRole('button', { name: '申請開麥發言' }));
     expect(sendCmd).toHaveBeenCalledWith('student.request_speaking', {});
   });
 
@@ -247,7 +247,7 @@ describe('Three core classroom views', () => {
     expect(onLeaveRemote).toHaveBeenCalledTimes(1);
   });
 
-  it('StudentSessionView 已取得發言權時不再顯示請求按鈕', () => {
+  it('StudentSessionView 已取得發言權時不再顯示申請按鈕', () => {
     const sendCmd = vi.fn();
     const state: ProjectedRoomState = {
       sessionId: 's1',
@@ -284,12 +284,12 @@ describe('Three core classroom views', () => {
       </ToastProvider>,
     );
 
-    expect(screen.getByText('發言權已開啟')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '請求發言' })).toBeNull();
+    expect(screen.getByText('麥克風已開啟，可以發言')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '申請開麥發言' })).toBeNull();
     expect(sendCmd).not.toHaveBeenCalled();
   });
 
-  it('StudentSessionView 已請求發言時顯示等待老師狀態', () => {
+  it('StudentSessionView 已送出開麥申請時顯示等待老師狀態', () => {
     const sendCmd = vi.fn();
     const state: ProjectedRoomState = {
       sessionId: 's1',
@@ -326,8 +326,8 @@ describe('Three core classroom views', () => {
       </ToastProvider>,
     );
 
-    expect(screen.getByText('已請求，等待老師')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '請求發言' })).toBeNull();
+    expect(screen.getByText('已送出開麥申請，等待老師')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '申請開麥發言' })).toBeNull();
   });
 
   it('StudentSessionView does not carry answers into a different active block', () => {

@@ -3,15 +3,22 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
 
-const STATUS_LABELS: Record<string, string> = {
-  scheduled: '待開始',
-  pre_class: '課前預習',
-  live: '進行中',
-  paused: '暫停',
-  ended: '已下課',
-};
+/** 開課時間顯示格式：月/日 ＋ 24 小時制時分。 */
+function formatClassTime(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
 
 export function TeacherSessionsPage() {
   const navigate = useNavigate();
@@ -56,7 +63,7 @@ export function TeacherSessionsPage() {
       );
       navigate(`/sessions/${session.id}/lead`);
     } catch (error) {
-      toast.show({ title: '進入課堂失敗', description: getErrorMessage(error), variant: 'error' });
+      toast.show({ title: '進入教室失敗', description: getErrorMessage(error), variant: 'error' });
     } finally {
       setBusyId(null);
     }
@@ -90,28 +97,42 @@ export function TeacherSessionsPage() {
           >
             <option value="">全部狀態</option>
             <option value="pre_class">課前預習</option>
-            <option value="live">進行中</option>
+            <option value="live">上課中</option>
             <option value="ended">已下課</option>
           </select>
         </GlassPanel>
         <div className="grid gap-3">
-          {sessions.map((session) => (
-            <GlassPanel key={session.id} className="rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xl font-bold">{session.lessonTitle}</h2>
-                  <p className="text-sm text-text-secondary">
-                    {session.courseName ?? '未綁定班級'} · {STATUS_LABELS[session.status] ?? session.status}
-                  </p>
+          {sessions.map((session) => {
+            const classTime = formatClassTime(session.startedAt ?? session.scheduledAt);
+            const ended = session.status === 'ended';
+            return (
+              <GlassPanel key={session.id} className="rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-xl font-bold">{session.lessonTitle}</h2>
+                    <p className="text-sm text-text-secondary">
+                      {session.courseName ?? '未綁定班級'} ·{' '}
+                      {SESSION_STATUS_LABELS[session.status] ?? session.status}
+                    </p>
+                    <p className="text-sm text-text-secondary">
+                      {classTime ? `開課時間 ${classTime}` : '尚未排定開課時間'}
+                    </p>
+                  </div>
+                  <span className="font-mono text-sm">課堂代碼 {session.joinCode}</span>
                 </div>
-                <span className="font-mono text-sm">{session.joinCode}</span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button disabled={busyId === session.id} onClick={() => void enter(session)}>進入中控台</Button>
-                <Button variant="secondary" disabled={busyId === session.id || session.status === 'live'} onClick={() => void start(session)}>開始上課</Button>
-              </div>
-            </GlassPanel>
-          ))}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button disabled={busyId === session.id} onClick={() => void enter(session)}>進入教室</Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busyId === session.id || session.status === 'live' || ended}
+                    onClick={() => void start(session)}
+                  >
+                    開始上課
+                  </Button>
+                </div>
+              </GlassPanel>
+            );
+          })}
         </div>
       </div>
     </RoleShell>

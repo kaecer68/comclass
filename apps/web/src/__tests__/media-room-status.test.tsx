@@ -13,7 +13,7 @@ function participant(role: string, camera = false, microphone = false) {
   };
 }
 
-describe('課堂音視訊教師狀態', () => {
+describe('課堂視訊教師狀態', () => {
   it('只把 lead 與 co_teacher 視為教師', () => {
     expect(isTeacherParticipant(participant('lead'))).toBe(true);
     expect(isTeacherParticipant(participant('co_teacher'))).toBe(true);
@@ -38,6 +38,6 @@ describe('課堂音視訊教師狀態', () => {
   it('等待、已加入、已發布有不同提示', () => {
     expect(viewerMediaStatusText('absent')).toContain('等待老師加入');
     expect(viewerMediaStatusText('joined')).toContain('等待老師開啟');
-    expect(viewerMediaStatusText('publishing')).toContain('老師已在音視訊中');
+    expect(viewerMediaStatusText('publishing')).toContain('老師已在視訊中');
   });
 });

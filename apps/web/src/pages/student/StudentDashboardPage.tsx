@@ -150,7 +150,7 @@ export function StudentDashboardPage() {
             </div>
             <div className="mt-3 grid gap-2">
               {courses.length === 0 ? (
-                <p className="text-sm text-text-secondary">尚未加入班級，請用班級代碼加入。</p>
+                <p className="text-sm text-text-secondary">尚未加入班級，請用班級加入碼加入。</p>
               ) : null}
               {courses.map((course) => (
                 <div key={course.id} className="rounded-xl bg-surface-panel px-3 py-2">

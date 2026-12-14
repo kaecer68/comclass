@@ -49,7 +49,7 @@ export function StudentCoursesPage() {
           <h1 className="mt-1 text-3xl font-bold">我的班級</h1>
           <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(event) => void enroll(event)}>
             <label className="grid gap-1 text-sm font-semibold">
-              班級代碼
+              班級加入碼
               <input
                 className="min-h-12 min-w-48 rounded-xl border border-border-subtle bg-surface-canvas px-4 text-2xl tracking-[0.3em]"
                 value={enrollCode}

@@ -3,6 +3,7 @@ import { Button, GlassPanel } from '@comclass/ui';
 import { useNavigate } from 'react-router-dom';
 import type { AdminOverview, Course, SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
 
 export function SchoolDashboardPage() {
@@ -71,7 +72,9 @@ export function SchoolDashboardPage() {
               <div key={session.id} className="rounded-xl bg-surface-panel px-3 py-2 text-sm">
                 <span className="font-semibold">{session.lessonTitle}</span>
                 <span className="ml-2 text-text-secondary">{session.courseName ?? '未綁定班級'}</span>
-                <span className="ml-2 text-text-secondary">{session.status}</span>
+                <span className="ml-2 text-text-secondary">
+                  {SESSION_STATUS_LABELS[session.status] ?? session.status}
+                </span>
               </div>
             ))}
           </div>
