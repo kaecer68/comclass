@@ -127,10 +127,11 @@ describe('role-gated workspace', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('教師／學校登入')).toBeInTheDocument();
-    expect(screen.getByText('學生進班')).toBeInTheDocument();
-    expect(screen.getByText('家長登入')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '匿名進班（免登入）' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '教師登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '學生登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '家長登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '學校行政' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeInTheDocument();
     // R1 首頁主標（E2E 錨點）
     expect(
       screen.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),

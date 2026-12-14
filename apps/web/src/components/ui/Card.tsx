@@ -2,17 +2,27 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { roleTheme } from '../../lib/role-theme.js';
 import type { RoleKey } from '../../lib/role-theme.js';
+import { cn } from './cn.js';
 import { cx } from './cx.js';
 
 /**
  * R1 卡片容器（視覺規格 §3.1）。
  * R1 新頁面一律用 Card，不重用既有 GlassPanel（陰影／圓角規格不同）。
  */
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  /**
+   * flush：取消卡片內建內距，讓頂條／封面貼齊卡片邊緣。
+   * 覆寫用的 className 以 tailwind-merge 合併，後者覆蓋前者。
+   */
+  flush?: boolean;
+}
+
+export function Card({ className, flush = false, ...props }: CardProps) {
   return (
     <div
-      className={cx(
-        'min-w-0 rounded-card border border-border-subtle bg-surface-elevated p-4 shadow-card md:p-5',
+      className={cn(
+        'min-w-0 rounded-card border border-border-subtle bg-surface-elevated shadow-card',
+        flush ? undefined : 'p-4 md:p-5',
         className,
       )}
       {...props}

@@ -62,10 +62,12 @@ export function StudentContentPage() {
         {state === 'ready' && lessons.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {lessons.map((lesson) => (
-              <Card key={lesson.id} className="overflow-hidden p-0">
-                <div className="cover-band-shade flex h-[68px] items-center justify-between gap-2 bg-text-primary px-4">
-                  <span className="text-meta font-bold text-on-accent">{lesson.subject}</span>
-                  <Chip>{lesson.gradeBand}</Chip>
+              <Card key={lesson.id} flush className="overflow-hidden">
+                <div className="flex h-[68px] items-center justify-between gap-2 bg-role-student-soft px-4">
+                  <span className="text-meta font-bold text-role-student-strong">
+                    {lesson.subject}
+                  </span>
+                  <Chip className="bg-surface-elevated">{lesson.gradeBand}</Chip>
                 </div>
                 <div className="p-4">
                   <p className="text-title font-bold text-text-primary">{lesson.title}</p>

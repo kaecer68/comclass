@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { roleBadgeClass, roleTheme } from '../../lib/role-theme.js';
+import { cn } from './cn.js';
 import { cx } from './cx.js';
 
 /** 中性膠囊 */
 export function Chip({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={cx(
+      className={cn(
         'inline-flex items-center gap-1.5 rounded-full bg-surface-panel px-2.5 py-1 text-meta font-semibold text-text-secondary',
         className,
       )}
@@ -53,15 +54,19 @@ const TONE_DOT: Record<StatusTone, string> = {
 export function StatusPill({
   tone = 'neutral',
   children,
+  className,
 }: {
   tone?: StatusTone;
   children: ReactNode;
+  /** 覆寫底色（例如放在淺色色帶上時改用白底，確保對比） */
+  className?: string;
 }) {
   return (
     <span
-      className={cx(
+      className={cn(
         'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-semibold text-text-primary',
         TONE_CLASS[tone],
+        className,
       )}
     >
       <span className={cx('h-2 w-2 shrink-0 rounded-full', TONE_DOT[tone])} aria-hidden="true" />
