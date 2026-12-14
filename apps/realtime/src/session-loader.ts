@@ -8,7 +8,11 @@ import {
   withTenantContext,
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
-import type { InternalRoomState, InternalSubmission } from '@comclass/contracts';
+import type {
+  InternalRoomState,
+  InternalSubmission,
+  ProjectorView,
+} from '@comclass/contracts';
 import type { RoomEvent } from './room-actor.js';
 
 export function createSessionLoader(
@@ -72,7 +76,7 @@ export function createSessionLoader(
         .orderBy(asc(sessionEvents.version));
       let screenLocked = false;
       let projectorAnonymous = true;
-      let projectorView: 'block' | 'spotlight' | 'field_stream' | 'field_map' = 'block';
+      let projectorView: ProjectorView = 'block';
       let spotlightSubmissionId: string | null = null;
       let activeBlockId = session.activeBlockId ?? '';
       let timer: { endsAtMs: number; running: boolean } | null = null;
@@ -123,7 +127,8 @@ export function createSessionLoader(
           (event.payloadJson.view === 'block' ||
             event.payloadJson.view === 'spotlight' ||
             event.payloadJson.view === 'field_stream' ||
-            event.payloadJson.view === 'field_map')
+            event.payloadJson.view === 'field_map' ||
+            event.payloadJson.view === 'blank')
         ) {
           projectorView = event.payloadJson.view;
         }
