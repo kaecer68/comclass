@@ -68,27 +68,17 @@ const ADVANTAGE_TABS: AdvantageTab[] = [
   },
 ];
 
-const ROLE_ENTRIES = [
-  {
-    to: '/login?role=teacher',
-    title: '教師／學校登入',
-    description: '建立班級、準備教案並開始授課。',
-  },
-  {
-    to: '/login?role=student',
-    title: '學生進班',
-    description: '用班級加入碼或實名登入進入翻轉學習課堂。',
-  },
-  {
-    to: '/login?role=parent',
-    title: '家長登入',
-    description: '查看已核准孩子的班級與課堂摘要。',
-  },
-  {
-    to: '/join',
-    title: '匿名進班（免登入）',
-    description: '輸入 6 碼課堂代碼',
-  },
+/**
+ * 角色入口連結列（次要導覽）。
+ *
+ * 未登入首頁只保留一組明顯的登入動作（Top Bar 的「免費註冊 / 登入」），
+ * 底下這列只補上各角色自己的入口，不再做成四張大卡片跟 Hero 搶版面。
+ */
+const ROLE_LINKS = [
+  { to: '/login?role=teacher', label: '教師登入' },
+  { to: '/login?role=student', label: '學生登入' },
+  { to: '/login?role=parent', label: '家長登入' },
+  { to: '/login?role=school', label: '學校行政' },
 ];
 
 const PREVIEW_STEP_MS = 3200;
@@ -271,12 +261,6 @@ export function LandingPage() {
                 <AppIcon icon={Sparkles} className="h-5 w-5" />
                 免登入 10 秒試玩一般教室
               </button>
-              <Link
-                to="/login"
-                className="inline-flex min-h-14 items-center justify-center rounded-control border border-border-control px-5 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-              >
-                免費註冊 / 登入
-              </Link>
             </div>
           </div>
 
@@ -347,19 +331,26 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section aria-label="角色入口" className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {ROLE_ENTRIES.map((entry) => (
+        <nav aria-label="角色入口" className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-1">
+          {ROLE_LINKS.map((entry) => (
             <Link
               key={entry.to}
               to={entry.to}
-              aria-label={entry.title}
-              className="flex min-h-16 min-w-0 flex-col gap-1 rounded-tile border border-border-subtle bg-surface-elevated p-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
             >
-              <span className="text-title font-bold text-text-primary">{entry.title}</span>
-              <span className="text-meta text-text-secondary">{entry.description}</span>
+              {entry.label}
             </Link>
           ))}
-        </section>
+          <span aria-hidden="true" className="text-text-secondary">
+            ・
+          </span>
+          <Link
+            to="/join"
+            className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-text-secondary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+          >
+            免登入進班（課堂代碼）
+          </Link>
+        </nav>
 
         <section aria-labelledby="showcase-heading" className="mt-10">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -397,12 +388,15 @@ export function LandingPage() {
             {showcase === 'ready' && sessions.length > 0 ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {sessions.slice(0, 6).map((session) => (
-                  <Card key={session.sessionId} className="overflow-hidden p-0">
-                    <div className="cover-band-shade relative flex h-[68px] items-center justify-between gap-2 bg-text-primary px-4">
-                      <span className="text-meta font-bold text-on-accent">
+                  <Card key={session.sessionId} flush className="overflow-hidden">
+                    <div className="relative flex h-[68px] items-center justify-between gap-2 bg-role-student-soft px-4">
+                      <span className="text-meta font-bold text-role-student-strong">
                         {session.subject ?? '綜合'}
                       </span>
-                      <StatusPill tone={session.auditRequired ? 'lock' : 'live'}>
+                      <StatusPill
+                        tone={session.auditRequired ? 'lock' : 'live'}
+                        className="bg-surface-elevated"
+                      >
                         {session.auditRequired ? '需旁聽碼' : '公開直入'}
                       </StatusPill>
                     </div>
@@ -442,10 +436,12 @@ export function LandingPage() {
             {showcase === 'ready' && publicLessons.length > 0 ? (
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {publicLessons.slice(0, 6).map((lesson) => (
-                  <Card key={lesson.id} className="overflow-hidden p-0">
-                    <div className="cover-band-shade flex h-[68px] items-center justify-between gap-2 bg-text-primary px-4">
-                      <span className="text-meta font-bold text-on-accent">{lesson.subject}</span>
-                      <Chip>{lesson.gradeBand}</Chip>
+                  <Card key={lesson.id} flush className="overflow-hidden">
+                    <div className="flex h-[68px] items-center justify-between gap-2 bg-role-teacher-soft px-4">
+                      <span className="text-meta font-bold text-role-teacher-strong">
+                        {lesson.subject}
+                      </span>
+                      <Chip className="bg-surface-elevated">{lesson.gradeBand}</Chip>
                     </div>
                     <div className="p-4">
                       <p className="text-title font-bold text-text-primary">{lesson.title}</p>
@@ -497,14 +493,38 @@ export function LandingPage() {
       <Modal
         open={auditTarget !== null}
         onClose={() => setAuditTarget(null)}
-        title="輸入旁聽課堂代碼"
-        description="旁聽僅限線上即時教學，需要課堂提供旁聽碼。"
+        title={auditDone ? '旁聽資格已就緒' : '輸入旁聽課堂代碼'}
+        description={
+          auditDone
+            ? '你已取得這堂課的旁聽資格。'
+            : '旁聽僅限線上即時教學，需要課堂提供旁聽碼。'
+        }
       >
         <div className="grid gap-3">
           {auditDone ? (
-            <p role="status" className="text-body text-text-primary">
-              旁聽驗證成功，接著就能進入這堂課的線上教室。
-            </p>
+            <>
+              <p role="status" className="text-body text-text-primary">
+                旁聽憑證已就緒，完整線上旁聽教室將於下一階段開放。
+              </p>
+              <p className="text-meta text-text-secondary">
+                想先建立班級、準備教案或查看公開學習資源，可以先登入。
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                >
+                  登入
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setAuditTarget(null)}
+                  className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-control px-5 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                >
+                  關閉
+                </button>
+              </div>
+            </>
           ) : (
             <>
               {auditTarget?.auditRequired ? (

@@ -54,7 +54,8 @@ export function CodeInput({
   }
 
   function handleKeyDown(index: number, event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Backspace' && !digits[index]) {
+    // digits[index] 可能是空白格 ' '（truthy），要用 trim() 判斷是否真的有數字
+    if (event.key === 'Backspace' && !digits[index]?.trim()) {
       if (index > 0) {
         event.preventDefault();
         setAt(index - 1, '');

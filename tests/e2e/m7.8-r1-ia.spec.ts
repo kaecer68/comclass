@@ -39,7 +39,7 @@ test.describe('M7.8-A R1 資訊架構與零溢位', () => {
       await expect(
         page.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),
       ).toBeVisible();
-      await expect(page.getByRole('link', { name: '匿名進班（免登入）' })).toBeVisible();
+      await expect(page.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeVisible();
       await expectNoHorizontalOverflow(page, `公開首頁 ${viewport.name}`);
     }
   });

@@ -10,7 +10,7 @@ export interface OidcProviderSummary {
   label: string;
 }
 
-type LoginPortalRole = 'teacher' | 'student' | 'parent';
+type LoginPortalRole = 'teacher' | 'student' | 'parent' | 'school';
 
 const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; register: boolean }> = {
   teacher: {
@@ -26,6 +26,11 @@ const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; r
   parent: {
     title: '家長登入',
     description: '登入後僅顯示已核准孩子的班級與課堂摘要。',
+    register: false,
+  },
+  school: {
+    title: '學校行政登入',
+    description: '管理全校班級、影音政策與 AI 治理設定。',
     register: false,
   },
 };
@@ -62,7 +67,9 @@ export function LoginPage() {
   const authContext = useContext(AuthContext);
   const requestedRole = searchParams.get('role');
   const portalRole: LoginPortalRole =
-    requestedRole === 'student' || requestedRole === 'parent' ? requestedRole : 'teacher';
+    requestedRole === 'student' || requestedRole === 'parent' || requestedRole === 'school'
+      ? requestedRole
+      : 'teacher';
   const roleCopy = ROLE_COPY[portalRole];
   const returnTo = safeReturnTo(searchParams.get('returnTo'));
   const [mode, setMode] = useState<'login' | 'register'>(roleCopy.register ? 'register' : 'login');

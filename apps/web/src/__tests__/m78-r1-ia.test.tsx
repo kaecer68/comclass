@@ -66,11 +66,11 @@ describe('M7.8-A R1 資訊架構與權限裁切', () => {
     expect(
       screen.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '教師／學校登入' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '教師登入' })).toHaveAttribute(
       'href',
       '/login?role=teacher',
     );
-    expect(screen.getByRole('link', { name: '學生進班' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '學生登入' })).toHaveAttribute(
       'href',
       '/login?role=student',
     );
@@ -78,7 +78,11 @@ describe('M7.8-A R1 資訊架構與權限裁切', () => {
       'href',
       '/login?role=parent',
     );
-    expect(screen.getByRole('link', { name: '匿名進班（免登入）' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '學校行政' })).toHaveAttribute(
+      'href',
+      '/login?role=school',
+    );
+    expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toHaveAttribute(
       'href',
       '/join',
     );

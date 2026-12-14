@@ -107,7 +107,7 @@ export function TodayScheduleCard({
                       item.status}
                   </StatusPill>
                 ) : null}
-                {item.sessionId && onEnterSession ? (
+                {item.status === 'live' && item.sessionId && onEnterSession ? (
                   <AppButton
                     variant="secondary"
                     onClick={() => onEnterSession(item)}
