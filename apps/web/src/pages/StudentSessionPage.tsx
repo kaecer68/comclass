@@ -78,16 +78,12 @@ export function StudentSessionView({
   }
 
   const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
-  const studentCount = state.participants.filter(
-    (participant) => participant.role === 'student',
-  ).length;
 
   return (
     <SessionShell
       courseName={sessionTitle}
       roleLabel="學生"
       connectionStatus={connectionStatus}
-      studentCount={studentCount}
       onBackToWorkspace={onBackToWorkspace}
       backLabel="返回學生工作台"
       onLeaveSession={onLeaveRemote ? () => onLeaveRemote() : undefined}
