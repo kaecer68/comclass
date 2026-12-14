@@ -18,6 +18,7 @@ import { AppIcon } from '../AppIcon.js';
 import { formatElapsed, useElapsedSeconds } from '../../lib/use-elapsed-seconds.js';
 import {
   MEDIA_LAYOUT_LABELS,
+  MEDIA_LAYOUT_SHORT_LABELS,
   MEDIA_VIEW_LABELS,
   nextMediaLayout,
   type MediaLayout,
@@ -103,8 +104,15 @@ export function MediaControlBar({
       if (height > 0) onHeightChange?.(height);
     };
     update();
+    // 按鈕換行不一定會觸發 window resize（例如版面標籤變長），用 ResizeObserver 追實際高度。
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(element);
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
   }, [onHeightChange]);
 
   return (
@@ -259,10 +267,11 @@ export function MediaControlBar({
             variant="secondary"
             className="min-h-12 shrink-0"
             title={`目前版面：${MEDIA_LAYOUT_LABELS[layout]}`}
+            aria-label={`版面：${MEDIA_LAYOUT_LABELS[nextMediaLayout(layout)]}`}
             onClick={() => onLayoutChange(nextMediaLayout(layout))}
           >
             <AppIcon icon={LayoutPanelTop} />
-            版面：{MEDIA_LAYOUT_LABELS[nextMediaLayout(layout)]}
+            版面：{MEDIA_LAYOUT_SHORT_LABELS[nextMediaLayout(layout)]}
           </Button>
 
           <Button variant="danger" className="min-h-12 shrink-0" onClick={onLeave}>

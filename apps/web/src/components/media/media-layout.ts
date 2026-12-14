@@ -23,6 +23,12 @@ export const MEDIA_LAYOUT_HINTS: Record<MediaLayout, string> = {
   fullscreen: '視訊佔滿畫面，適合討論與問答。',
 };
 
+export const MEDIA_LAYOUT_SHORT_LABELS: Record<MediaLayout, string> = {
+  'side-by-side': '並排',
+  pip: '小窗',
+  fullscreen: '全螢幕',
+};
+
 export const MEDIA_LAYOUT_ORDER: MediaLayout[] = ['side-by-side', 'pip', 'fullscreen'];
 
 export const MEDIA_VIEW_LABELS: Record<MediaView, string> = {
