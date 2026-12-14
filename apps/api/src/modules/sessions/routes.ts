@@ -40,7 +40,12 @@ import { requireAuth, requireTeacher } from '../auth/guard.js';
 import { computeSessionMetrics } from '../impact/metrics.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken } from '../auth/jwt.js';
-import { generateJoinCode, generatePairingCode, studentAlias } from './codes.js';
+import {
+  generateAuditCode,
+  generateJoinCode,
+  generatePairingCode,
+  studentAlias,
+} from './codes.js';
 import { summarizePreClass } from './pre-class-summary.js';
 import { deleteLiveKitRoom, type LiveKitTokenConfig } from '../video/livekit.js';
 
@@ -75,6 +80,9 @@ export function registerSessionRoutes(
       requireTeacher(auth);
       const body = request.body as CreateSessionInput;
       const status = body.startMode;
+      if (body.auditPolicy !== 'enrolled_only' && body.deliveryMode !== 'online') {
+        throw new AppError('VALIDATION_ERROR', '僅線上教室可開放旁聽', 400);
+      }
 
       for (let attempt = 0; attempt < 5; attempt += 1) {
         try {
@@ -125,6 +133,7 @@ export function registerSessionRoutes(
 
               const sessionId = randomUUID();
               const participantId = randomUUID();
+              const auditCode = body.auditPolicy === 'code_required' ? generateAuditCode() : null;
               let joinCode = generateJoinCode();
               let pairingCode = generatePairingCode();
               for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -162,6 +171,9 @@ export function registerSessionRoutes(
                 pairingExpiresAt: new Date(Date.now() + PAIRING_TTL_MS),
                 activeBlockId: initialBlockId,
                 startedAt: status === 'live' ? new Date() : null,
+                deliveryMode: body.deliveryMode,
+                auditPolicy: body.auditPolicy,
+                auditCode,
               });
 
               await tx.insert(sessionParticipants).values({
@@ -184,6 +196,9 @@ export function registerSessionRoutes(
                 displayName,
                 status,
                 activeBlockId: initialBlockId,
+                deliveryMode: body.deliveryMode,
+                auditPolicy: body.auditPolicy,
+                auditCode,
               };
             },
           );
@@ -210,6 +225,9 @@ export function registerSessionRoutes(
             wsToken: token,
             status: result.status,
             activeBlockId: result.activeBlockId,
+            deliveryMode: result.deliveryMode,
+            auditPolicy: result.auditPolicy,
+            auditCode: result.auditCode,
           };
           return reply.status(201).send(response);
         } catch (error) {

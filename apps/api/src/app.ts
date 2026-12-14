@@ -32,6 +32,8 @@ import { registerAiRegistryRoutes } from './modules/ai/registry-routes.js';
 import { registerAiAuditRoutes } from './modules/ai/audit-routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
 import { registerVideoRoutes } from './modules/video/routes.js';
+import { registerM78Routes } from './modules/m7-8/routes.js';
+import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
 import type { LiveKitTokenConfig } from './modules/video/livekit.js';
@@ -87,6 +89,8 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   });
   registerCourseRoutes(app, deps);
   registerParentRoutes(app, deps);
+  registerM78Routes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
+  registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）
   const lazyMedia = (deps.media ?? new Proxy({} as MediaService, {
     get() {
