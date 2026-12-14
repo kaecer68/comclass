@@ -15,6 +15,8 @@ import { LandingPage } from '../pages/LandingPage.js';
 import { TeacherDashboardPage } from '../pages/teacher/TeacherDashboardPage.js';
 import { StudentDashboardPage } from '../pages/student/StudentDashboardPage.js';
 import { StudentContentPage } from '../pages/student/StudentContentPage.js';
+import { TeacherLessonsPage } from '../pages/teacher/TeacherLessonsPage.js';
+import { SchoolCalendarCard } from '../components/home/SchoolCalendarCard.js';
 import { LoginPage } from '../pages/LoginPage.js';
 
 /**
@@ -208,6 +210,109 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       const chip = within(band).getByText('國中');
       expect(chip.className).toContain('bg-surface-elevated');
       expect(chip.className).not.toContain('bg-surface-panel');
+    });
+
+    it('教案市集卡頂條使用教師淺綠色帶與白底年級 Chip，且不再重複渲染分頁列', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: unknown) => {
+          const url = String(input);
+          if (url.includes('/lessons/public')) {
+            return json([
+              {
+                id: 'pub-lesson-1',
+                title: '校園微氣候觀測',
+                subject: '地球科學',
+                gradeBand: '高中',
+                contentLicense: 'cc_by',
+                forkedFromId: null,
+                version: 1,
+                updatedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ]);
+          }
+          return json([]);
+        }),
+      );
+      setToken('teacher-token');
+      const { container } = render(
+        withAuth(
+          'teacher',
+          <Routes>
+            <Route path="/teacher/lessons" element={<TeacherLessonsPage />} />
+          </Routes>,
+          ['/teacher/lessons?tab=market'],
+        ),
+      );
+
+      const card = await waitFor(() => {
+        const found = container.querySelector('.overflow-hidden');
+        expect(found).not.toBeNull();
+        return found as HTMLElement;
+      });
+      const band = card.querySelector('.bg-role-teacher-soft') as HTMLElement;
+      expect(band).not.toBeNull();
+      expect(band.className).not.toContain('bg-text-primary');
+      expect(band.className).not.toContain('cover-band-shade');
+      expect(within(band).getByText('地球科學').className).toContain('text-role-teacher-strong');
+      const chip = within(band).getByText('高中');
+      expect(chip.className).toContain('bg-surface-elevated');
+      expect(chip.className).not.toContain('bg-surface-panel');
+
+      // 分頁導覽統一由 SpaceChips 提供，頁面內不再重複 tablist 或懸空 aria-labelledby
+      expect(screen.queryByRole('tablist', { name: '教案分頁' })).not.toBeInTheDocument();
+      expect(document.querySelector('[aria-labelledby^="lessons-tab-"]')).toBeNull();
+      expect(screen.getByRole('link', { name: '教案市集' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+
+    it('學校行事曆分類顯示繁體中文，未列分類原樣回退', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          json([
+            {
+              id: '01940000-0000-7000-8000-0000000000e1',
+              title: '期中考',
+              category: 'exam',
+              startAt: '2026-12-20T01:00:00.000Z',
+              endAt: '2026-12-20T03:00:00.000Z',
+              visibility: 'public',
+              location: null,
+              orgName: '示範學校',
+            },
+            {
+              id: '01940000-0000-7000-8000-0000000000e2',
+              title: '教學卓越計畫',
+              category: 'meeting',
+              startAt: '2026-12-21T01:00:00.000Z',
+              endAt: '2026-12-21T02:00:00.000Z',
+              visibility: 'public',
+              location: '會議室',
+              orgName: '示範學校',
+            },
+            {
+              id: '01940000-0000-7000-8000-0000000000e3',
+              title: '自定義活動',
+              category: 'custom_day',
+              startAt: '2026-12-22T01:00:00.000Z',
+              endAt: '2026-12-22T02:00:00.000Z',
+              visibility: 'public',
+              location: null,
+              orgName: '示範學校',
+            },
+          ]),
+        ),
+      );
+      render(<SchoolCalendarCard />);
+
+      expect(await screen.findByText('定期評量')).toBeInTheDocument();
+      expect(screen.getByText('校務會議')).toBeInTheDocument();
+      expect(screen.getByText('custom_day')).toBeInTheDocument();
+      expect(screen.queryByText('exam')).not.toBeInTheDocument();
+      expect(screen.queryByText('meeting')).not.toBeInTheDocument();
     });
   });
 

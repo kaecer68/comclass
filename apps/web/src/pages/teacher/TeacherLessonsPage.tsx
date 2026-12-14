@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { KeyboardEvent } from 'react';
 import { useToast } from '@comclass/ui';
 import type { Lesson, LessonImportStatus } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
@@ -10,7 +9,6 @@ import { Card, PageTitleCard, Row, SectionHeader } from '../../components/ui/Car
 import { Chip } from '../../components/ui/Chip.js';
 import { AppButton } from '../../components/ui/AppButton.js';
 import { EmptyState } from '../../components/ui/StateViews.js';
-import { cx } from '../../components/ui/cx.js';
 
 interface CurriculumHit {
   id: string;
@@ -35,12 +33,6 @@ interface PublicLesson {
 
 type LessonsTab = 'mine' | 'share' | 'market';
 
-const LESSONS_TABS: Array<{ id: LessonsTab; label: string }> = [
-  { id: 'mine', label: '我的教案管理' },
-  { id: 'share', label: '分享與授權' },
-  { id: 'market', label: '教案市集' },
-];
-
 const IMPORT_MIME_BY_EXT: Record<string, string> = {
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -60,7 +52,7 @@ const IMPORT_STATUS_LABELS: Record<string, string> = {
 export function TeacherLessonsPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [curriculumQuery, setCurriculumQuery] = useState('');
@@ -108,27 +100,6 @@ export function TeacherLessonsPage() {
       .then(setPublicLessons)
       .catch(() => undefined);
   }, [activeTab]);
-
-  function selectTab(tab: LessonsTab) {
-    if (tab === 'mine') {
-      setSearchParams({});
-      return;
-    }
-    setSearchParams({ tab });
-  }
-
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
-    const next =
-      event.key === 'ArrowRight'
-        ? (index + 1) % LESSONS_TABS.length
-        : (index - 1 + LESSONS_TABS.length) % LESSONS_TABS.length;
-    const target = LESSONS_TABS[next];
-    if (!target) return;
-    selectTab(target.id);
-    document.getElementById(`lessons-tab-${target.id}`)?.focus();
-  }
 
   async function searchCurriculum() {
     const token = getToken();
@@ -272,39 +243,7 @@ export function TeacherLessonsPage() {
           }
         />
 
-        <div role="tablist" aria-label="教案分頁" className="flex flex-wrap gap-2">
-          {LESSONS_TABS.map((tab, index) => {
-            const selected = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                id={`lessons-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`lessons-panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => selectTab(tab.id)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
-                className={cx(
-                  'inline-flex min-h-12 items-center rounded-full border-2 px-4 text-body font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
-                  selected
-                    ? 'border-role-teacher bg-role-teacher-soft text-role-teacher-strong'
-                    : 'border-border-subtle bg-surface-elevated text-text-secondary',
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          role="tabpanel"
-          id={`lessons-panel-${activeTab}`}
-          aria-labelledby={`lessons-tab-${activeTab}`}
-          className="grid gap-4"
-        >
+        <div className="grid gap-4">
           {activeTab === 'mine' ? (
             <>
               <Card>
@@ -533,9 +472,9 @@ export function TeacherLessonsPage() {
                       key={item.id}
                       className="min-w-0 overflow-hidden rounded-tile border border-border-subtle bg-surface-elevated"
                     >
-                      <div className="cover-band-shade flex h-[68px] items-center justify-between gap-2 bg-text-primary px-4">
-                        <span className="text-meta font-bold text-on-accent">{item.subject}</span>
-                        <Chip>{item.gradeBand}</Chip>
+                      <div className="flex h-[68px] items-center justify-between gap-2 bg-role-teacher-soft px-4">
+                        <span className="text-meta font-bold text-role-teacher-strong">{item.subject}</span>
+                        <Chip surface="elevated">{item.gradeBand}</Chip>
                       </div>
                       <div className="p-4">
                         <p className="text-title font-bold text-text-primary">{item.title}</p>

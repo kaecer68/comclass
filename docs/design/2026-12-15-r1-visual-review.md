@@ -26,7 +26,7 @@
 | `text-text-secondary`（#4c6272）on 淺藍色帶 | 5.50:1 | PASS |
 | `text-text-secondary`（#4c6272）on 白卡 | 6.37:1 | PASS |
 
-原深墨黑頂條（`bg-text-primary`）已全部移除；`StatusPill`／`Chip` 在淺色帶上改用 `surface="elevated"` 白底，僅輸出單一底色類別。
+首頁公開櫥窗與學生公開學習資源的深墨黑頂條（`bg-text-primary`）已於 `41dbae2` 移除；`StatusPill`／`Chip` 在淺色帶上改用 `surface="elevated"` 白底，僅輸出單一底色類別。其後 t1 實機截圖複驗發現教師教案市集卡仍殘留一處舊頂條，已於下方第五節的微型收口一併清除，全站不再使用 `.cover-band-shade`。
 
 ## 三、外殼、留白與角色色檢查
 
@@ -35,7 +35,14 @@
 - `ScheduleWall` 選中分頁依 `roleTheme(role)`：教師翡翠綠、學生天空藍，實拍確認兩者分明。
 - `IconRail`／`TabBar` 以 `spaceForPath` 判定選中態，子頁正確亮燈且首頁不重複亮。
 
-## 四、殘留風險
+## 四、t1 實機截圖複驗後微型收口（選項 A：R1 乾淨封板）
 
-1. **主 bundle 餘裕有限**：`index-BBn6KU5w.js` 為 2,087,495 bytes，距 Workbox 2 MiB（2,097,152 bytes）precache 上限僅剩 9,657 bytes。本次已移除 `tailwind-merge` 避免超限；後續新增 runtime 依賴前需先做路由級 code splitting。
+1. **教案市集卡頂條**：`TeacherLessonsPage.tsx`（`?tab=market`）由 `cover-band-shade ... bg-text-primary`＋一般 `Chip` 改為 `bg-role-teacher-soft`、`text-role-teacher-strong` 與 `<Chip surface="elevated">`，並刪除 `app.css` 中已無引用的 `.cover-band-shade` 定義。
+2. **移除重複分頁膠囊列**：移除 `TeacherLessonsPage` 標題卡下方重複的 `role="tablist" aria-label="教案分頁"`（分頁導覽統一由外殼 `SpaceChips` 提供），清理 `LESSONS_TABS`／`selectTab`／`handleTabKeyDown`，並將原 `role="tabpanel"` 改為一般 `<div className="grid gap-4">`，避免懸空 `aria-labelledby="lessons-tab-..."`。
+3. **行事曆分類中文化**：`SchoolCalendarCard.tsx` 補上 `general→一般`、`exam→定期評量`、`lecture→公開講座`、`meeting→校務會議`、`activity→校務活動`、`holiday→休假` 對照，未列分類原樣回退。
+4. **回歸測試**：`r1-review-fixes.test.tsx` 新增教案市集卡頂條／無重複 tablist 斷言，以及行事曆分類中文化與未知分類回退測試。
+
+## 五、殘留風險
+
+1. **主 bundle 餘裕有限**：`41dbae2` 主 bundle 為 2,087,495 bytes；微型收口後 `index-BXrDurip.js` 為 2,086,409 bytes，仍低於 2,097,152 bytes 的 Workbox 2 MiB precache 上限（餘裕約 10.5 KB）。本次已移除 `tailwind-merge` 避免超限；後續新增 runtime 依賴前需先做路由級 code splitting。
 2. **M4 書面複審待補**：待 MiniMax Token Plan 額度恢復後，可補派 M4 產出獨立書面審查意見。

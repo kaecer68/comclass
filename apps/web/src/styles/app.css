@@ -113,10 +113,6 @@ body {
   box-shadow: var(--shadow-glow-student);
 }
 
-.cover-band-shade {
-  background-image: var(--gradient-cover-shade);
-}
-
 /* 鍵盤可見焦點環：3px 主色 + 2px 偏移，任何底色都看得見 */
 .focus-ring:focus-visible {
   outline: 3px solid var(--accent-primary);
