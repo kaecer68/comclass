@@ -96,7 +96,7 @@ export function TeacherCoursesPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">教師工作台</p>
           <h1 className="mt-1 text-3xl font-bold">我的班級</h1>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (
@@ -107,7 +107,7 @@ export function TeacherCoursesPage() {
               </p>
               {course.enrollCode ? (
                 <p className="mt-3 rounded-xl bg-surface-panel px-3 py-3 font-mono text-lg">
-                  加入代碼：{course.enrollCode}
+                  班級加入碼：{course.enrollCode}
                 </p>
               ) : null}
               <div className="mt-3 flex flex-wrap gap-2">

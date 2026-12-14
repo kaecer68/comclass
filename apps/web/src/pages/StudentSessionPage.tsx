@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Hand } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
@@ -16,6 +17,7 @@ import { useCountdown } from '../lib/use-countdown.js';
 import { AiTutorPanel } from '../components/AiTutorPanel.js';
 import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
+import { AppIcon } from '../components/AppIcon.js';
 
 export interface StudentSessionViewProps {
   state: ProjectedRoomState;
@@ -83,7 +85,7 @@ export function StudentSessionView({
     onSendCommand('student.request_speaking', {});
   }
 
-  const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
+  const sessionTitle = state.joinCode ? `課堂代碼 ${state.joinCode}` : '課堂';
 
   return (
     <SessionShell
@@ -114,17 +116,16 @@ export function StudentSessionView({
               {state.activeBlock?.title ?? '等待課堂'}
             </span>
             {countdown ? <span>倒數 {countdown}</span> : null}
-            <span>同步版本 {state.version}</span>
           </div>
           {self ? (
             <div className="flex flex-wrap items-center gap-2">
               {effectiveSpeakingAllowed ? (
                 <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
-                  發言權已開啟
+                  麥克風已開啟，可以發言
                 </span>
               ) : speakingRequested ? (
                 <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
-                  已請求，等待老師
+                  已送出開麥申請，等待老師
                 </span>
               ) : (
                 <Button
@@ -133,12 +134,17 @@ export function StudentSessionView({
                   disabled={readOnly}
                   onClick={requestSpeaking}
                 >
-                  請求發言
+                  申請開麥發言
                 </Button>
               )}
             </div>
           ) : null}
         </div>
+        {self ? (
+          <p id="student-hand-hint" className="mt-1 text-xs text-text-secondary">
+            「申請開麥發言」是請老師開啟你的麥克風；右下角的「舉手求助」只是私下請老師注意到你，不會開啟麥克風。
+          </p>
+        ) : null}
 
         {readOnly ? (
           <p className="mx-auto mt-3 max-w-3xl rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-text-secondary">
@@ -348,8 +354,10 @@ export function StudentSessionView({
         {state.screenLocked ? (
           <div className="absolute inset-0 z-30 grid place-items-center bg-surface-glass p-6 backdrop-blur-[20px]">
             <GlassPanel className="max-w-xl rounded-3xl p-8 text-center">
-              <h2 className="text-3xl font-bold">請專心看大屏（Eyes on Me）</h2>
-              <p className="mt-3 text-lg text-text-secondary">你的草稿已保留，解除鎖屏後可繼續作答。</p>
+              <h2 className="text-3xl font-bold">請專心看投影畫面</h2>
+              <p className="mt-3 text-lg text-text-secondary">
+                你的草稿已保留，解除鎖定後可繼續作答。
+              </p>
             </GlassPanel>
           </div>
         ) : null}
@@ -358,9 +366,11 @@ export function StudentSessionView({
           <Button
             className="fixed bottom-4 right-4 z-40 rounded-full px-6"
             variant={state.myHandRaised ? 'lock' : 'primary'}
+            aria-describedby="student-hand-hint"
             onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}
           >
-            {state.myHandRaised ? '取消舉手' : '舉手求助'}
+            <AppIcon icon={Hand} />
+            {state.myHandRaised ? '取消舉手求助' : '舉手求助'}
           </Button>
         )}
         </div>
@@ -466,7 +476,7 @@ export function StudentSessionPage() {
         <GlassPanel className="w-full max-w-lg rounded-3xl p-6">
           <h1 className="text-3xl font-bold">學生進班</h1>
           <label className="mt-5 grid gap-1 text-sm font-semibold">
-            進班碼
+            課堂代碼
             <input
               className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-4 text-2xl tracking-[0.3em]"
               value={joinCode}
@@ -490,7 +500,7 @@ export function StudentSessionPage() {
               checked={inPhysicalRoom}
               onChange={(event) => setInPhysicalRoom(event.target.checked)}
             />
-            我在教室內（使用大屏音訊）
+            我在教室內（使用教室大螢幕的聲音）
           </label>
           <Button className="mt-4 w-full" disabled={busy || joinCode.length !== 6} onClick={() => void join()}>
             進班

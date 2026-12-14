@@ -87,7 +87,7 @@ describe('role portal pages', () => {
 
     expect(await screen.findByText('一年甲班')).toBeInTheDocument();
     expect(screen.getAllByText('密度與浮力').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: '進入中控台' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進入教室' })).toBeInTheDocument();
   });
 
   it('shows school overview counts for an org admin', async () => {

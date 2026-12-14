@@ -89,7 +89,7 @@ export function VideoPlayer({
   }, [playback, recordingId, initialSeconds, trackProgress]);
 
   if (error) {
-    return <p className="rounded-xl border border-danger px-3 py-2 text-sm text-danger">{error}</p>;
+    return <p className="rounded-xl border border-accent-danger px-3 py-2 text-sm text-accent-danger">{error}</p>;
   }
   if (!playback) {
     return <p className="text-sm text-text-secondary">正在準備播放…</p>;

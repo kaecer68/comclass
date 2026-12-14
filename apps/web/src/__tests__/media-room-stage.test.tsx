@@ -103,9 +103,9 @@ async function joinRoom(canPublish: boolean) {
     token: 'issued-token',
     canPublish,
   });
-  fireEvent.click(screen.getByRole('button', { name: '加入音視訊' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入視訊' }));
   await waitFor(() =>
-    expect(screen.getByRole('dialog', { name: '音視訊專注模式' })).toBeInTheDocument(),
+    expect(screen.getByRole('dialog', { name: '視訊全螢幕模式' })).toBeInTheDocument(),
   );
 }
 
@@ -113,7 +113,7 @@ type FakeRoomInstance = InstanceType<typeof mocks.FakeRoom>;
 
 function latestRoom(): FakeRoomInstance {
   const room: FakeRoomInstance | undefined = mocks.FakeRoom.instances[0];
-  if (!room) throw new Error('尚未建立音視訊房間');
+  if (!room) throw new Error('尚未建立視訊房間');
   return room;
 }
 
@@ -142,31 +142,31 @@ function fakeRemoteVideo(sid: string) {
   };
 }
 
-describe('課堂音視訊專注模式', () => {
-  it('加入音視訊後進入專注 stage，可以縮小、放大再離開', async () => {
+describe('課堂視訊全螢幕模式', () => {
+  it('加入視訊後進入專注 stage，可以縮小、放大再離開', async () => {
     renderPanel();
     await joinRoom(true);
 
     // 專注 stage 必須 portal 到 body，避免被外層 backdrop-filter 限制成卡片大小。
-    expect(screen.getByRole('dialog', { name: '音視訊專注模式' }).parentElement).toBe(
+    expect(screen.getByRole('dialog', { name: '視訊全螢幕模式' }).parentElement).toBe(
       document.body,
     );
     expect(screen.getByRole('button', { name: '關閉麥克風' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '關閉攝影機' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '縮小回課堂' }));
-    expect(screen.queryByRole('dialog', { name: '音視訊專注模式' })).toBeNull();
-    expect(screen.getByText('音視訊進行中')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '放大回音視訊' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '視訊全螢幕模式' })).toBeNull();
+    expect(screen.getByText('視訊進行中')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '回到視訊' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '放大回音視訊' }));
-    expect(screen.getByRole('dialog', { name: '音視訊專注模式' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '回到視訊' }));
+    expect(screen.getByRole('dialog', { name: '視訊全螢幕模式' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '離開音視訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '離開視訊' }));
     expect(latestRoom().disconnectCalls).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: '確定離開' }));
     expect(latestRoom().disconnectCalls).toBe(1);
-    expect(screen.getByRole('button', { name: '加入音視訊' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '加入視訊' })).toBeInTheDocument();
   });
 
   it('教師可以在專注畫面關閉麥克風與攝影機', async () => {
@@ -183,21 +183,21 @@ describe('課堂音視訊專注模式', () => {
     );
   });
 
-  it('離開音視訊可以取消，取消後仍在音視訊中', async () => {
+  it('離開視訊可以取消，取消後仍在視訊中', async () => {
     renderPanel();
     await joinRoom(true);
 
-    fireEvent.click(screen.getByRole('button', { name: '離開音視訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '離開視訊' }));
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(latestRoom().disconnectCalls).toBe(0);
-    expect(screen.getByRole('dialog', { name: '音視訊專注模式' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '視訊全螢幕模式' })).toBeInTheDocument();
   });
 
   it('旁聽時顯示等待老師的狀態，且不顯示自己的預覽', async () => {
     renderPanel();
     await joinRoom(false);
 
-    expect(screen.getByRole('status').textContent).toContain('等待老師加入音視訊');
+    expect(screen.getByRole('status').textContent).toContain('等待老師加入視訊');
     expect(screen.queryByLabelText('本機攝影機')).toBeNull();
     expect(screen.getByRole('button', { name: '開啟麥克風' })).toBeDisabled();
   });
@@ -216,7 +216,7 @@ describe('課堂音視訊專注模式', () => {
       room.emit('participantConnected');
     });
 
-    expect(screen.getByRole('status').textContent).toContain('老師已在音視訊中');
+    expect(screen.getByRole('status').textContent).toContain('老師已在視訊中');
   });
 
   it('連線中斷時清除殘留的遠端畫面', async () => {
@@ -238,7 +238,7 @@ describe('課堂音視訊專注模式', () => {
       room.emit('disconnected');
     });
     expect(document.querySelectorAll('video').length).toBe(0);
-    expect(screen.getByRole('button', { name: '加入音視訊' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '加入視訊' })).toBeInTheDocument();
   });
 
   it('教師授權發言後，麥克風與攝影機按鈕會解鎖', async () => {
@@ -331,10 +331,10 @@ describe('課堂音視訊專注模式', () => {
     fireEvent.click(screen.getByRole('button', { name: '縮小回課堂' }));
     await waitFor(() => expect(onStageChange).toHaveBeenLastCalledWith('minimized'));
 
-    fireEvent.click(screen.getByRole('button', { name: '放大回音視訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '回到視訊' }));
     await waitFor(() => expect(onStageChange).toHaveBeenLastCalledWith('focused'));
 
-    fireEvent.click(screen.getByRole('button', { name: '離開音視訊' }));
+    fireEvent.click(screen.getByRole('button', { name: '離開視訊' }));
     fireEvent.click(screen.getByRole('button', { name: '確定離開' }));
     await waitFor(() => expect(onStageChange).toHaveBeenLastCalledWith('idle'));
   });

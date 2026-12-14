@@ -126,7 +126,7 @@ export function registerCourseRoutes(
           throw error;
         }
       }
-      throw new AppError('INTERNAL_ERROR', '無法產生唯一班級代碼', 500);
+      throw new AppError('INTERNAL_ERROR', '無法產生唯一班級加入碼', 500);
     },
   );
 
@@ -292,7 +292,7 @@ export function registerCourseRoutes(
       if (auth.role !== 'student') {
         throw new AppError(
           'FORBIDDEN',
-          '僅學生可使用班級代碼加入；協同教師請由班級教師指派',
+          '僅學生可使用班級加入碼加入；協同教師請由班級教師指派',
           403,
         );
       }
@@ -306,7 +306,7 @@ export function registerCourseRoutes(
             .from(courses)
             .where(eq(courses.enrollCode, body.enrollCode));
           const course = courseRows[0];
-          if (!course) throw new AppError('NOT_FOUND', '班級代碼無效', 404);
+          if (!course) throw new AppError('NOT_FOUND', '班級加入碼無效', 404);
           if (course.archivedAt) throw new AppError('CONFLICT', '班級已封存', 410);
 
           await tx.execute(

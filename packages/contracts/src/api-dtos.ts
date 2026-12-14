@@ -175,7 +175,7 @@ export const AddCourseMemberSchema = z.object({
 });
 
 export const EnrollByCodeSchema = z.object({
-  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/, '班級代碼必須是 6 位大寫英數'),
+  enrollCode: z.string().regex(/^[A-Z0-9]{6}$/, '班級加入碼必須是 6 位大寫英數'),
 });
 
 export const CourseSchema = z.object({
@@ -333,11 +333,11 @@ export const MediaAssetSchema = z.object({
 });
 
 export const PairProjectorSchema = z.object({
-  pairingCode: z.string().regex(/^[0-9]{6}$/, '配對碼必須是 6 位數字'),
+  pairingCode: z.string().regex(/^[0-9]{6}$/, '投影配對碼必須是 6 位數字'),
 });
 
 export const JoinSessionSchema = z.object({
-  joinCode: z.string().regex(/^[A-Z0-9]{6}$/, '進班碼必須是 6 位大寫英數'),
+  joinCode: z.string().regex(/^[A-Z0-9]{6}$/, '課堂代碼必須是 6 位大寫英數'),
   displayName: z.string().trim().min(1).max(40).optional(),
   inPhysicalRoom: z.boolean().default(true),
 });

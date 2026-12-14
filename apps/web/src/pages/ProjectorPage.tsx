@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Cast } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
@@ -7,15 +8,16 @@ import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { SessionWsClient } from '../lib/ws-client.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 import { ProjectorView } from '../components/ProjectorView.js';
+import { AppIcon } from '../components/AppIcon.js';
 
 export { ProjectorView };
 
-/** 大屏連線狀態：連線中／已連線／連線中斷 */
+/** 投影畫面連線狀態：連線中／已連線／連線中斷 */
 type ProjectorConnection = 'connecting' | 'connected' | 'offline';
 
 const CONNECTION_TEXT: Record<ProjectorConnection, string> = {
-  connecting: '正在連線大屏…',
-  connected: '大屏已連線',
+  connecting: '正在連線投影畫面…',
+  connected: '投影畫面已連線',
   offline: '連線中斷，正在重新連線中…',
 };
 
@@ -74,12 +76,12 @@ export function ProjectorPage() {
 
   if (!id) {
     return (
-      <main className="grid min-h-screen place-items-center bg-surface-canvas p-6">
-        <GlassPanel className="w-full max-w-lg rounded-3xl p-6">
-          <h1 className="text-3xl font-bold">大屏配對</h1>
-          <p className="mt-2 text-text-secondary">請輸入教師中控台顯示的 6 碼配對碼。</p>
+      <main className="flex min-h-screen items-center justify-center bg-surface-canvas p-6">
+        <GlassPanel className="w-full min-w-0 max-w-lg rounded-3xl p-6">
+          <h1 className="text-3xl font-bold">投影畫面配對</h1>
+          <p className="mt-2 text-text-secondary">請輸入授課畫面顯示的 6 碼投影配對碼。</p>
           <label className="mt-5 grid gap-1 text-sm font-semibold">
-            配對碼
+            投影配對碼
             <input
               className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-4 text-2xl tracking-[0.3em]"
               value={code}
@@ -88,7 +90,8 @@ export function ProjectorPage() {
             />
           </label>
           <Button className="mt-4 w-full" disabled={busy || code.length !== 6} onClick={() => void pair()}>
-            連線大屏
+            <AppIcon icon={Cast} />
+            連線投影畫面
           </Button>
         </GlassPanel>
       </main>

@@ -106,44 +106,44 @@ function renderConsole(overrides: Partial<ProjectedRoomState> = {}) {
   return { sendCmd };
 }
 
-describe('教師端大屏投影狀態', () => {
-  it('顯示目前大屏正在投影的內容，切換分頁後仍然看得到', () => {
+describe('教師端投影畫面狀態', () => {
+  it('顯示目前投影畫面正在顯示的內容，切換分頁後仍然看得到', () => {
     renderConsole();
 
-    expect(screen.getByText('大屏正在投影：課堂內容：海岸觀察')).toBeInTheDocument();
+    expect(screen.getByText('投影畫面正在顯示：課堂內容：海岸觀察')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /^學生/ }));
-    expect(screen.getByText('大屏正在投影：課堂內容：海岸觀察')).toBeInTheDocument();
+    expect(screen.getByText('投影畫面正在顯示：課堂內容：海岸觀察')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /^外景/ }));
-    expect(screen.getByText('大屏正在投影：課堂內容：海岸觀察')).toBeInTheDocument();
+    expect(screen.getByText('投影畫面正在顯示：課堂內容：海岸觀察')).toBeInTheDocument();
   });
 
-  it('停止投影會送出 control.set_view blank，讓大屏真的停止顯示', () => {
+  it('暫停投影畫面會送出 control.set_view blank，讓投影畫面真的停止顯示', () => {
     const { sendCmd } = renderConsole();
 
-    fireEvent.click(screen.getByRole('button', { name: '停止投影' }));
+    fireEvent.click(screen.getByRole('button', { name: '暫停投影畫面' }));
     expect(sendCmd).toHaveBeenCalledWith('control.set_view', { view: 'blank' });
   });
 
-  it('大屏已經停止投影時可以重新開始投影', () => {
+  it('投影畫面已經暫停時可以重新開始投影', () => {
     const { sendCmd } = renderConsole({ projectorView: 'blank' });
 
-    expect(screen.getByText('大屏已停止投影：已停止投影（大屏是空白畫面）')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '停止投影' })).toBeNull();
+    expect(screen.getByText('投影畫面已暫停：已暫停投影（投影畫面是空白畫面）')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '暫停投影畫面' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '開始投影' }));
     expect(sendCmd).toHaveBeenCalledWith('control.set_view', { view: 'block' });
   });
 
-  it('預覽大屏可以在對話框看到大屏內容，且不離開教師工作區', () => {
+  it('預覽投影可以在對話框看到投影內容，且不離開教師工作區', () => {
     renderConsole();
 
-    expect(screen.queryByRole('dialog', { name: '大屏預覽' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '投影預覽' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '預覽大屏' }));
+    fireEvent.click(screen.getByRole('button', { name: '預覽投影' }));
 
-    const dialog = screen.getByRole('dialog', { name: '大屏預覽' });
+    const dialog = screen.getByRole('dialog', { name: '投影預覽' });
     // 對話框要 portal 到 body，否則會被 GlassPanel 的 backdrop-filter 限制住
     expect(dialog.parentElement).toBe(document.body);
     expect(within(dialog).getByText('潮間帶')).toBeInTheDocument();
@@ -151,10 +151,10 @@ describe('教師端大屏投影狀態', () => {
     expect(screen.getByRole('tab', { name: /^授課/ })).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '關閉預覽' }));
-    expect(screen.queryByRole('dialog', { name: '大屏預覽' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '投影預覽' })).toBeNull();
   });
 
-  it('大屏在停止投影時不顯示任何課堂內容', () => {
+  it('投影畫面在暫停時不顯示任何課堂內容', () => {
     render(
       <ToastProvider>
         <ProjectorView state={makeState({ projectorView: 'blank' })} />
@@ -167,8 +167,8 @@ describe('教師端大屏投影狀態', () => {
   });
 });
 
-describe('大屏連線狀態', () => {
-  it('大屏斷線時顯示明確的重新連線狀態，不會一片空白', () => {
+describe('投影畫面連線狀態', () => {
+  it('投影畫面斷線時顯示明確的重新連線狀態，不會一片空白', () => {
     window.sessionStorage.setItem(
       'comclass.projector.s1',
       JSON.stringify({ sessionId: 's1', token: 'token' }),

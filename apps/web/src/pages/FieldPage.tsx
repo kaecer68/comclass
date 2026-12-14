@@ -286,7 +286,7 @@ export function FieldPage() {
           ) : null}
         </div>
         {logoutBlocked ? (
-          <p className="rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-danger">
+          <p className="rounded-xl bg-surface-panel px-4 py-3 text-sm font-semibold text-accent-danger">
             尚有 {pending + failedCount} 筆素材未送達，請同步完成後再離開，以免素材遺失。
           </p>
         ) : null}

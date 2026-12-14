@@ -61,7 +61,7 @@ export function SchoolVideoPage() {
           <p className="mt-2 text-sm text-text-secondary">
             平台初始預設關閉錄影。學校開啟後，教師可在進行中的課堂開始錄影；校內預設可播放，教師可逐件關閉或撤回。
           </p>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
 
         {policy ? (
@@ -112,11 +112,11 @@ export function SchoolVideoPage() {
                   }
                 >
                   <option value="platform">平台儲存</option>
-                  <option value="byos">學校自有儲存（M9A）</option>
+                  <option value="byos">學校自有儲存</option>
                 </select>
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-semibold">Hub 發佈模式（M8 尚未生效）</span>
+                <span className="font-semibold">對外發布模式（即將推出）</span>
                 <select
                   className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
                   disabled
@@ -136,7 +136,7 @@ export function SchoolVideoPage() {
               </label>
             </div>
             <p className="mt-4 rounded-xl bg-surface-panel px-3 py-2 text-sm text-text-secondary">
-              校內發佈：預設全開；教師可逐件關閉。Hub 發佈與旁聽將於 M8 啟用；目前設定僅保存，不會對外發佈。
+              校內發布：預設全開；教師可逐件關閉。對外發布與旁聽即將推出；目前設定僅保存，不會對外發布。
             </p>
             <div className="mt-4 flex justify-end">
               <Button className="min-h-12" disabled={busy} onClick={() => void save()}>

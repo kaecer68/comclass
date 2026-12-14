@@ -80,17 +80,17 @@ function visiblePanelIds() {
     .map((panel) => panel.id);
 }
 
-describe('教師中控台分區 tabs', () => {
-  it('預設停在授課分區，不會自動跳到音視訊', () => {
+describe('授課畫面分區 tabs', () => {
+  it('預設停在授課分區，不會自動跳到課堂視訊', () => {
     renderConsole();
 
     expect(screen.getByRole('tab', { name: /^授課/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /^音視訊/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /^課堂視訊/ })).toHaveAttribute('aria-selected', 'false');
     expect(panelOf('teaching')).not.toHaveAttribute('hidden');
     expect(panelOf('media')).toHaveAttribute('hidden');
     expect(visiblePanelIds()).toEqual(['session-tabpanel-teaching']);
     // 授課控制仍直接看得到，不必先切換分區
-    expect(screen.getByRole('button', { name: '全域鎖屏' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '鎖定學生畫面' })).toBeInTheDocument();
     expect(screen.getByText('教學時間軸')).toBeInTheDocument();
   });
 
@@ -99,7 +99,7 @@ describe('教師中控台分區 tabs', () => {
 
     const cases = [
       { tab: /^學生/, panel: 'students', text: '進班學生' },
-      { tab: /^音視訊/, panel: 'media', text: '課堂音視訊' },
+      { tab: /^課堂視訊/, panel: 'media', text: '課堂視訊畫面' },
       { tab: /^錄影/, panel: 'recording', text: '課堂錄影' },
       { tab: /^外景/, panel: 'field', text: '外景指揮' },
       { tab: /^授課/, panel: 'teaching', text: '教學時間軸' },
@@ -114,24 +114,24 @@ describe('教師中控台分區 tabs', () => {
     }
   });
 
-  it('音視訊分區切走再切回不會被卸載，連線不會中斷', () => {
+  it('課堂視訊分區切走再切回不會被卸載，連線不會中斷', () => {
     renderConsole();
 
-    fireEvent.click(screen.getByRole('tab', { name: /^音視訊/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
     const mediaPanel = panelOf('media');
-    const joinButton = screen.getByRole('button', { name: '加入音視訊' });
+    const joinButton = screen.getByRole('button', { name: '加入視訊' });
     expect(mediaPanel).toContainElement(joinButton);
 
     fireEvent.click(screen.getByRole('tab', { name: /^授課/ }));
     // 同一個 DOM 節點，代表元件沒有被卸載重建
     expect(panelOf('media')).toBe(mediaPanel);
     expect(mediaPanel).toHaveAttribute('hidden');
-    expect(screen.getByRole('button', { name: '加入音視訊', hidden: true })).toBe(joinButton);
+    expect(screen.getByRole('button', { name: '加入視訊', hidden: true })).toBe(joinButton);
 
-    fireEvent.click(screen.getByRole('tab', { name: /^音視訊/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
     expect(panelOf('media')).toBe(mediaPanel);
     expect(mediaPanel).not.toHaveAttribute('hidden');
-    expect(screen.getByRole('button', { name: '加入音視訊' })).toBe(joinButton);
+    expect(screen.getByRole('button', { name: '加入視訊' })).toBe(joinButton);
   });
 
   it('切換分區不會重置分區內的表單', () => {
@@ -142,7 +142,7 @@ describe('教師中控台分區 tabs', () => {
       target: { value: '拍下水生植物與棲地' },
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: /^音視訊/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
     fireEvent.click(screen.getByRole('tab', { name: /^外景/ }));
 
     expect(screen.getByPlaceholderText(placeholder)).toHaveValue('拍下水生植物與棲地');
@@ -169,7 +169,7 @@ describe('教師中控台分區 tabs', () => {
     expect(panelOf('teaching').className).toContain('min-w-0');
   });
 
-  it('分頁列支援方向鍵切換分區，且不會同時切換積木', () => {
+  it('分頁列支援方向鍵切換分區，且不會同時切換教學活動', () => {
     const { sendCmd } = renderConsole();
 
     const teachingTab = screen.getByRole('tab', { name: /^授課/ });

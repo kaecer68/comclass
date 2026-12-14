@@ -19,7 +19,7 @@ const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; r
   },
   student: {
     title: '學生登入',
-    description: '使用學校帳號登入，或使用 6 碼進班碼免登入。',
+    description: '使用學校帳號登入，或使用 6 碼課堂代碼免登入。',
     register: false,
   },
   parent: {
@@ -226,7 +226,7 @@ export function LoginPage() {
         {portalRole === 'student' ? (
           <p className="mt-4 text-sm">
             <Link className="font-semibold text-accent-primary" to="/join">
-              使用 6 碼進班碼免登入
+              使用 6 碼課堂代碼免登入
             </Link>
           </p>
         ) : null}

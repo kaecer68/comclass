@@ -12,6 +12,8 @@
   --accent-lock: #b45309;
   --accent-live: #15803d;
   --accent-warn: #b91c1c;
+  --accent-danger: var(--accent-warn);
+  --accent-success: var(--accent-live);
   --touch-target-min: 48px;
   --glass-blur: 20px;
   --projector-title: 48px;
@@ -32,6 +34,8 @@
   --accent-lock: #fbbf24;
   --accent-live: #86efac;
   --accent-warn: #fca5a5;
+  --accent-danger: var(--accent-warn);
+  --accent-success: var(--accent-live);
 }
 
 [data-theme='field'] {
@@ -48,4 +52,6 @@
   --accent-lock: #fb923c;
   --accent-live: #4ade80;
   --accent-warn: #f87171;
+  --accent-danger: var(--accent-warn);
+  --accent-success: var(--accent-live);
 }

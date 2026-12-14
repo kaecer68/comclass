@@ -235,9 +235,9 @@ export function registerSessionRoutes(
         pairing_expires_at: string;
       }>(sql`SELECT session_id, org_id, pairing_expires_at FROM session_lookup_by_pairing(${body.pairingCode})`);
       const session = lookup.rows[0];
-      if (!session) throw new AppError('NOT_FOUND', '配對碼無效', 404);
+      if (!session) throw new AppError('NOT_FOUND', '投影配對碼無效', 404);
       if (new Date(session.pairing_expires_at).getTime() < Date.now()) {
-        throw new AppError('PAIRING_EXPIRED', '配對碼已過期', 410);
+        throw new AppError('PAIRING_EXPIRED', '投影配對碼已過期', 410);
       }
 
       const participantId = randomUUID();
@@ -249,7 +249,7 @@ export function registerSessionRoutes(
             id: participantId,
             sessionId: session.session_id,
             orgId: session.org_id,
-            displayName: '教室大屏',
+            displayName: '教室大螢幕',
             anonAlias: 'P-01',
             nodeRole: 'projector',
             inPhysicalRoom: true,
@@ -266,7 +266,7 @@ export function registerSessionRoutes(
           sessionId: session.session_id,
           participantId,
           nodeRole: 'projector',
-          displayName: '教室大屏',
+          displayName: '教室大螢幕',
           anonAlias: 'P-01',
           inPhysicalRoom: true,
         },
@@ -294,7 +294,7 @@ export function registerSessionRoutes(
         sql`SELECT session_id, org_id FROM session_lookup_by_join(${body.joinCode})`,
       );
       const session = lookup.rows[0];
-      if (!session) throw new AppError('NOT_FOUND', '進班碼無效', 404);
+      if (!session) throw new AppError('NOT_FOUND', '課堂代碼無效', 404);
 
       const participantId = randomUUID();
       const result = await withTenantContext(
@@ -523,7 +523,7 @@ export function registerSessionRoutes(
             throw new AppError('FORBIDDEN', '課堂尚未開放，請等候教師開課', 403);
           }
           if (!session.courseId) {
-            throw new AppError('FORBIDDEN', '此課堂需使用 6 碼進班碼', 403);
+            throw new AppError('FORBIDDEN', '此課堂需使用 6 碼課堂代碼', 403);
           }
           const enrollmentRows = await tx
             .select()

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Captions, Circle, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { VideoRecording } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
+import { AppIcon } from './AppIcon.js';
 
 const STATUS_LABELS: Record<VideoRecording['status'], string> = {
   requested: '準備中',
@@ -34,6 +36,22 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
   const [captionText, setCaptionText] = useState('');
   const [captionStatus, setCaptionStatus] = useState<string | null>(null);
   const [captionError, setCaptionError] = useState<string | null>(null);
+  /** 撤回錄影的二次確認（內嵌 alertdialog，不用 window.confirm）。 */
+  const [withdrawTarget, setWithdrawTarget] = useState<VideoRecording | null>(null);
+  const withdrawConfirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (withdrawTarget) withdrawConfirmRef.current?.focus();
+  }, [withdrawTarget]);
+
+  useEffect(() => {
+    if (!withdrawTarget) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setWithdrawTarget(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [withdrawTarget]);
 
   const load = useCallback(async () => {
     const token = getToken();
@@ -100,14 +118,13 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
       );
       await load();
     } catch (error) {
-      toast.show({ title: '更新發佈失敗', description: getErrorMessage(error), variant: 'error' });
+      toast.show({ title: '更新發布失敗', description: getErrorMessage(error), variant: 'error' });
     } finally {
       setBusyId(null);
     }
   }
 
   async function withdraw(recording: VideoRecording) {
-    if (!window.confirm('撤回後學生立即無法播放，並會刪除線上檔案。確定？')) return;
     const token = getToken();
     if (!token) return;
     setBusyId(recording.id);
@@ -117,6 +134,7 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
         title: receipt.status === 'deleted' ? '已撤回並刪除' : '已撤回，24 小時內完成刪除',
         variant: 'success',
       });
+      setWithdrawTarget(null);
       await load();
     } catch (error) {
       toast.show({ title: '撤回失敗', description: getErrorMessage(error), variant: 'error' });
@@ -189,10 +207,12 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
               disabled={busyId === active.id || active.status === 'requested'}
               onClick={() => void stop(active)}
             >
+              <AppIcon icon={Square} />
               停止錄影
             </Button>
           ) : (
             <Button className="min-h-12" disabled={busyId === 'start'} onClick={() => void start()}>
+              <AppIcon icon={Circle} />
               開始錄影
             </Button>
           )
@@ -220,7 +240,7 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     ? ` · ${recording.publishedSchool ? '校內可播放' : '已關閉'} · 字幕${CAPTION_LABELS[recording.captionsStatus]}`
                     : ''}
                 </p>
-                {recording.error ? <p className="text-xs text-danger">{recording.error}</p> : null}
+                {recording.error ? <p className="text-xs text-accent-danger">{recording.error}</p> : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {recording.status === 'ready' ? (
@@ -240,7 +260,8 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     disabled={busyId === recording.id}
                     onClick={() => void openCaption(recording)}
                   >
-                    校訂字幕
+                    <AppIcon icon={Captions} />
+                    編輯字幕（繁體中文）
                   </Button>
                 ) : null}
                 {recording.status !== 'withdrawn' && recording.status !== 'deleted' ? (
@@ -248,8 +269,9 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     variant="ghost"
                     className="min-h-12"
                     disabled={busyId === recording.id}
-                    onClick={() => void withdraw(recording)}
+                    onClick={() => setWithdrawTarget(recording)}
                   >
+                    <AppIcon icon={Trash2} />
                     撤回
                   </Button>
                 ) : null}
@@ -260,22 +282,52 @@ export function RecordingPanel({ sessionId, sessionStatus }: RecordingPanelProps
                     disabled={busyId === recording.id}
                     onClick={() => void retryDelete(recording)}
                   >
+                    <AppIcon icon={RotateCcw} />
                     重試刪除
                   </Button>
                 ) : null}
               </div>
             </div>
+            {withdrawTarget?.id === recording.id ? (
+              <div
+                role="alertdialog"
+                aria-label="確認撤回錄影"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-panel p-3"
+              >
+                <p className="text-sm font-semibold text-text-primary">
+                  撤回後學生立即無法播放，並會刪除線上檔案。確定要撤回這支錄影嗎？
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    className="min-h-12"
+                    onClick={() => setWithdrawTarget(null)}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    variant="danger"
+                    className="min-h-12"
+                    ref={withdrawConfirmRef}
+                    disabled={busyId === recording.id}
+                    onClick={() => void withdraw(recording)}
+                  >
+                    確定撤回
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {captionTarget?.id === recording.id ? (
-              <div className="mt-3 rounded-xl border border-border-default bg-surface-panel p-3">
+              <div className="mt-3 rounded-xl border border-border-subtle bg-surface-panel p-3">
                 <p className="text-sm font-semibold">
-                  字幕校訂（zh-TW）
+                  編輯字幕（繁體中文）
                   {captionStatus
                     ? ` · ${CAPTION_LABELS[captionStatus as VideoRecording['captionsStatus']]}`
                     : ''}
                 </p>
-                {captionError ? <p className="text-xs text-danger">{captionError}</p> : null}
+                {captionError ? <p className="text-xs text-accent-danger">{captionError}</p> : null}
                 <textarea
-                  className="mt-2 min-h-48 w-full rounded-lg border border-border-default bg-surface-base p-3 font-mono text-sm"
+                  className="mt-2 min-h-48 w-full rounded-lg border border-border-subtle bg-surface-canvas p-3 font-mono text-sm"
                   value={captionText}
                   onChange={(event) => setCaptionText(event.target.value)}
                   placeholder={'WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n字幕文字'}

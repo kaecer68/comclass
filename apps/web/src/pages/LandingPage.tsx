@@ -14,13 +14,13 @@ const ENTRIES = [
   {
     to: '/login?role=student',
     badge: '學生進班',
-    description: '學生使用 6 碼班級代碼或實名登入，進入翻轉學習課堂。',
+    description: '學生使用 6 碼班級加入碼或實名登入，進入翻轉學習課堂。',
     className: 'bg-surface-panel',
   },
   {
     to: '/projector',
-    badge: '教室大屏配對',
-    description: '以 6 碼配對碼連結教室大屏，全螢幕顯示課堂內容。',
+    badge: '教室投影畫面配對',
+    description: '以 6 碼投影配對碼連結教室大螢幕，全螢幕顯示課堂內容。',
     className: 'bg-surface-panel',
   },
   {
@@ -54,7 +54,7 @@ export function LandingPage() {
       <section className="mx-auto grid max-w-6xl gap-6">
         <GlassPanel className="rounded-3xl p-8 text-center">
           <p className="text-lg font-bold text-accent-primary">ComClass</p>
-          <h1 className="mt-2 text-4xl font-bold">多角色課堂與課程骨幹</h1>
+          <h1 className="mt-2 text-4xl font-bold">智慧互動教室與線上學習平台</h1>
           <p className="mt-3 text-text-secondary">
             依角色自動分流：學校、教師、學生、家長各入其工作台。
           </p>
@@ -88,7 +88,7 @@ export function LandingPage() {
 
         <GlassPanel className="flex flex-col items-start justify-between gap-4 rounded-2xl p-5 md:flex-row md:items-center">
           <p className="text-sm font-semibold text-text-secondary">
-            沒有帳號也可以匿名進班，輸入教師提供的 6 碼進班碼即可參與課堂。
+            沒有帳號也可以匿名進班，輸入教師提供的 6 碼課堂代碼即可參與課堂。
           </p>
           <Link to="/join" className="w-full md:w-auto">
             <Button className="min-h-12 w-full md:w-auto">匿名進班（免登入）</Button>

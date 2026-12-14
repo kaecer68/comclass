@@ -3,6 +3,7 @@ import { Button, GlassPanel } from '@comclass/ui';
 import { useNavigate } from 'react-router-dom';
 import type { AdminOverview, Course, SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
 
 export function SchoolDashboardPage() {
@@ -45,7 +46,7 @@ export function SchoolDashboardPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">{overview?.org.name ?? '機構總覽'}</h1>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
           <Button className="mt-4 min-h-12" onClick={() => navigate('/school/video')}>
             影音與錄影政策
           </Button>
@@ -71,7 +72,9 @@ export function SchoolDashboardPage() {
               <div key={session.id} className="rounded-xl bg-surface-panel px-3 py-2 text-sm">
                 <span className="font-semibold">{session.lessonTitle}</span>
                 <span className="ml-2 text-text-secondary">{session.courseName ?? '未綁定班級'}</span>
-                <span className="ml-2 text-text-secondary">{session.status}</span>
+                <span className="ml-2 text-text-secondary">
+                  {SESSION_STATUS_LABELS[session.status] ?? session.status}
+                </span>
               </div>
             ))}
           </div>

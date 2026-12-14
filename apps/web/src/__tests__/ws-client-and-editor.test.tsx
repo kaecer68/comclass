@@ -49,6 +49,6 @@ describe('LessonEditorPage & draft backup', () => {
     fireEvent.change(screen.getByLabelText('教案標題'), { target: { value: '密度與浮力' } });
     fireEvent.click(screen.getByRole('button', { name: '新增講述投影' }));
     fireEvent.click(screen.getByRole('button', { name: '新增即時測驗' }));
-    expect(screen.getByText(/共 2 個積木/)).toBeInTheDocument();
+    expect(screen.getByText(/共 2 個教學活動/)).toBeInTheDocument();
   });
 });

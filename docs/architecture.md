@@ -335,7 +335,7 @@ export interface InternalRoomState {
    - **60-30-10 配色原則**：
      - 60% 主背景與畫布表面（`--surface-canvas`, `--surface-elevated`）
      - 30% 導覽與結構區隔（`--surface-panel`, `--border-subtle`, `--text-primary`）
-     - 10% 關鍵行動與狀態強調（`--accent-primary`, `--accent-lock`, `--accent-live`, `--accent-warn`）
+     - 10% 關鍵行動與狀態強調（`--accent-primary`, `--accent-lock`, `--accent-live`, `--accent-warn`, `--accent-danger`, `--accent-success`；後兩者為對應主題色票的語意別名）
    - **三套內建主題 Scope**：`theme-classroom`（預設中控/學生）、`theme-projector`（大屏高對比、主標題 `>= 48px`、內文 `>= 32px`）、`theme-field`（外景戶外強光超高對比）。
    - **禁止 Hard-code 顏色**：元件內一律透過語意 token class 與 CSS Variables 讀取，由 ESLint 強制攔截任何 `#hex`、`rgb()`、`hsl()`。
 2. **動畫系統（Framer Motion）**：

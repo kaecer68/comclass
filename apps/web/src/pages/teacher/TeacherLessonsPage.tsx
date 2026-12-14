@@ -43,7 +43,7 @@ const IMPORT_MAX_BYTES = 30 * 1024 * 1024;
 const IMPORT_STATUS_LABELS: Record<string, string> = {
   uploading: '上傳中',
   queued: '排隊等待轉檔…',
-  processing: '轉檔與切片中…',
+  processing: '解析檔案內容中…',
   draft: '草案就緒',
   failed: '匯入失敗',
   applied: '已套用',
@@ -196,10 +196,10 @@ export function TeacherLessonsPage() {
     setBusyId(id);
     try {
       const forked = await apiClient.forkLesson(id, {}, token);
-      toast.show({ title: '已建立衍生教案', variant: 'success' });
+      toast.show({ title: '已建立改編教案', variant: 'success' });
       navigate(`/teacher/lessons/${forked.id}/edit`);
     } catch (error) {
-      toast.show({ title: '衍生失敗', description: getErrorMessage(error), variant: 'error' });
+      toast.show({ title: '改編失敗', description: getErrorMessage(error), variant: 'error' });
     } finally {
       setBusyId(null);
     }
@@ -265,7 +265,7 @@ export function TeacherLessonsPage() {
         <GlassPanel className="rounded-2xl p-5">
           <h2 className="text-xl font-bold">公開教案庫</h2>
           <p className="mt-1 text-sm text-text-secondary">
-            依授權條款可衍生（Fork）的社群教案；衍生後為你機構的私有副本並保留溯源。
+            依授權條款可複製改編的社群教案；改編後為你機構的私有副本並保留改編紀錄。
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <input
@@ -303,7 +303,7 @@ export function TeacherLessonsPage() {
                     disabled={busyId === item.id || item.contentLicense === 'all_rights_reserved'}
                     onClick={() => void fork(item.id)}
                   >
-                    衍生此教案
+                    複製並改編教案
                   </Button>
                 </div>
               ))
@@ -314,7 +314,7 @@ export function TeacherLessonsPage() {
         <GlassPanel className="rounded-2xl p-5">
           <h2 className="text-xl font-bold">匯入舊教案</h2>
           <p className="mt-1 text-sm text-text-secondary">
-            PPTX／DOCX／PDF（上限 30MB、40 頁）。worker 於容器內轉檔與多模態切片，產出 AST 草案後由你確認套用，不覆蓋既有教案。
+            PPTX／DOCX／PDF（上限 30MB、40 頁）。系統會自動轉檔並逐頁讀取投影片與內文，產生教案草案後由你確認套用，不覆蓋既有教案。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="min-h-12 cursor-pointer rounded-xl border border-border-subtle bg-surface-canvas px-4 py-3 text-sm font-semibold">
@@ -356,7 +356,7 @@ export function TeacherLessonsPage() {
                   <li key={block.id}>· {block.title}</li>
                 ))}
                 {importStatus.draft.ast.blocks.length > 8 ? (
-                  <li>…另有 {importStatus.draft.ast.blocks.length - 8} 個積木</li>
+                  <li>…另有 {importStatus.draft.ast.blocks.length - 8} 個教學活動</li>
                 ) : null}
               </ul>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -383,7 +383,7 @@ export function TeacherLessonsPage() {
               <p className="mt-1 text-sm text-text-secondary">
                 {lesson.subject} · {lesson.gradeBand} · 版本 {lesson.version} ·{' '}
                 {LICENSE_LABELS[lesson.contentLicense] ?? lesson.contentLicense}
-                {lesson.forkedFromId ? ' · 衍生教案' : ''}
+                {lesson.forkedFromId ? ' · 改編教案' : ''}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="secondary" className="min-h-12" onClick={() => navigate(`/teacher/lessons/${lesson.id}/edit`)}>

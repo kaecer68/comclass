@@ -121,7 +121,7 @@ describe('role-gated workspace', () => {
 
     expect(screen.getByText('教師／學校登入')).toBeInTheDocument();
     expect(screen.getByText('學生進班')).toBeInTheDocument();
-    expect(screen.getByText('教室大屏配對')).toBeInTheDocument();
+    expect(screen.getByText('教室投影畫面配對')).toBeInTheDocument();
     expect(screen.getByText('家長登入')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '匿名進班（免登入）' })).toBeInTheDocument();
   });

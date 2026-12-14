@@ -31,7 +31,7 @@ export function SchoolPortfoliosPage() {
         <GlassPanel className="rounded-3xl p-6">
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">全校課堂與學習歷程</h1>
-          {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
         </GlassPanel>
         <GlassPanel className="rounded-2xl p-5">
           <div className="grid gap-2">
