@@ -44,8 +44,14 @@ export interface SessionShellProps {
   primary?: ReactNode;
   /** 側欄（學生／發言） */
   aside?: ReactNode;
-  /** 媒體區（音視訊） */
+  /** 媒體區（課堂視訊） */
   media?: ReactNode;
+  /**
+   * 媒體區版面：
+   * - stacked：媒體在上方（舊的單欄版面）
+   * - split：桌面右欄、手機上方精簡條，教材與視訊同時存在
+   */
+  mediaLayout?: 'stacked' | 'split';
   /** 頁尾 */
   footer?: ReactNode;
   children?: ReactNode;
@@ -71,6 +77,7 @@ export function SessionShell({
   primary,
   aside,
   media,
+  mediaLayout = 'stacked',
   footer,
   children,
 }: SessionShellProps) {
@@ -96,6 +103,7 @@ export function SessionShell({
   }
 
   const body = primary ?? children;
+  const mediaBlock = media ? <div className="min-w-0">{media}</div> : null;
 
   return (
     <div className="min-h-screen bg-surface-canvas text-text-primary">
@@ -165,11 +173,26 @@ export function SessionShell({
       </header>
 
       <main className="relative mx-auto w-full max-w-[1600px] px-3 py-3 lg:px-4">
-        {media ? <div className="mb-3">{media}</div> : null}
-        <div className={aside ? 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined}>
-          <div className="min-w-0">{body}</div>
-          {aside ? <div className="min-w-0">{aside}</div> : null}
-        </div>
+        {mediaLayout === 'split' ? (
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            {/* 桌面：教材在左、視訊在右；手機：視訊精簡條在上、教材在下。 */}
+            <div className="order-2 min-w-0 lg:order-1 lg:col-start-1 lg:row-start-1">
+              {body}
+              {aside ? <div className="mt-3 min-w-0">{aside}</div> : null}
+            </div>
+            <div className="order-1 min-w-0 lg:order-2 lg:col-start-2 lg:row-start-1">
+              {mediaBlock}
+            </div>
+          </div>
+        ) : (
+          <>
+            {media ? <div className="mb-3">{media}</div> : null}
+            <div className={aside ? 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined}>
+              <div className="min-w-0">{body}</div>
+              {aside ? <div className="min-w-0">{aside}</div> : null}
+            </div>
+          </>
+        )}
         {footer ? <div className="mt-3">{footer}</div> : null}
       </main>
     </div>

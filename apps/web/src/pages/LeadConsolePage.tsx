@@ -18,7 +18,17 @@ import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
 import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
-import { MediaRoomPanel, type MediaStage } from '../components/MediaRoomPanel.js';
+import {
+  MediaRoomPanel,
+  type MediaRoomStatus,
+  type MediaStage,
+} from '../components/MediaRoomPanel.js';
+import {
+  MEDIA_LAYOUT_HINTS,
+  MEDIA_LAYOUT_LABELS,
+  MEDIA_LAYOUT_ORDER,
+  type MediaLayout,
+} from '../components/media/media-layout.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { SessionTabs, type SessionTabPanel } from '../components/session/SessionTabs.js';
 import { ProjectorStatusPanel } from '../components/ProjectorStatusPanel.js';
@@ -227,6 +237,15 @@ export function LeadConsoleView({
   const [activeTab, setActiveTab] = useState<LeadTabId>('teaching');
   /** 課堂視訊目前是否已加入；切到其他分區時仍需顯示進行中提示。 */
   const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
+  /** 課堂視訊的版面模式；切換只換畫面位置，不會重連視訊房間。 */
+  const [mediaLayout, setMediaLayout] = useState<MediaLayout>('side-by-side');
+  /** 視訊狀態由 MediaRoomPanel 回報，讓分區控制與錄影快捷看得到真實狀態。 */
+  const [mediaStatus, setMediaStatus] = useState<MediaRoomStatus | null>(null);
+  /** 錄影狀態由錄影面板回報（不自行猜測後端狀態）。 */
+  const [recordingStatus, setRecordingStatus] = useState<{
+    active: boolean;
+    startedAt: number | null;
+  }>({ active: false, startedAt: null });
 
   function changeTab(id: string) {
     if (isLeadTabId(id)) setActiveTab(id);
@@ -617,16 +636,35 @@ export function LeadConsoleView({
     {
       id: 'media',
       label: '課堂視訊',
-      hint: '加入課堂視訊；離開視訊不會離開課堂。',
+      hint: '視訊版面與狀態控制；視訊畫面固定顯示在右側（手機在上方），切換版面不會中斷連線。',
       badge: mediaStage === 'idle' ? undefined : '進行中',
       content: (
         <div className="grid gap-3">
-          <MediaRoomPanel
-            sessionId={state.sessionId}
-            sessionStatus={state.status}
-            sessionToken={sessionToken}
-            onStageChange={setMediaStage}
-          />
+          <GlassPanel className="rounded-2xl p-4">
+            <h2 className="text-lg font-bold">課堂視訊控制</h2>
+            <p className="mt-1 text-sm text-text-secondary" role="status" aria-live="polite">
+              {mediaStatus?.statusText ?? '尚未加入視訊。'}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {MEDIA_LAYOUT_ORDER.map((option) => (
+                <Button
+                  key={option}
+                  variant={mediaLayout === option ? 'primary' : 'secondary'}
+                  className="min-h-12"
+                  aria-pressed={mediaLayout === option}
+                  onClick={() => setMediaLayout(option)}
+                >
+                  {MEDIA_LAYOUT_LABELS[option]}
+                </Button>
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-text-secondary">{MEDIA_LAYOUT_HINTS[mediaLayout]}</p>
+            {mediaStatus && mediaStatus.stage === 'joined' ? (
+              <p className="mt-1 text-sm text-text-secondary">
+                視訊房間已有 {mediaStatus.participantCount} 人參與。
+              </p>
+            ) : null}
+          </GlassPanel>
         </div>
       ),
     },
@@ -636,7 +674,11 @@ export function LeadConsoleView({
       hint: '開始或停止錄影，處理字幕與發布。',
       content: (
         <div className="grid gap-3">
-          <RecordingPanel sessionId={state.sessionId} sessionStatus={state.status} />
+          <RecordingPanel
+            sessionId={state.sessionId}
+            sessionStatus={state.status}
+            onStatusChange={setRecordingStatus}
+          />
         </div>
       ),
     },
@@ -668,8 +710,9 @@ export function LeadConsoleView({
       leaveLabel={readOnly ? '已下課' : '下課'}
       leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
       leaveDisabled={readOnly}
-      primary={
-        <div className="grid gap-3">
+      mediaLayout="split"
+      media={
+        <div className="grid gap-2">
           {mediaStage !== 'idle' && activeTab !== 'media' ? (
             <GlassPanel className="rounded-2xl p-3">
               <div
@@ -681,13 +724,28 @@ export function LeadConsoleView({
                 <Button
                   variant="secondary"
                   className="min-h-12"
-                  onClick={() => setActiveTab('media')}
+                  onClick={() => setMediaLayout('side-by-side')}
                 >
                   回到視訊
                 </Button>
               </div>
             </GlassPanel>
           ) : null}
+          <MediaRoomPanel
+            sessionId={state.sessionId}
+            sessionStatus={state.status}
+            sessionToken={sessionToken}
+            layout={mediaLayout}
+            onLayoutChange={setMediaLayout}
+            onStageChange={setMediaStage}
+            onStatusChange={setMediaStatus}
+            recording={recordingStatus}
+            onOpenRecording={() => setActiveTab('recording')}
+          />
+        </div>
+      }
+      primary={
+        <div className="grid gap-3">
           <ProjectorStatusPanel
             state={state}
             disabled={readOnly}
