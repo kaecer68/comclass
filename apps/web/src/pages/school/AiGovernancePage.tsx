@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type {
   AiAuditResponse,
   AiByokMetadata,
@@ -15,6 +15,7 @@ import {
 } from '../../lib/api-client.js';
 import { useAuth } from '../../lib/auth-context.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card } from '../../components/ui/Card.js';
 
 const STAGE_LABELS: Record<string, string> = {
   elementary: '國小',
@@ -236,15 +237,15 @@ export function AiGovernancePage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
+        <Card>
           <p className="text-sm font-bold text-accent-primary">AI 治理</p>
           <h1 className="mt-1 text-3xl font-bold">BYOK、任務登錄與稽核摘要</h1>
           <p className="mt-2 text-sm text-text-secondary">
             本頁只顯示治理必要欄位：金鑰僅顯示指紋，稽核事件不含學生訊息、提示詞或金鑰內容。
           </p>
-        </GlassPanel>
+        </Card>
 
-        <GlassPanel className="rounded-2xl p-5">
+        <Card>
           <h2 className="text-xl font-bold">BYOK 金鑰</h2>
           <p className="mt-1 text-sm text-text-secondary">
             只顯示指紋，金鑰不會回傳。建立後請自行保管原始金鑰，遺失時只能重新輸入。
@@ -317,10 +318,10 @@ export function AiGovernancePage() {
               </div>
             ))}
           </div>
-        </GlassPanel>
+        </Card>
 
         {isSuperAdmin ? (
-          <GlassPanel className="rounded-2xl p-5">
+          <Card>
             <h2 className="text-xl font-bold">Task Registry</h2>
             <p className="mt-1 text-sm text-text-secondary">
               平台層級的任務登錄表：只有「啟用且已核准」且學段符合的模型才會被路由使用。
@@ -424,11 +425,11 @@ export function AiGovernancePage() {
                 </table>
               </div>
             ) : null}
-          </GlassPanel>
+          </Card>
         ) : null}
 
         {isSuperAdmin ? (
-          <GlassPanel className="rounded-2xl p-5">
+          <Card>
             <h2 className="text-xl font-bold">稽核摘要</h2>
             <p className="mt-1 text-sm text-text-secondary">
               僅顯示決策與原因，不含學生訊息、提示詞或輸出內容。摘要統計取近 7 天最近 500 筆。
@@ -509,7 +510,7 @@ export function AiGovernancePage() {
                 近 7 天沒有稽核事件。
               </p>
             )}
-          </GlassPanel>
+          </Card>
         ) : null}
       </div>
     </RoleShell>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card } from '../../components/ui/Card.js';
 import type { ImpactAttestationStatus } from '@comclass/contracts';
 
 function isoDate(offsetDays: number): string {
@@ -88,7 +89,7 @@ export function TeacherImpactPage() {
         </p>
       </header>
 
-      <GlassPanel className="space-y-4 p-6">
+      <Card className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-sm font-semibold">
             起始日期
@@ -118,10 +119,10 @@ export function TeacherImpactPage() {
         <p className="text-xs text-text-secondary">
           有效課堂：≥15 分鐘、≥5 名實際參與學生（非訪客且有課堂事件）；同教師同教案 24 小時內只計一次。每小時最多產生 3 份。
         </p>
-      </GlassPanel>
+      </Card>
 
       {status ? (
-        <GlassPanel className="space-y-4 p-6">
+        <Card className="space-y-4">
           <h2 className="text-xl font-bold">
             證明狀態：{status.status === 'ready' ? '已簽章' : status.status === 'failed' ? '失敗' : '處理中'}
           </h2>
@@ -162,11 +163,11 @@ export function TeacherImpactPage() {
               </a>
             </div>
           ) : null}
-        </GlassPanel>
+        </Card>
       ) : null}
 
       {history.length > 0 ? (
-        <GlassPanel className="space-y-3 p-6">
+        <Card className="space-y-3">
           <h2 className="text-xl font-bold">歷史證明</h2>
           <ul className="space-y-2">
             {history.map((item) => (
@@ -195,7 +196,7 @@ export function TeacherImpactPage() {
               </li>
             ))}
           </ul>
-        </GlassPanel>
+        </Card>
       ) : null}
     </div>
     </RoleShell>

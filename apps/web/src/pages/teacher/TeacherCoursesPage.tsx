@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { Course, CourseDetail } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard } from '../../components/ui/Card.js';
+import { Chip } from '../../components/ui/Chip.js';
+import { useModuleFlags } from '../../components/ui/ModuleGate.js';
+import { MODULE_FLAG_LABELS, enabledModuleFlags } from '../../lib/module-flags.js';
 
 const COURSE_ROLE_LABELS: Record<string, string> = {
   teacher: '主教師',
@@ -12,6 +16,7 @@ const COURSE_ROLE_LABELS: Record<string, string> = {
 };
 
 export function TeacherCoursesPage() {
+  const moduleFlags = useModuleFlags();
   const navigate = useNavigate();
   const toast = useToast();
   const [courses, setCourses] = useState<Course[]>([]);
@@ -93,14 +98,23 @@ export function TeacherCoursesPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">教師工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">我的班級</h1>
-          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
-        </GlassPanel>
+        <PageTitleCard
+          role="teacher"
+          badge="教師專屬空間"
+          title={courses[0] ? `班級管理：${courses[0].name}` : '班級管理'}
+          description="教師工作台"
+          action={
+            <Button onClick={() => navigate('/teacher/sessions')}>開啟一般教室</Button>
+          }
+        />
+        {error ? (
+          <p role="alert" className="text-body text-accent-danger">
+            {error}
+          </p>
+        ) : null}
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (
-            <GlassPanel key={course.id} className="rounded-2xl p-5">
+            <Card key={course.id}>
               <h2 className="text-xl font-bold">{course.name}</h2>
               <p className="mt-1 text-sm text-text-secondary">
                 {course.subject} · {course.gradeBand} · {course.academicTerm} · {course.memberCount} 位成員
@@ -178,9 +192,17 @@ export function TeacherCoursesPage() {
                   </div>
                 </div>
               ) : null}
-            </GlassPanel>
+            </Card>
           ))}
         </div>
+        <Card>
+          <h2 className="text-h2 font-bold text-text-primary">已啟用的學習模組</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {enabledModuleFlags(moduleFlags).map((key) => (
+              <Chip key={key}>{MODULE_FLAG_LABELS[key]}</Chip>
+            ))}
+          </div>
+        </Card>
       </div>
     </RoleShell>
   );

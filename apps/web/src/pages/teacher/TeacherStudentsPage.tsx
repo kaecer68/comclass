@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { PreClassSummary, SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard } from '../../components/ui/Card.js';
 
 export function TeacherStudentsPage() {
   const toast = useToast();
@@ -43,28 +44,30 @@ export function TeacherStudentsPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">教師工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">班級學生與課前學情</h1>
-        </GlassPanel>
+        <PageTitleCard
+          role="teacher"
+          badge="教師專屬空間"
+          title="班級學生與課前學情"
+          description="教師工作台"
+        />
         <div className="grid gap-3 md:grid-cols-2">
           {sessions.map((session) => (
-            <GlassPanel key={session.id} className="rounded-2xl p-5">
+            <Card key={session.id}>
               <h2 className="text-xl font-bold">{session.lessonTitle}</h2>
               <p className="text-sm text-text-secondary">{session.courseName ?? '未綁定班級'}</p>
               <Button className="mt-3" disabled={busyId === session.id} onClick={() => void loadSummary(session)}>
                 查看課前學情
               </Button>
-            </GlassPanel>
+            </Card>
           ))}
         </div>
         {summary ? (
-          <GlassPanel className="rounded-2xl p-5">
+          <Card>
             <h2 className="text-xl font-bold">課前學情雷達</h2>
             <p className="mt-1 text-sm text-text-secondary">
               {summary.studentCount} 位學生 · {summary.submittedStudentCount} 位已作答
             </p>
-          </GlassPanel>
+          </Card>
         ) : null}
       </div>
     </RoleShell>

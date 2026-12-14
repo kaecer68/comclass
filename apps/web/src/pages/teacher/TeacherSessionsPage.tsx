@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard } from '../../components/ui/Card.js';
 
 /** 開課時間顯示格式：月/日 ＋ 24 小時制時分。 */
 function formatClassTime(value: string | null): string | null {
@@ -87,26 +88,29 @@ export function TeacherSessionsPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">教師工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">課堂管理</h1>
-          <select
-            className="mt-4 min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-3"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-          >
+        <PageTitleCard
+          role="teacher"
+          badge="教師專屬空間"
+          title="課堂管理"
+          description="教師工作台"
+        />
+        <select
+          aria-label="課堂狀態篩選"
+          className="min-h-12 rounded-control border border-border-control bg-surface-canvas px-3 text-title"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+        >
             <option value="">全部狀態</option>
             <option value="pre_class">課前預習</option>
             <option value="live">上課中</option>
-            <option value="ended">已下課</option>
-          </select>
-        </GlassPanel>
+          <option value="ended">已下課</option>
+        </select>
         <div className="grid gap-3">
           {sessions.map((session) => {
             const classTime = formatClassTime(session.startedAt ?? session.scheduledAt);
             const ended = session.status === 'ended';
             return (
-              <GlassPanel key={session.id} className="rounded-2xl p-5">
+              <Card key={session.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-xl font-bold">{session.lessonTitle}</h2>
@@ -130,7 +134,7 @@ export function TeacherSessionsPage() {
                     開始上課
                   </Button>
                 </div>
-              </GlassPanel>
+              </Card>
             );
           })}
         </div>

@@ -1,3 +1,6 @@
+/* 匯入順序有意義：tokens.css 必須排在 tailwindcss 之後。
+   app.css 的 @theme inline 會產生同名自我引用別名（例如 --radius-card: var(--radius-card)），
+   只有當 tokens.css 的實值 :root 區塊排在後面時，瀏覽器才會採用實值。 */
 @import 'tailwindcss';
 @import '@comclass/design-tokens/tokens.css';
 @source './**/*.{ts,tsx}';
@@ -17,6 +20,69 @@
   --color-accent-warn: var(--accent-warn);
   --color-accent-danger: var(--accent-danger);
   --color-accent-success: var(--accent-success);
+
+  /* R1 角色識別（填色／框線用 base，淡底文字用 strong） */
+  --color-role-teacher: var(--role-teacher);
+  --color-role-teacher-soft: var(--role-teacher-soft);
+  --color-role-teacher-strong: var(--role-teacher-strong);
+  --color-role-student: var(--role-student);
+  --color-role-student-soft: var(--role-student-soft);
+  --color-role-student-strong: var(--role-student-strong);
+  --color-role-school: var(--role-school);
+  --color-role-school-soft: var(--role-school-soft);
+  --color-role-school-strong: var(--role-school-strong);
+  --color-role-parent: var(--role-parent);
+  --color-role-parent-soft: var(--role-parent-soft);
+  --color-role-parent-strong: var(--role-parent-strong);
+
+  /* R1 表面、框線、遮罩 */
+  --color-surface-glass-strong: var(--surface-glass-strong);
+  --color-border-control: var(--border-control);
+  --color-overlay-scrim: var(--overlay-scrim);
+
+  /* R1 語意色淡底 */
+  --color-accent-live-soft: var(--accent-live-soft);
+  --color-accent-lock-soft: var(--accent-lock-soft);
+  --color-accent-warn-soft: var(--accent-warn-soft);
+
+  /* R1 圓角 */
+  --radius-card: var(--radius-card);
+  --radius-hero: var(--radius-hero);
+  --radius-tile: var(--radius-tile);
+  --radius-control: var(--radius-control);
+  --radius-code-cell: var(--radius-code-cell);
+
+  /* R1 陰影 */
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-glow-teacher: var(--shadow-glow-teacher);
+  --shadow-glow-student: var(--shadow-glow-student);
+
+  /* R1 字級（行高一併帶入；輸入框與按鈕固定 16px） */
+  --text-display: var(--text-display);
+  --text-display--line-height: 1.25;
+  --text-display-sm: var(--text-display-sm);
+  --text-display-sm--line-height: 1.25;
+  --text-h1: var(--text-h1);
+  --text-h1--line-height: 1.3;
+  --text-h2: var(--text-h2);
+  --text-h2--line-height: 1.35;
+  --text-title: var(--text-title);
+  --text-title--line-height: 1.4;
+  --text-body: var(--text-body);
+  --text-body--line-height: 1.5;
+  --text-meta: var(--text-meta);
+  --text-meta--line-height: 1.4;
+  --text-num: var(--text-num);
+  --text-num--line-height: 1.05;
+
+  /* R1 版面常數 */
+  --spacing-topbar: var(--topbar-height);
+  --spacing-rail: var(--rail-width);
+  --spacing-tabbar: var(--tabbar-height);
+  --spacing-content: var(--content-max);
+  --spacing-landing: var(--landing-max);
 }
 
 html,
@@ -34,4 +100,25 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+/* R1 元件類別：只引用 token，不含色碼（漸層在 Tailwind v4 無主題命名空間） */
+.glow-card-teacher {
+  background-image: var(--gradient-glow-teacher);
+  box-shadow: var(--shadow-glow-teacher);
+}
+
+.glow-card-student {
+  background-image: var(--gradient-glow-student);
+  box-shadow: var(--shadow-glow-student);
+}
+
+.cover-band-shade {
+  background-image: var(--gradient-cover-shade);
+}
+
+/* 鍵盤可見焦點環：3px 主色 + 2px 偏移，任何底色都看得見 */
+.focus-ring:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
 }

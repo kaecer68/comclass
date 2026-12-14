@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { Course, MakeupAssignment, SessionListItem } from '@comclass/contracts';
+import { useToast } from '@comclass/ui';
+import type { SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
-import { RoleShell } from '../../components/RoleShell.js';
-import { NowCard } from '../../components/NowCard.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
+import { RoleShell } from '../../components/RoleShell.js';
+import { RoleIllustration } from '../../components/illustrations/RoleIllustration.js';
+import { Card, HeroCard, SectionHeader, Tile } from '../../components/ui/Card.js';
+import { Chip } from '../../components/ui/Chip.js';
+import { AppButton } from '../../components/ui/AppButton.js';
+import { ScheduleWall } from '../../components/home/ScheduleWall.js';
+import { SchoolCalendarCard } from '../../components/home/SchoolCalendarCard.js';
+import { StartClassDialog } from '../../components/home/StartClassDialog.js';
+import { AppIcon } from '../../components/AppIcon.js';
+import { Library, MessagesSquare, Users } from 'lucide-react';
 
 const SESSION_ORDER: Record<string, number> = {
   live: 0,
@@ -18,34 +26,26 @@ const SESSION_ORDER: Record<string, number> = {
 export function StudentDashboardPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const [courses, setCourses] = useState<Course[]>([]);
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
-  const [makeup, setMakeup] = useState<MakeupAssignment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [startOpen, setStartOpen] = useState(false);
 
-  useEffect(() => {
+  const loadSessions = useCallback(() => {
     const token = getToken();
     if (!token) return;
-    let active = true;
-    void Promise.all([
-      apiClient.listCourses(token),
-      apiClient.listSessions({}, token),
-      apiClient.listMyMakeup(token).catch(() => ({ assignments: [] })),
-    ])
-      .then(([courseRows, sessionRows, makeupRows]) => {
-        if (!active) return;
-        setCourses(courseRows);
-        setSessions(sessionRows);
-        setMakeup(makeupRows.assignments);
+    void apiClient
+      .listSessions({}, token)
+      .then((rows) => {
+        setSessions(rows);
+        setError(null);
       })
-      .catch((cause) => {
-        if (active) setError(getErrorMessage(cause));
-      });
-    return () => {
-      active = false;
-    };
+      .catch((cause) => setError(getErrorMessage(cause)));
   }, []);
+
+  useEffect(() => {
+    loadSessions();
+  }, [loadSessions]);
 
   async function enterSession(session: SessionListItem) {
     const token = getToken();
@@ -75,124 +75,123 @@ export function StudentDashboardPage() {
   const focus = sortedSessions.find(
     (session) => session.status === 'live' || session.status === 'paused' || session.status === 'pre_class',
   );
-  const pendingMakeup = makeup.filter((assignment) => assignment.status !== 'completed');
+
+  function handleEnterClass() {
+    if (focus) {
+      if (busyId !== focus.id) void enterSession(focus);
+      return;
+    }
+    navigate('/student/courses');
+  }
 
   return (
     <RoleShell>
-      <div className="grid gap-4">
-        <p className="text-sm font-semibold text-text-secondary">學生工作台</p>
+      <div className="grid gap-6">
+        <p className="text-body text-text-secondary">學生工作台</p>
+
         {error ? (
-          <GlassPanel className="rounded-2xl p-4 text-sm text-accent-danger">{error}</GlassPanel>
+          <p role="alert" className="text-body text-accent-danger">
+            {error}
+          </p>
         ) : null}
 
-        <NowCard
-          live={focus?.status === 'live' || focus?.status === 'paused'}
-          eyebrow={
-            focus?.status === 'live' || focus?.status === 'paused'
-              ? '現在進行中'
-              : focus
-                ? '下一堂課'
-                : '目前狀態'
-          }
-          title={focus ? focus.lessonTitle : '現在沒有進行中的課堂'}
-          description={
-            focus ? (
-              <div className="grid gap-1">
-                <span>
-                  {focus.courseName ? `${focus.courseName} · ` : ''}
-                  {SESSION_STATUS_LABELS[focus.status]}
+        {focus ? (
+          <Card className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Chip>現在進行中</Chip>
+              <span className="min-w-0">
+                <span className="block truncate text-title font-bold text-text-primary">
+                  {focus.lessonTitle}
                 </span>
-                <span>
-                  {focus.status === 'pre_class'
-                    ? '課堂已開放，先進教室等老師開始。'
-                    : '老師已開課，現在最重要的是進入課堂。'}
+                <span className="block text-meta text-text-secondary">
+                  {focus.courseName ? <span>{focus.courseName}</span> : null}
+                  {focus.courseName ? <span aria-hidden="true"> · </span> : null}
+                  <span>{SESSION_STATUS_LABELS[focus.status]}</span>
                 </span>
-              </div>
-            ) : (
-              '你可以先看課後回放，或準備下一堂課。'
-            )
-          }
-          primaryLabel={
-            busyId === focus?.id
-              ? '進入中…'
-              : focus
-                ? '立即進入課堂'
-                : '查看課後回放'
-          }
-          onPrimary={() => {
-            if (focus) {
-              if (busyId !== focus.id) void enterSession(focus);
-            } else {
-              navigate('/student/review');
-            }
-          }}
-          secondaryLabel={focus ? '查看課後回放' : '課前預習'}
-          onSecondary={() => navigate(focus ? '/student/review' : '/student/pre-class')}
-        />
+              </span>
+            </div>
+            <AppButton
+              variant="secondary"
+              loading={busyId === focus.id}
+              onClick={() => void enterSession(focus)}
+            >
+              進入課堂
+            </AppButton>
+          </Card>
+        ) : null}
 
-        {pendingMakeup.length > 0 ? (
-          <NowCard
-            eyebrow="待完成"
-            title={`你有 ${pendingMakeup.length} 段補課`}
-            description="完成補課後，學習歷程才會標記完成。"
-            primaryLabel="開始補課"
-            onPrimary={() => navigate('/student/review')}
+        <section className="grid gap-4 sm:grid-cols-2">
+          <HeroCard
+            role="teacher"
+            title="立即開課"
+            description="小組投影展示・同學線上討論"
+            badge="翻轉小老師"
+            badgeNeutral
+            illustration={<RoleIllustration name="teacher-podium" />}
+            ariaLabel="立即開課（翻轉小老師）"
+            onClick={() => setStartOpen(true)}
           />
-        ) : null}
+          <HeroCard
+            role="student"
+            title="進入課堂"
+            description="已修課直接進班，受限公開課按需申請旁聽"
+            badge="今日課程"
+            glow
+            illustration={<RoleIllustration name="student-hand" />}
+            ariaLabel="進入課堂（已修課直接進班）"
+            onClick={handleEnterClass}
+          />
+        </section>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <GlassPanel className="rounded-2xl p-5">
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="text-xl font-bold">我的班級</h2>
-              <Button variant="ghost" className="min-h-12" onClick={() => navigate('/student/courses')}>
-                加入班級
-              </Button>
+        <section aria-label="次要入口" className="grid gap-3 sm:grid-cols-3">
+          <Tile
+            title="學習交流社群"
+            description="群組討論與提問"
+            icon={
+              <span className="flex h-14 w-14 items-center justify-center rounded-tile bg-role-student-soft">
+                <AppIcon icon={MessagesSquare} className="h-8 w-8 text-role-student" />
+              </span>
+            }
+            to="/student/community"
+          />
+          <Tile
+            title="公開學習資源探索"
+            description="瀏覽公開學習包"
+            icon={
+              <span className="flex h-14 w-14 items-center justify-center rounded-tile bg-role-student-soft">
+                <AppIcon icon={Library} className="h-8 w-8 text-role-student" />
+              </span>
+            }
+            to="/student/content"
+          />
+          <Tile
+            title="我的學習"
+            description="補課、預習與學習檔案"
+            icon={
+              <span className="flex h-14 w-14 items-center justify-center rounded-tile bg-role-student-soft">
+                <AppIcon icon={Users} className="h-8 w-8 text-role-student" />
+              </span>
+            }
+            to="/student/review"
+          />
+        </section>
+
+        <section className="grid gap-4 lg:grid-cols-[65fr_35fr]">
+          <ScheduleWall role="student" />
+          <Card className="min-w-0">
+            <SectionHeader title="學校行事曆" />
+            <div className="mt-3">
+              <SchoolCalendarCard />
             </div>
-            <div className="mt-3 grid gap-2">
-              {courses.length === 0 ? (
-                <p className="text-sm text-text-secondary">尚未加入班級，請用班級加入碼加入。</p>
-              ) : null}
-              {courses.map((course) => (
-                <div key={course.id} className="rounded-xl bg-surface-panel px-3 py-2">
-                  <p className="font-semibold">{course.name}</p>
-                  <p className="text-sm text-text-secondary">{course.subject} · {course.academicTerm}</p>
-                </div>
-              ))}
-            </div>
-          </GlassPanel>
-          <GlassPanel className="rounded-2xl p-5">
-            <h2 className="text-xl font-bold">近期課堂</h2>
-            <div className="mt-3 grid gap-2">
-              {sortedSessions.slice(0, 6).map((session) => (
-                <div key={session.id} className="rounded-xl bg-surface-panel px-3 py-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{session.lessonTitle}</p>
-                      <p className="text-sm text-text-secondary">
-                        {session.courseName ? `${session.courseName} · ` : ''}
-                        {SESSION_STATUS_LABELS[session.status]}
-                      </p>
-                    </div>
-                    {session.status === 'live' || session.status === 'paused' || session.status === 'pre_class' ? (
-                      <Button
-                        variant={focus?.id === session.id ? 'primary' : 'secondary'}
-                        className="min-h-12"
-                        disabled={busyId === session.id}
-                        onClick={() => void enterSession(session)}
-                      >
-                        進入課堂
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-              {sessions.length === 0 ? (
-                <p className="text-sm text-text-secondary">目前沒有課堂紀錄。</p>
-              ) : null}
-            </div>
-          </GlassPanel>
-        </div>
+          </Card>
+        </section>
       </div>
+
+      <StartClassDialog
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        role="student"
+      />
     </RoleShell>
   );
 }
