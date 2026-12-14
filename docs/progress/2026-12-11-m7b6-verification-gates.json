@@ -1,0 +1,118 @@
+[
+  {
+    "command": "pnpm --filter @comclass/api exec vitest run src/__tests__/hls-cache.test.ts src/__tests__/m7b-video.integration.test.ts",
+    "finishedAt": "2026-12-14T01:23:47.477448Z",
+    "exitCode": 0,
+    "cases": [
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "命中後不再呼叫 loader",
+        "status": "passed",
+        "durationMs": 0.702
+      },
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "同一 key 的並行請求只載入一次",
+        "status": "passed",
+        "durationMs": 11.686
+      },
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "超過容量時淘汰最久未使用項目",
+        "status": "passed",
+        "durationMs": 0.168
+      },
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "過大物件不快取",
+        "status": "passed",
+        "durationMs": 0.188
+      },
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "deleteByPrefix 只清除指定錄影前綴",
+        "status": "passed",
+        "durationMs": 0.448
+      },
+      {
+        "file": "apps/api/src/__tests__/hls-cache.test.ts",
+        "title": "載入期間 deleteByPrefix 的結果不會寫回快取",
+        "status": "passed",
+        "durationMs": 0.129
+      },
+      {
+        "file": "apps/api/src/__tests__/m7b-video.integration.test.ts",
+        "title": "政策、錄影啟停、發布、播放、補課與撤回刪除",
+        "status": "passed",
+        "durationMs": 524.523
+      },
+      {
+        "file": "apps/api/src/__tests__/m7b-video.integration.test.ts",
+        "title": "撤回時清除本副本 HLS 快取，且不影響其他錄影",
+        "status": "passed",
+        "durationMs": 100.831
+      },
+      {
+        "file": "apps/api/src/__tests__/m7b-video.integration.test.ts",
+        "title": "教師結束課堂時刪除 LiveKit 房間",
+        "status": "passed",
+        "durationMs": 68.492
+      },
+      {
+        "file": "apps/api/src/__tests__/m7b-video.integration.test.ts",
+        "title": "只在已進班時簽發 LiveKit token，且學生未獲發言權不可發布",
+        "status": "passed",
+        "durationMs": 102.453
+      }
+    ]
+  },
+  {
+    "command": "pnpm --filter @comclass/worker exec vitest run src/__tests__/video-deletion.test.ts",
+    "finishedAt": "2026-12-14T01:23:58.382143Z",
+    "exitCode": 0,
+    "cases": [
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "重試失敗資產，全部刪除後才標 deleted",
+        "status": "passed",
+        "durationMs": 54.289
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "24 小時 SLA：首次失敗維持 withdrawn，退避後重試成功才標 deleted",
+        "status": "passed",
+        "durationMs": 22.959
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "零資產撤回仍會完成，並清除本機 HLS",
+        "status": "passed",
+        "durationMs": 19.536
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "ready 錄影在字幕完成後清本機；STT 待產時保留",
+        "status": "passed",
+        "durationMs": 11.066
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "清理窗口超過 100 筆仍會前進",
+        "status": "passed",
+        "durationMs": 127.978
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "保留期到期會排入刪除並完成",
+        "status": "passed",
+        "durationMs": 10.709
+      },
+      {
+        "file": "apps/worker/src/__tests__/video-deletion.test.ts",
+        "title": "退避時間遞增且不超過 30 分鐘",
+        "status": "passed",
+        "durationMs": 0.143
+      }
+    ]
+  }
+]

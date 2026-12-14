@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const SYNTHETIC_DURATIONS_MINUTES = [5, 15, 30, 45] as const;
@@ -11,6 +11,11 @@ export interface HlsMaster {
   playlist: string;
   relativeFiles: string[];
   sizeBytes: number;
+  /** ffmpeg 產生此母帶的實際耗時；母帶沿用舊快取且無紀錄時為 null。 */
+  encodeMs: number | null;
+  encodedAt: string | null;
+  /** true 表示本次沿用既有快取，沒有重新轉檔。 */
+  encodeCached: boolean;
 }
 
 function run(command: string, args: string[], timeoutMs: number): Promise<void> {
@@ -45,6 +50,28 @@ async function isReady(directory: string): Promise<boolean> {
   }
 }
 
+interface EncodeMeta {
+  encodeMs: number;
+  encodedAt: string;
+  sizeBytes: number;
+  files: number;
+}
+
+async function readEncodeMeta(metaPath: string): Promise<EncodeMeta | null> {
+  try {
+    const parsed = JSON.parse(await readFile(metaPath, 'utf8')) as Partial<EncodeMeta>;
+    if (typeof parsed.encodeMs !== 'number' || typeof parsed.encodedAt !== 'string') return null;
+    return {
+      encodeMs: parsed.encodeMs,
+      encodedAt: parsed.encodedAt,
+      sizeBytes: typeof parsed.sizeBytes === 'number' ? parsed.sizeBytes : 0,
+      files: typeof parsed.files === 'number' ? parsed.files : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function walk(root: string, relative = ''): Promise<string[]> {
   const entries = await readdir(path.join(root, relative), { withFileTypes: true });
   const files: string[] = [];
@@ -65,8 +92,14 @@ export async function ensureHlsMaster(
   minutes: SyntheticDuration,
 ): Promise<HlsMaster> {
   const directory = path.join(cacheDir, `hls-${minutes}m`);
+  // 轉檔紀錄放在母帶目錄外，避免 meta 檔被複製成 HLS 物件。
+  const metaPath = path.join(cacheDir, `hls-${minutes}m.encode.json`);
+  let encodeMs: number | null = null;
+  let encodedAt: string | null = null;
+  let encodeCached = false;
   if (!(await isReady(directory))) {
     await mkdir(directory, { recursive: true });
+    const encodeStartedAt = performance.now();
     await run(
       'ffmpeg',
       [
@@ -120,11 +153,29 @@ export async function ensureHlsMaster(
       ],
       Math.max(10 * 60 * 1000, minutes * 60 * 1000),
     );
+    encodeMs = Math.round(performance.now() - encodeStartedAt);
+    encodedAt = new Date().toISOString();
+  } else {
+    encodeCached = true;
+    const meta = await readEncodeMeta(metaPath);
+    if (meta) {
+      encodeMs = meta.encodeMs;
+      encodedAt = meta.encodedAt;
+    }
   }
   const relativeFiles = await walk(directory);
   let sizeBytes = 0;
   for (const file of relativeFiles) {
     sizeBytes += (await stat(path.join(directory, file))).size;
+  }
+  if (!encodeCached && encodeMs !== null && encodedAt !== null) {
+    const meta: EncodeMeta = {
+      encodeMs,
+      encodedAt,
+      sizeBytes,
+      files: relativeFiles.length,
+    };
+    await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
   }
   return {
     minutes,
@@ -132,6 +183,9 @@ export async function ensureHlsMaster(
     playlist: await readFile(path.join(directory, 'index.m3u8'), 'utf8'),
     relativeFiles,
     sizeBytes,
+    encodeMs,
+    encodedAt,
+    encodeCached,
   };
 }
 
