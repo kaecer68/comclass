@@ -53,4 +53,52 @@ describe('HlsObjectCache', () => {
     expect(loads).toBe(2);
     expect(cache.size).toBe(0);
   });
+
+  it('deleteByPrefix 只清除指定錄影前綴', async () => {
+    const cache = new HlsObjectCache();
+    const loads = new Map<string, number>();
+    const loaderFor = (key: string) => async () => {
+      loads.set(key, (loads.get(key) ?? 0) + 1);
+      return object(4);
+    };
+    const prefixA = 'recordings/org/0193f900-0000-7000-8000-000000000001/hls/';
+    const prefixB = 'recordings/org/0193f900-0000-7000-8000-000000000002/hls/';
+    await cache.get(`${prefixA}index.m3u8`, loaderFor(`${prefixA}index.m3u8`));
+    await cache.get(`${prefixA}segment-1.ts`, loaderFor(`${prefixA}segment-1.ts`));
+    await cache.get(`${prefixB}index.m3u8`, loaderFor(`${prefixB}index.m3u8`));
+
+    const removed = cache.deleteByPrefix('recordings/org/0193f900-0000-7000-8000-000000000001/');
+
+    expect(removed).toBe(2);
+    expect(cache.size).toBe(1);
+    expect(cache.bytes).toBe(4);
+    await cache.get(`${prefixB}index.m3u8`, loaderFor(`${prefixB}index.m3u8`));
+    expect(loads.get(`${prefixB}index.m3u8`)).toBe(1);
+    await cache.get(`${prefixA}index.m3u8`, loaderFor(`${prefixA}index.m3u8`));
+    expect(loads.get(`${prefixA}index.m3u8`)).toBe(2);
+  });
+
+  it('載入期間 deleteByPrefix 的結果不會寫回快取', async () => {
+    const cache = new HlsObjectCache();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let loads = 0;
+    const loader = async () => {
+      loads += 1;
+      await gate;
+      return object(4);
+    };
+
+    const pending = cache.get('recordings/org/1/hls/index.m3u8', loader);
+    cache.deleteByPrefix('recordings/org/1/');
+    release();
+    await pending;
+
+    expect(cache.size).toBe(0);
+    await cache.get('recordings/org/1/hls/index.m3u8', loader);
+    expect(loads).toBe(2);
+    expect(cache.size).toBe(1);
+  });
 });

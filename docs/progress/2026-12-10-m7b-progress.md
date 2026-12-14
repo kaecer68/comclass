@@ -128,3 +128,14 @@
 - 伺服器端 30 併發：同 segment p95 65ms、冷 segment 71ms、19 個不同 segment 91ms；30 個 1.96MB 靜態檔 p95 185ms。
 - 外部單一 MacBook 30 併發仍慢（segment p95 約 10s、靜態檔 p95 約 8.5s）；同一瓶頸在單一客戶端 Wi-Fi／路由，不是 API/Garage。
 - 仍不能宣稱 30 台實體裝置端到端通過。
+
+### M7B-6a 後端補件（2026-12-14）
+
+- `HlsObjectCache` 新增 `deleteByPrefix(prefix)`；撤回路由更新狀態成功後，以錄影層前綴 `recordings/<org>/<id>/` 清除本副本快取。快取 key 為 `hls_prefix` + 相對路徑（`.../hls/`）；字幕物件位於 `.../captions/`，目前不經此快取。
+- 載入中的請求若跨越 purge，結果不再寫回快取，避免撤回後又留下舊 bytes。
+- **多副本限制**：每個 API replica 各持有獨立記憶體快取，本機制只清本副本；跨副本仍需 TTL、replica 重啟或外部共用快取。播放路由每次仍查 DB 狀態，所以撤回後不論快取狀態一律 404。
+- 快取測試：單元測試驗證只刪指定前綴、不誤刪其他錄影、載入中 purge 不快取；整合測試以「撤回後暫時恢復狀態」探針確認 manifest 重新向 store 讀取，另一錄影仍命中快取。
+- 24 小時刪除 SLA 測試：S3 第一次失敗時錄影維持 `withdrawn`、asset 為 `failed`（`attempts=1`、保留 `lastError`、`nextAttemptAt` 為 2 分鐘後）；退避未到不重試；重試成功才標 `deleted`，收據 `deletionDueAt` 保留、`deletedAt` 不晚於到期時間；預先刪除與完成後重跑的資產不得被重設。
+- §7 已訂定 SLO 數字門檻與報告格式：playback-session p95 ≤ 500ms、manifest ≤ 300ms、首 segment ≤ 1500ms、VTT 下載 ≤ 300ms；STT 本輪無 provider ⇒ N/A，未來暫定 ≤ 0.5× 錄影長度待校準；30 併發／CDN 必須另列，不得以單一 MacBook 冒充 30 裝置。
+- 本輪 gate：API 30 檔 127 測試、worker 8 檔 35 測試、`@comclass/api` 與 `@comclass/worker` typecheck、變更檔 eslint、`check:zh-hant` 全數通過。
+- 本次不含前端與 Task 5，也未重跑 `verify:m7b6` 或新增生產實測數字。
