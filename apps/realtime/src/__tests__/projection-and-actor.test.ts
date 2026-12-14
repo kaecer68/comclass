@@ -425,6 +425,50 @@ describe('M7A 發言權指令與投影', () => {
     expect(studentView.participants[0]?.speakingAllowed).toBe(false);
   });
 
+  it('教師可以停止投影（blank），切換積木後會恢復投影', () => {
+    const { state, actor } = buildActor();
+    const lead = state.participants.lead1!;
+
+    const stop = actor.applyCommand(lead, {
+      type: 'control.set_view',
+      requestId: 'r-view-blank',
+      payload: { view: 'blank' },
+    });
+    expect(stop.ok).toBe(true);
+    if (!stop.ok) throw new Error('預期成功');
+    expect(stop.event?.verb).toBe('set_view');
+    expect(actor.getState().projectorView).toBe('blank');
+    const projectorView = projectStateForRole(actor.getState(), state.participants.proj1!);
+    expect(projectorView.projectorView).toBe('blank');
+    expect(ProjectedRoomStateSchema.parse(projectorView).projectorView).toBe('blank');
+
+    const resume = actor.applyCommand(lead, {
+      type: 'control.goto_block',
+      requestId: 'r-goto-after-blank',
+      payload: { blockId: 'b2' },
+    });
+    expect(resume.ok).toBe(true);
+    expect(actor.getState().projectorView).toBe('block');
+    expect(actor.getState().activeBlockId).toBe('b2');
+  });
+
+  it('停止投影後可以直接用 block 恢復投影', () => {
+    const { state, actor } = buildActor();
+    const lead = state.participants.lead1!;
+    actor.applyCommand(lead, {
+      type: 'control.set_view',
+      requestId: 'r-view-blank-2',
+      payload: { view: 'blank' },
+    });
+    const resume = actor.applyCommand(lead, {
+      type: 'control.set_view',
+      requestId: 'r-view-block-2',
+      payload: { view: 'block' },
+    });
+    expect(resume.ok).toBe(true);
+    expect(actor.getState().projectorView).toBe('block');
+  });
+
   it('套用 REST 發言權外部訊號會更新版本與學生投影', () => {
     const { state, actor } = buildActor();
     const student = state.participants.stu1!;

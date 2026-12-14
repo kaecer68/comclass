@@ -66,6 +66,22 @@ describe('contracts', () => {
     expect(valid.success).toBe(true);
   });
 
+  it('accepts the blank projector view so teachers can stop projecting', () => {
+    const parsed = WsClientCommandSchema.safeParse({
+      type: 'control.set_view',
+      requestId: 'req-blank',
+      payload: { view: 'blank' },
+    });
+    expect(parsed.success).toBe(true);
+
+    const invalid = WsClientCommandSchema.safeParse({
+      type: 'control.set_view',
+      requestId: 'req-blank',
+      payload: { view: 'idle_but_not_supported' },
+    });
+    expect(invalid.success).toBe(false);
+  });
+
   it('fails fast when required env secrets are missing', () => {
     expect(() => parseEnv({})).toThrow();
   });

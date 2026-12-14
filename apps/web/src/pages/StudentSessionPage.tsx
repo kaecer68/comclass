@@ -71,23 +71,25 @@ export function StudentSessionView({
       : undefined;
   const speakingAllowed = self?.speakingAllowed ?? false;
   const speakingRequested = self?.speakingRequested ?? false;
+  /**
+   * 音視訊房間回報的實際發布權限。
+   * 還沒加入音視訊時是 null，此時以教師的授權狀態為準。
+   */
+  const [liveSpeakingAllowed, setLiveSpeakingAllowed] = useState<boolean | null>(null);
+  const effectiveSpeakingAllowed = liveSpeakingAllowed ?? speakingAllowed;
 
   function requestSpeaking() {
-    if (speakingAllowed || speakingRequested) return;
+    if (effectiveSpeakingAllowed || speakingRequested) return;
     onSendCommand('student.request_speaking', {});
   }
 
   const sessionTitle = state.joinCode ? `課堂 ${state.joinCode}` : '課堂';
-  const studentCount = state.participants.filter(
-    (participant) => participant.role === 'student',
-  ).length;
 
   return (
     <SessionShell
       courseName={sessionTitle}
       roleLabel="學生"
       connectionStatus={connectionStatus}
-      studentCount={studentCount}
       onBackToWorkspace={onBackToWorkspace}
       backLabel="返回學生工作台"
       onLeaveSession={onLeaveRemote ? () => onLeaveRemote() : undefined}
@@ -101,6 +103,7 @@ export function StudentSessionView({
           onRequestSpeaking={requestSpeaking}
           speakingAllowed={speakingAllowed}
           speakingRequested={speakingRequested}
+          onSpeakingAllowedChange={setLiveSpeakingAllowed}
         />
       }
       primary={
@@ -115,7 +118,7 @@ export function StudentSessionView({
           </div>
           {self ? (
             <div className="flex flex-wrap items-center gap-2">
-              {speakingAllowed ? (
+              {effectiveSpeakingAllowed ? (
                 <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
                   發言權已開啟
                 </span>

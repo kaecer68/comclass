@@ -20,6 +20,7 @@ import { RecordingPanel } from '../components/RecordingPanel.js';
 import { MediaRoomPanel, type MediaStage } from '../components/MediaRoomPanel.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { SessionTabs, type SessionTabPanel } from '../components/session/SessionTabs.js';
+import { ProjectorStatusPanel } from '../components/ProjectorStatusPanel.js';
 
 const WhiteboardPanel = lazy(() =>
   import('../components/WhiteboardPanel.js').then((module) => ({
@@ -652,6 +653,13 @@ export function LeadConsoleView({
               </div>
             </GlassPanel>
           ) : null}
+          <ProjectorStatusPanel
+            state={state}
+            disabled={readOnly}
+            whiteboardToken={whiteboardToken}
+            whiteboards={whiteboards}
+            onSetView={(view) => onSendCommand('control.set_view', { view })}
+          />
           <SessionTabs
             panels={panels}
             activeTabId={activeTab}

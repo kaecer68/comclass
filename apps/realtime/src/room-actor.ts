@@ -222,6 +222,8 @@ export class RoomActor {
           return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到指定積木' };
         }
         this.state.activeBlockId = block.id;
+        // 停止投影（blank）之後，教師切換積木即恢復投影，避免大屏停在空白而教師以為故障。
+        if (this.state.projectorView === 'blank') this.state.projectorView = 'block';
         this.state.lastCommandAtMs = command.payload.sentAtMs ?? Date.now();
         this.state.version += 1;
         return {
