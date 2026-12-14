@@ -506,14 +506,16 @@ export function MediaRoomPanel({
         await room.localParticipant.setMicrophoneEnabled(options?.micEnabled ?? false);
         await room.localParticipant.setCameraEnabled(options?.cameraEnabled ?? true);
       }
+      // 切換裝置失敗（例如瀏覽器不支援 setSinkId）不能讓整次加入失敗，
+      // 房間照常加入，改用預設裝置即可。
       if (options?.cameraDeviceId) {
-        await room.switchActiveDevice('videoinput', options.cameraDeviceId);
+        await switchDevice('videoinput', options.cameraDeviceId);
       }
       if (options?.microphoneDeviceId) {
-        await room.switchActiveDevice('audioinput', options.microphoneDeviceId);
+        await switchDevice('audioinput', options.microphoneDeviceId);
       }
       if (options?.speakerDeviceId) {
-        await room.switchActiveDevice('audiooutput', options.speakerDeviceId);
+        await switchDevice('audiooutput', options.speakerDeviceId);
       }
       setActiveDevices({
         cameraId: options?.cameraDeviceId,
@@ -575,6 +577,26 @@ export function MediaRoomPanel({
       setScreenSharing(!screenSharing);
     } catch (cause) {
       setError(getErrorMessage(cause));
+    }
+  }
+
+  /**
+   * 進房時套用使用者選好的裝置。
+   * 個別 try/catch：不支援的裝置（例如沒有 setSinkId 的瀏覽器）只記錄 warning，
+   * 不影響加入房間。
+   */
+  async function switchDevice(
+    kind: 'videoinput' | 'audioinput' | 'audiooutput',
+    deviceId: string,
+  ) {
+    const room = roomRef.current;
+    if (!room) return;
+    try {
+      await room.switchActiveDevice(kind, deviceId);
+    } catch (cause) {
+      console.warn(
+        `[課堂視訊] 無法切換${kind === 'videoinput' ? '攝影機' : kind === 'audioinput' ? '麥克風' : '喇叭'}：${getErrorMessage(cause)}`,
+      );
     }
   }
 

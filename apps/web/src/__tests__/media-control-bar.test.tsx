@@ -136,10 +136,11 @@ describe('課堂視訊控制列', () => {
     expect(onOpenRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('沒有錄影時快捷鈕不會假造錄影狀態', () => {
+  it('沒有錄影時快捷鈕只前往錄影分頁，不會假造錄影狀態', () => {
     renderBar({ recording: { active: false, startedAt: null } });
 
-    expect(screen.getByRole('button', { name: '開始錄影' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '前往錄影' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '開始錄影' })).toBeNull();
   });
 
   it('學生端可以申請開麥發言', () => {

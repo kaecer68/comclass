@@ -5,6 +5,8 @@ export type Handler = (...args: unknown[]) => void;
 /** 假的 LiveKit 房間：只做元件測試需要的事件與狀態。 */
 export class FakeRoom {
   static instances: FakeRoom[] = [];
+  /** 測試用：模擬瀏覽器不支援切換裝置。 */
+  static switchFails = false;
   handlers = new Map<string, Handler[]>();
   remoteParticipants = new Map<string, unknown>();
   disconnectCalls = 0;
@@ -69,6 +71,9 @@ export class FakeRoom {
 
   async switchActiveDevice(kind: string, deviceId: string) {
     this.switchCalls.push({ kind, deviceId });
+    if (FakeRoom.switchFails) {
+      throw new Error('此瀏覽器不支援切換裝置');
+    }
     return true;
   }
 

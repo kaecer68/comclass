@@ -82,6 +82,7 @@ beforeEach(() => {
     canPublish: true,
   });
   FakeRoom.instances.length = 0;
+  FakeRoom.switchFails = false;
   installFakeMediaDevices();
 });
 
@@ -213,6 +214,24 @@ describe('課堂視訊：版面切換', () => {
 
     expect(document.body.contains(video.element)).toBe(true);
     expect(room.disconnectCalls).toBe(0);
+  });
+});
+
+describe('課堂視訊：加入流程的容錯', () => {
+  it('瀏覽器不支援切換裝置時，仍然可以加入房間', async () => {
+    FakeRoom.switchFails = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      renderPanel();
+      await joinRoom(true);
+
+      expect(FakeRoom.instances.length).toBe(1);
+      expect(screen.getByRole('region', { name: '課堂視訊畫面' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '離開視訊' })).toBeInTheDocument();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

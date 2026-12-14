@@ -220,6 +220,7 @@ export function MediaControlBar({
             <Button
               variant={recording.active ? 'danger' : 'secondary'}
               className="min-h-12 shrink-0"
+              title={recording.active ? '正在錄影，前往錄影分頁' : '前往錄影分頁'}
               onClick={() => onOpenRecording?.()}
             >
               <span
@@ -230,7 +231,7 @@ export function MediaControlBar({
                 }
                 aria-hidden="true"
               />
-              {recording.active ? `錄影中 ${formatElapsed(elapsed)}` : '開始錄影'}
+              {recording.active ? `錄影中 ${formatElapsed(elapsed)}` : '前往錄影'}
             </Button>
           ) : null}
 
