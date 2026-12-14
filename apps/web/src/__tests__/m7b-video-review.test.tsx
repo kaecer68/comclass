@@ -113,5 +113,7 @@ describe('M7B 課後回放介面', () => {
       expect(video?.getAttribute('src')).toContain('/hls/index.m3u8?token=abc');
     });
     expect(document.querySelector('track')?.getAttribute('src')).toContain('zh-TW.vtt');
+    // 播放器會把既有的補課指派資料轉成完成百分比與達標門檻
+    expect(screen.getByText('已完成 20%，達 90% 即完成補課')).toBeInTheDocument();
   });
 });

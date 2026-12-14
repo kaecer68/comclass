@@ -75,6 +75,16 @@ export function StudentReviewPage() {
               title={selected.title}
               initialSeconds={selectedMakeup?.watchedSeconds ?? 0}
               trackProgress={Boolean(selectedMakeup)}
+              makeup={
+                selectedMakeup
+                  ? {
+                      watchedSeconds: selectedMakeup.watchedSeconds,
+                      requiredSeconds: selectedMakeup.requiredSeconds,
+                      durationSeconds: selected.durationSeconds,
+                      completed: selectedMakeup.status === 'completed',
+                    }
+                  : undefined
+              }
             />
           </GlassPanel>
         ) : (
