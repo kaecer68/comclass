@@ -8,7 +8,9 @@ import type { MediaLayout, MediaView } from './media-layout.js';
  */
 export interface AttachableTrack {
   attach: (element?: HTMLMediaElement) => HTMLMediaElement;
-  detach: (element?: HTMLMediaElement) => HTMLMediaElement[];
+  detach: (
+    element?: HTMLMediaElement,
+  ) => HTMLMediaElement | HTMLMediaElement[];
 }
 
 /** 連線狀態：已連線／連線中／重連中／已中斷。 */

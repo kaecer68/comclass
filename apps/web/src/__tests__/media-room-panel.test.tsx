@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { ToastProvider } from '@comclass/ui';
+import { MediaParticipantCard } from '../components/media/MediaParticipantCard.js';
 import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
 import type { MediaLayout } from '../components/media/media-layout.js';
 import {
@@ -368,5 +369,34 @@ describe('課堂視訊：參與者卡片與權限', () => {
     fireEvent.click(screen.getByRole('button', { name: '離開視訊' }));
     await waitFor(() => expect(latestRoom().disconnectCalls).toBe(1));
     expect(screen.getByRole('button', { name: '加入視訊' })).toBeInTheDocument();
+  });
+});
+
+describe('參與者卡片：track 清理', () => {
+  it('detach(element) 回傳單一元素時也能正常卸載，不會讓整個畫面變空白', () => {
+    const element = document.createElement('video');
+    const track = {
+      attach: () => element,
+      detach: () => element,
+    };
+    const { unmount } = render(
+      <MediaParticipantCard
+        participant={{
+          identity: 'student-1',
+          name: '學生一',
+          role: 'student',
+          isLocal: false,
+          isTeacher: false,
+          isSpeaking: false,
+          micEnabled: false,
+          cameraEnabled: true,
+          screenSharing: false,
+          cameraTrack: track,
+          connection: 'connected',
+        }}
+      />,
+    );
+
+    expect(() => unmount()).not.toThrow();
   });
 });
