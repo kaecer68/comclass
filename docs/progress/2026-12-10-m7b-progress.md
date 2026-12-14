@@ -6,7 +6,7 @@
 - **M7B-0（本次）**：LiveKit server 與 Caddy `/livekit` 路由、課堂 token API、教師／學生音視訊面板。Egress 共享 volume 與 worker 上傳仍待 M7B-2。
 - **M7B-2（待接）**：Egress 啟動／停止 websocket webhook、共享 volume、worker 上傳 Garage、失聯對帳。
 - **M7B-3（完成，main `744f71a`）**：音訊抽取、STT adapter、VTT、教師校訂；STT 未設定時不影響播放。
-- **M7B-4／5（部分完成）**：播放器、續看、缺席自動補課已做；iPadOS Safari／Android Chrome 實機與 24h 刪除 SLA 尚待驗。
+- **M7B-4／5（部分完成）**：播放器、續看、缺席自動補課已做；iPadOS Safari／Android Chrome 實機與生產 24h 刪除 SLA 統計尚待驗。刪除退避邏輯已有測試（見 M7B-6a）。
 
 ## 已落地 API
 
@@ -129,13 +129,56 @@
 - 外部單一 MacBook 30 併發仍慢（segment p95 約 10s、靜態檔 p95 約 8.5s）；同一瓶頸在單一客戶端 Wi-Fi／路由，不是 API/Garage。
 - 仍不能宣稱 30 台實體裝置端到端通過。
 
-### M7B-6a 後端補件（2026-12-14）
+### M7B-6a 補件與重跑（2026-12-14）
 
-- `HlsObjectCache` 新增 `deleteByPrefix(prefix)`；撤回路由更新狀態成功後，以錄影層前綴 `recordings/<org>/<id>/` 清除本副本快取。快取 key 為 `hls_prefix` + 相對路徑（`.../hls/`）；字幕物件位於 `.../captions/`，目前不經此快取。
-- 載入中的請求若跨越 purge，結果不再寫回快取，避免撤回後又留下舊 bytes。
-- **多副本限制**：每個 API replica 各持有獨立記憶體快取，本機制只清本副本；跨副本仍需 TTL、replica 重啟或外部共用快取。播放路由每次仍查 DB 狀態，所以撤回後不論快取狀態一律 404。
-- 快取測試：單元測試驗證只刪指定前綴、不誤刪其他錄影、載入中 purge 不快取；整合測試以「撤回後暫時恢復狀態」探針確認 manifest 重新向 store 讀取，另一錄影仍命中快取。
-- 24 小時刪除 SLA 測試：S3 第一次失敗時錄影維持 `withdrawn`、asset 為 `failed`（`attempts=1`、保留 `lastError`、`nextAttemptAt` 為 2 分鐘後）；退避未到不重試；重試成功才標 `deleted`，收據 `deletionDueAt` 保留、`deletedAt` 不晚於到期時間；預先刪除與完成後重跑的資產不得被重設。
-- §7 已訂定 SLO 數字門檻與報告格式：playback-session p95 ≤ 500ms、manifest ≤ 300ms、首 segment ≤ 1500ms、VTT 下載 ≤ 300ms；STT 本輪無 provider ⇒ N/A，未來暫定 ≤ 0.5× 錄影長度待校準；30 併發／CDN 必須另列，不得以單一 MacBook 冒充 30 裝置。
-- 本輪 gate：API 30 檔 127 測試、worker 8 檔 35 測試、`@comclass/api` 與 `@comclass/worker` typecheck、變更檔 eslint、`check:zh-hant` 全數通過。
-- 本次不含前端與 Task 5，也未重跑 `verify:m7b6` 或新增生產實測數字。
+- **基準 commit**：main `e76b00b`。PR #115（`286e5b4`，撤回清除 HLS 快取、24h 刪除 SLA 測試）與 PR #116（`e76b00b`，M7-UX 收尾與審查修正）已併入。`verify:m7b6` 以 e76b00b 為 HEAD 重跑；本輪 harness／報告修改在量測時尚未提交，報告已記 `workingTreeDirty=true` 與量測基準 commit。報告 commit 是此基準之後的補件 commit。
+- **harness 修正**（只動驗收工具，不動產品行為）：
+  - `scripts/m7b6-verify/ffmpeg.ts`：記錄 ffmpeg 母帶轉檔秒，並把紀錄寫在母帶目錄外，避免 meta 檔被當成 HLS 物件。
+  - `scripts/m7b6-verify/run.ts`：記錄每段實際寫入物件數與 bytes（GB 用十進位 10^9 B，另列 MiB）、ingest 秒、母帶轉檔秒；新增 SLO 判定表、每段 GB／ingest／轉檔／STT／CDN 表、測試 gate 結果表。
+  - `scripts/m7b6-verify/README.md`：補上新參數與量測定義。
+  - 報告與 gate 原始資料：`docs/progress/2026-12-11-m7b6-verification.{md,json}`、`docs/progress/2026-12-11-m7b6-verification-gates.json`。
+- **重跑結果**（local synthetic，20 段，每段每端點 10 次；每端點 200 樣本、0 失敗）：
+  - playback-session p95 14.1 ms（門檻 500 ms）PASS。
+  - manifest p95 5.8 ms（門檻 300 ms）PASS。
+  - 首個 segment p95 5.3 ms（門檻 1500 ms）PASS。
+  - VTT 下載 p95 8.6 ms（門檻 300 ms）PASS。
+  - STT 產生耗時 N/A（未設 provider）；CDN 與 30 併發 N/A（未驗）。
+  - 隔離：跨班、跨 org、同 org 未修課各 20 次請求，成功 0 次（全 404）；`/me/recordings` 洩漏 0；無效／過期／錯綁 token 皆 401。
+  - 撤回 spot check 2 段：新 playback-session 404、舊 token manifest／segment／字幕 404、104 件資產 pending→deleted、收據 `deleted` 且 completedAt 非空。
+  - 逐段容量與時間：20 段合計 0.1648 GB（157.16 MiB）、970 個 HLS 物件、ingest 合計 0.338 秒、4 個母帶轉檔合計 5.994 秒（每段分攤見報告）。STT N/A、CDN GB N/A。
+  - 合成方式：4 個母帶（5／15／30／45 分鐘）各複製 5 份到不同錄影前綴，共 20 段；不是 20 堂真實課堂。
+- **撤回快取**：`HlsObjectCache.deleteByPrefix(prefix)`；撤回路由更新狀態後以 `recordings/<org>/<id>/` 清除本副本。載入中跨越 purge 的結果不寫回快取；快取 key 是 `hls_prefix` + 相對路徑，字幕在 `.../captions/` 不經此快取。
+- **多副本限制**：每個 API replica 有獨立記憶體快取，`deleteByPrefix` 只清本副本；跨副本仍需 TTL、replica 重啟或共用快取。播放路由每次查 DB 狀態，撤回後一律 404。
+- **24 小時刪除 SLA**：首次失敗維持 `withdrawn`、asset 為 `failed`（`attempts=1`、保留 `lastError`、`nextAttemptAt` 為 2 分鐘後）；退避未到不重試；重試成功才標 `deleted`，`deletionDueAt` 保留、`deletedAt` 不晚於到期時間；已刪除與完成後重跑的資產不重設。
+- **測試與 gate**：
+  - 快取／撤回／刪除 focused gate：`apps/api/src/__tests__/hls-cache.test.ts`（6）、`apps/api/src/__tests__/m7b-video.integration.test.ts`（4）、`apps/worker/src/__tests__/video-deletion.test.ts`（7），合計 17 passed。
+  - 全量：API 30 檔 127 tests、worker 8 檔 35 tests，全數通過。
+  - `@comclass/m7b6-verify` typecheck、變更 harness 檔 eslint、`check:zh-hant` 通過。
+- 本輪不含前端與 M7 進階功能（雙師／聯邦／觀課／TURN 443），未部署、未連生產 DB/S3、未重跑生產 spotcheck。
+
+### M7B-6 已驗／未驗／不得宣稱總表（2026-12-14）
+
+| 類別 | 項目 | 狀態 | 依據與限制 |
+|---|---|---|---|
+| 已驗 | 20 段合成錄影的播放與字幕 SLO | 已驗（本地合成） | 每端點 200 樣本、0 失敗；p95 皆低於 §7 門檻 |
+| 已驗 | 跨班／跨 org／同 org 未修課隔離 | 已驗 | 各 20 次成功 0；token 401；`/me/recordings` 0 洩漏 |
+| 已驗 | 撤回即時 404、刪除收據、worker 刪除 | 已驗（spot check 2 段） | 104 件資產全部 deleted；收據 completed |
+| 已驗 | 撤回清除本副本 HLS 快取 | 已驗 | 單元＋整合測試；載入中 purge 不快取 |
+| 已驗 | 24h 刪除 SLA 退避邏輯 | 已驗 | worker 測試：失敗維持 withdrawn、退避後成功才 deleted |
+| 已驗 | 既有 API／worker 測試 | 已驗 | API 127、worker 35 全通過 |
+| 未驗（M7B-6b → M10／試點） | 20 堂真實課堂錄影 | 未驗 | 本輪全是 4 個合成母帶複製 |
+| 未驗（M7B-6b → M10／試點） | 實體 iPadOS Safari／Android Chrome | 未驗 | 只有 Playwright WebKit／Chromium 設定檔，無實體裝置 |
+| 未驗（M7B-6b → M10／試點） | 30 台裝置端到端併發 | 未驗 | 只有單機 loopback 與單一 MacBook 外部測試 |
+| 未驗（M7B-6b → M10／試點） | CDN／邊緣快取 | 未驗 | 本輪儲存是本機檔案系統，沒有 CDN |
+| 未驗（M7B-6b → M10／試點） | 公網 NAT／TURN relay-selected | 未驗 | TURN Allocate 成功，但公開 IP 3478 timeout；client 無 forceRelay |
+| 未驗（M7B-6b → M10／試點） | 自動 STT 產生耗時 | 未驗 | 生產未設 `STT_BASE_URL`；本輪字幕是 synthetic VTT |
+| 未驗（M7B-6b → M10／試點） | 生產全量 24h 刪除 SLA 統計 | 未驗 | 只有退避邏輯測試與 2 段 spot check |
+| 未驗（M7B-6b → M10／試點） | 多副本快取跨副本一致 | 未驗 | 只清本副本；需 TTL／重啟／共用快取驗證 |
+| 未驗（M7B-6b → M10／試點） | 單一學生中途踢出、媒體層即時撤權 | 未驗 | 產品尚無此 API |
+| 不得宣稱 | M7B Gate 全綠或 Closed | 不得宣稱 | 6b 項目未驗 |
+| 不得宣稱 | 生產 20 堂實錄通過 | 不得宣稱 | 本輪為合成資料 |
+| 不得宣稱 | CDN／S3 延遲、成本、30 台容量 | 不得宣稱 | 未量測 |
+| 不得宣稱 | TURN 公網／NAT 穿透已驗 | 不得宣稱 | 只驗到 TURN 服務與 LAN Allocate |
+| 不得宣稱 | STT 已驗 | 不得宣稱 | 無 provider |
+
+**最終結論：M7B-6a 完成；M7B-6b 未驗（轉 M10／試點）。**
