@@ -393,10 +393,7 @@ export function LandingPage() {
                       <span className="text-meta font-bold text-role-student-strong">
                         {session.subject ?? '綜合'}
                       </span>
-                      <StatusPill
-                        tone={session.auditRequired ? 'lock' : 'live'}
-                        className="bg-surface-elevated"
-                      >
+                      <StatusPill tone={session.auditRequired ? 'lock' : 'live'} surface="elevated">
                         {session.auditRequired ? '需旁聽碼' : '公開直入'}
                       </StatusPill>
                     </div>
@@ -441,7 +438,7 @@ export function LandingPage() {
                       <span className="text-meta font-bold text-role-teacher-strong">
                         {lesson.subject}
                       </span>
-                      <Chip className="bg-surface-elevated">{lesson.gradeBand}</Chip>
+                      <Chip surface="elevated">{lesson.gradeBand}</Chip>
                     </div>
                     <div className="p-4">
                       <p className="text-title font-bold text-text-primary">{lesson.title}</p>

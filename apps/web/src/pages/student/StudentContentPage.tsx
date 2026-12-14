@@ -67,7 +67,7 @@ export function StudentContentPage() {
                   <span className="text-meta font-bold text-role-student-strong">
                     {lesson.subject}
                   </span>
-                  <Chip className="bg-surface-elevated">{lesson.gradeBand}</Chip>
+                  <Chip surface="elevated">{lesson.gradeBand}</Chip>
                 </div>
                 <div className="p-4">
                   <p className="text-title font-bold text-text-primary">{lesson.title}</p>

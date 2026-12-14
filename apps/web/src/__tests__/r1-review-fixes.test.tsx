@@ -115,20 +115,20 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
   });
 
   describe('P0-2 Card flush 與頂條對比', () => {
-    it('flush 卡片不帶內建內距，且呼叫端 className 可覆寫', () => {
+    it('flush 卡片不帶內建內距', () => {
       const { rerender } = render(<Card data-testid="card">內容</Card>);
       expect(screen.getByTestId('card').className).toContain('p-4');
       expect(screen.getByTestId('card').className).toContain('md:p-5');
 
       rerender(
-        <Card data-testid="card" flush className="p-0">
+        <Card data-testid="card" flush>
           內容
         </Card>,
       );
       const className = screen.getByTestId('card').className;
       expect(className).not.toContain('p-4');
       expect(className).not.toContain('md:p-5');
-      expect(className).toContain('p-0');
+      expect(className).toContain('rounded-card');
     });
 
     it('公開即時課卡頂條使用淺色色帶與深色文字，不再是深墨黑底', async () => {
@@ -153,14 +153,21 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       );
       const { container } = render(withAuth(null, <LandingPage />));
 
-      const band = await waitFor(() => {
-        const found = container.querySelector('.bg-role-student-soft');
+      // 公開即時課卡（overflow-hidden 的 Card）內的頂條
+      const card = await waitFor(() => {
+        const found = container.querySelector('.overflow-hidden');
         expect(found).not.toBeNull();
         return found as HTMLElement;
       });
+      const band = card.querySelector('.bg-role-student-soft') as HTMLElement;
+      expect(band).not.toBeNull();
       expect(band.className).not.toContain('bg-text-primary');
       expect(band.className).not.toContain('cover-band-shade');
       expect(within(band).getByText('自然').className).toContain('text-role-student-strong');
+      // 狀態膠囊在淺色帶上改用白底（surface="elevated"），不是疊加兩個底色 class
+      const pill = within(band).getByText('公開直入');
+      expect(pill.className).toContain('bg-surface-elevated');
+      expect(pill.className).not.toContain('bg-accent-live-soft');
     });
 
     it('公開學習資源卡頂條也是淺色色帶，不是深墨黑底', async () => {
@@ -187,12 +194,20 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       );
       const { container } = render(withAuth('student', <StudentContentPage />));
 
-      await waitFor(() => {
-        expect(container.querySelector('.bg-role-student-soft')).not.toBeNull();
+      // 公開學習資源卡（overflow-hidden 的 Card）內的頂條
+      const card = await waitFor(() => {
+        const found = container.querySelector('.overflow-hidden');
+        expect(found).not.toBeNull();
+        return found as HTMLElement;
       });
-      const band = container.querySelector('.bg-role-student-soft') as HTMLElement;
+      const band = card.querySelector('.bg-role-student-soft') as HTMLElement;
+      expect(band).not.toBeNull();
       expect(band.className).not.toContain('bg-text-primary');
       expect(band.className).not.toContain('cover-band-shade');
+      // 年級膠囊改用白底（surface="elevated"），不是疊加兩個底色 class
+      const chip = within(band).getByText('國中');
+      expect(chip.className).toContain('bg-surface-elevated');
+      expect(chip.className).not.toContain('bg-surface-panel');
     });
   });
 

@@ -1,14 +1,36 @@
 import type { ReactNode } from 'react';
 import { roleBadgeClass, roleTheme } from '../../lib/role-theme.js';
-import { cn } from './cn.js';
 import { cx } from './cx.js';
 
+/**
+ * 膠囊底色。
+ *
+ * - panel：一般膠囊底色（淺灰藍）
+ * - elevated：白底（放在淺色角色色帶上時用，確保文字對比）
+ */
+export type ChipSurface = 'panel' | 'elevated';
+
+const CHIP_SURFACE: Record<ChipSurface, string> = {
+  panel: 'bg-surface-panel',
+  elevated: 'bg-surface-elevated',
+};
+
 /** 中性膠囊 */
-export function Chip({ children, className }: { children: ReactNode; className?: string }) {
+export function Chip({
+  children,
+  className,
+  surface = 'panel',
+}: {
+  children: ReactNode;
+  className?: string;
+  /** 底色；放在淺色色帶上時用 elevated（白底） */
+  surface?: ChipSurface;
+}) {
   return (
     <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full bg-surface-panel px-2.5 py-1 text-meta font-semibold text-text-secondary',
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-semibold text-text-secondary',
+        CHIP_SURFACE[surface],
         className,
       )}
     >
@@ -55,17 +77,22 @@ export function StatusPill({
   tone = 'neutral',
   children,
   className,
+  surface = 'tone',
 }: {
   tone?: StatusTone;
   children: ReactNode;
-  /** 覆寫底色（例如放在淺色色帶上時改用白底，確保對比） */
   className?: string;
+  /**
+   * 底色：tone 用語意淡底（預設）、elevated 用白底。
+   * 放在淺色角色色帶上時用 elevated，避免語意淡底疊色後對比不足。
+   */
+  surface?: 'tone' | 'elevated';
 }) {
   return (
     <span
-      className={cn(
+      className={cx(
         'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-meta font-semibold text-text-primary',
-        TONE_CLASS[tone],
+        surface === 'elevated' ? 'bg-surface-elevated' : TONE_CLASS[tone],
         className,
       )}
     >
