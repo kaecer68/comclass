@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import {
   ArrowLeftRight,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '../lib/auth-context.js';
+import { resolveShellSpace } from '../lib/shell-space.js';
 import { AppShell } from './shell/AppShell.js';
 import { AppIcon } from './AppIcon.js';
 import { cx } from './ui/cx.js';
@@ -57,8 +58,12 @@ function legacyNavLinks(role: string): NavItem[] {
  */
 export function RoleShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const location = useLocation();
   const role = user?.role ?? '';
-  const usesRail = role === 'teacher' || role === 'student';
+  // 外殼依「路由 ＋ 權限」判定：行政進入 /teacher* 時改用教師空間外殼，
+  // 因此側邊欄只在 legacy 空間（/school*、/parent*）出現。
+  const { space } = resolveShellSpace(location.pathname, role);
+  const usesRail = space !== 'legacy';
   const links = usesRail ? [] : legacyNavLinks(role);
   const canSwitchToTeacher = role === 'super_admin' || role === 'org_admin';
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SessionListItem, TodayScheduleItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import { roleTheme } from '../../lib/role-theme.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { useModuleFlags } from '../ui/ModuleGate.js';
 import { Card, Row, SectionHeader } from '../ui/Card.js';
@@ -29,6 +30,8 @@ export function ScheduleWall({
   onEnterSession?: (item: TodayScheduleItem) => void;
 }) {
   const flags = useModuleFlags();
+  // 分頁選中態跟角色走：學生頁用天空藍、教師頁用翡翠綠，不寫死單一角色色。
+  const theme = roleTheme(role);
   const tabs: WallTab[] = [
     { id: 'today', label: '今日課表' },
     ...(flags.aiTutor ? [{ id: 'ai' as const, label: 'AI 自適應推薦公開課' }] : []),
@@ -102,7 +105,7 @@ export function ScheduleWall({
               className={cx(
                 'inline-flex min-h-12 items-center rounded-full border-2 px-4 text-body font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
                 selected
-                  ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
+                  ? cx(theme.frame, theme.soft, theme.strong)
                   : 'border-border-subtle bg-surface-elevated text-text-secondary',
               )}
             >

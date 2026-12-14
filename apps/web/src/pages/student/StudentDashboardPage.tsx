@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@comclass/ui';
-import type { SessionListItem } from '@comclass/contracts';
+import type { SessionListItem, TodayScheduleItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
@@ -58,6 +58,34 @@ export function StudentDashboardPage() {
         JSON.stringify({ sessionId: session.id, token: entered.wsToken }),
       );
       navigate(`/sessions/${session.id}/student`);
+    } catch (cause) {
+      toast.show({
+        title: '無法進入課堂',
+        description: getErrorMessage(cause),
+        variant: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * 今日課表直接進入正在進行的課堂。
+   *
+   * 走既有進班流程：呼叫 /sessions/:id/enter 取得 wsToken，
+   * 存進 sessionStorage 後導向學生課堂（/sessions/:id/student）。
+   */
+  async function enterTodaySession(item: TodayScheduleItem) {
+    const token = getToken();
+    if (!token || !item.sessionId) return;
+    setBusyId(item.sessionId);
+    try {
+      const entered = await apiClient.enterSession(item.sessionId, token);
+      sessionStorage.setItem(
+        `comclass.student.${item.sessionId}`,
+        JSON.stringify({ sessionId: entered.sessionId, token: entered.wsToken }),
+      );
+      navigate(`/sessions/${item.sessionId}/student`);
     } catch (cause) {
       toast.show({
         title: '無法進入課堂',
@@ -177,7 +205,7 @@ export function StudentDashboardPage() {
         </section>
 
         <section className="grid gap-4 lg:grid-cols-[65fr_35fr]">
-          <ScheduleWall role="student" />
+          <ScheduleWall role="student" onEnterSession={(item) => void enterTodaySession(item)} />
           <Card className="min-w-0">
             <SectionHeader title="學校行事曆" />
             <div className="mt-3">
