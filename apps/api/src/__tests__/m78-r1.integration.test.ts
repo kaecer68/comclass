@@ -167,6 +167,10 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
     expect(live.auditPolicy).toBe('code_required');
     expect(live.auditCode).toMatch(/^[0-9]{6}$/);
 
+    const publicLessons = await app.inject({ method: 'GET', url: '/api/v1/public/lessons' });
+    expect(publicLessons.statusCode).toBe(200);
+    expect(publicLessons.json().some((row: { id: string }) => row.id === lesson.id)).toBe(true);
+
     const publicLive = await app.inject({ method: 'GET', url: '/api/v1/public/live-sessions' });
     expect(publicLive.statusCode).toBe(200);
     const listed = publicLive.json().find((row: { sessionId: string }) => row.sessionId === live.sessionId);
@@ -258,6 +262,14 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
     expect(item?.roomLabel).toBe('302');
     expect(item?.lessonTitle).toBe('公開即時課：波動');
     expect(item?.activeSessionId).toBeTruthy();
+    const upcoming = await app.inject({
+      method: 'GET',
+      url: '/api/v1/schedules/upcoming?days=14',
+      headers: { authorization: `Bearer ${stuInToken}` },
+    });
+    expect(upcoming.statusCode).toBe(200);
+    expect(upcoming.json().items.some((row: { courseId: string; date: string }) => row.courseId === course.id && /^\d{4}-\d{2}-\d{2}$/.test(row.date))).toBe(true);
+
     const todayStudent = await app.inject({
       method: 'GET',
       url: '/api/v1/schedules/today',

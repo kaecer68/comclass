@@ -115,6 +115,18 @@ export const TodayScheduleResponseSchema = z.object({
 });
 export type TodayScheduleResponse = z.infer<typeof TodayScheduleResponseSchema>;
 
+export const UpcomingScheduleItemSchema = TodayScheduleItemSchema.extend({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export type UpcomingScheduleItem = z.infer<typeof UpcomingScheduleItemSchema>;
+
+export const UpcomingScheduleResponseSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  items: z.array(UpcomingScheduleItemSchema),
+});
+export type UpcomingScheduleResponse = z.infer<typeof UpcomingScheduleResponseSchema>;
+
 export const CalendarVisibilitySchema = z.enum(['public', 'org']);
 export const SchoolCalendarEventSchema = z.object({
   id: z.string().uuid(),

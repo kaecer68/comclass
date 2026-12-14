@@ -13,6 +13,7 @@ import {
   PublicCalendarEventSchema,
   SchoolCalendarEventSchema,
   TodayScheduleResponseSchema,
+  UpcomingScheduleResponseSchema,
   UpdateCourseModuleFlagsSchema,
   UpdateOrgModuleFlagsSchema,
   createApiError,
@@ -61,6 +62,12 @@ function taipeiDateInfo(now = new Date()): { date: string; weekday: number } {
     date: `${get('year')}-${get('month')}-${get('day')}`,
     weekday: weekdayMap[get('weekday')] ?? 1,
   };
+}
+
+function addDaysInTaipei(date: string, days: number): { date: string; weekday: number } {
+  const base = new Date(`${date}T12:00:00+08:00`);
+  base.setUTCDate(base.getUTCDate() + days);
+  return taipeiDateInfo(base);
 }
 
 function normalizedTime(value: string): string {
@@ -347,6 +354,66 @@ export function registerM78Routes(
       },
     );
     return reply.send(TodayScheduleResponseSchema.parse(result));
+  });
+
+  app.get('/api/v1/schedules/upcoming', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const parsedQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) }).safeParse(request.query);
+    if (!parsedQuery.success) {
+      return reply.status(400).send(createApiError('VALIDATION_ERROR', '課表查詢天數錯誤', request.id));
+    }
+    const startInfo = taipeiDateInfo();
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const scheduleRows = await tx.select().from(courseSchedules).orderBy(asc(courseSchedules.startTime));
+        const courseRows = await tx.select().from(courses);
+        const courseMap = new Map(courseRows.map((row) => [row.id, row]));
+        const enrollmentRows = await tx
+          .select({ courseId: courseEnrollments.courseId, courseRole: courseEnrollments.courseRole })
+          .from(courseEnrollments)
+          .where(eq(courseEnrollments.userId, auth.sub));
+        const teacherIds = new Set(enrollmentRows.filter((row) => row.courseRole !== 'student').map((row) => row.courseId));
+        const studentIds = new Set(enrollmentRows.filter((row) => row.courseRole === 'student').map((row) => row.courseId));
+        const visible = (courseId: string) => {
+          const course = courseMap.get(courseId);
+          if (!course || course.archivedAt) return false;
+          if (auth.role === 'org_admin' || auth.role === 'super_admin') return true;
+          if (auth.role === 'teacher') return course.createdBy === auth.sub || teacherIds.has(courseId);
+          if (auth.role === 'student') return studentIds.has(courseId);
+          return false;
+        };
+        const lessonIds = [...new Set(scheduleRows.map((row) => row.defaultLessonId).filter((id): id is string => Boolean(id)))];
+        const lessonRows = lessonIds.length
+          ? await tx.select({ id: lessons.id, title: lessons.title }).from(lessons).where(inArray(lessons.id, lessonIds))
+          : [];
+        const lessonMap = new Map(lessonRows.map((row) => [row.id, row.title]));
+        const items = [];
+        let endDate = startInfo.date;
+        for (let offset = 0; offset < parsedQuery.data.days; offset += 1) {
+          const info = addDaysInTaipei(startInfo.date, offset);
+          endDate = info.date;
+          for (const row of scheduleRows) {
+            if (row.weekday !== info.weekday || !visible(row.courseId)) continue;
+            const course = courseMap.get(row.courseId)!;
+            items.push({
+              ...scheduleDto(row),
+              date: info.date,
+              courseName: course.name,
+              subject: course.subject,
+              lessonTitle: row.defaultLessonId ? lessonMap.get(row.defaultLessonId) ?? null : null,
+              sessionId: null,
+              status: null,
+              activeSessionId: null,
+            });
+          }
+        }
+        items.sort((left, right) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
+        return { from: startInfo.date, to: endDate, items };
+      },
+    );
+    return reply.send(UpcomingScheduleResponseSchema.parse(result));
   });
 
   app.get('/api/v1/courses/:id/schedules', async (request, reply) => {
