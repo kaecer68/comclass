@@ -666,14 +666,16 @@ export function MediaRoomPanel({
               </span>
             ) : null}
           </div>
-          <p className="text-sm text-text-secondary">{statusText}</p>
+          {lobbyOpen ? null : (
+            <p className="text-sm text-text-secondary">{statusText}</p>
+          )}
           {stage === 'joined' ? (
             <p className="text-xs text-text-secondary">
               離開視訊只會離開視訊房間，仍會留在這堂課，隨時可以重新加入。
             </p>
           ) : null}
         </div>
-        {stage === 'idle' ? (
+        {stage === 'idle' && !lobbyOpen ? (
           <Button className="min-h-12" disabled={busy} onClick={() => void openLobby()}>
             <AppIcon icon={Video} />
             {busy ? '開啟中…' : '加入視訊'}

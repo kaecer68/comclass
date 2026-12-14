@@ -200,10 +200,15 @@ export function PreJoinLobby({
     <GlassPanel className="rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">加入課堂視訊</h2>
-        <Button variant="ghost" className="min-h-12" disabled={joining} onClick={cancel}>
-          <AppIcon icon={X} />
-          取消
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" className="min-h-12" disabled={joining} onClick={cancel}>
+            <AppIcon icon={X} />
+            取消
+          </Button>
+          <Button className="min-h-12" disabled={joining} onClick={join}>
+            {joining ? '加入中…' : '立即加入'}
+          </Button>
+        </div>
       </div>
       <p className="mt-1 text-sm text-text-secondary">
         先確認畫面與聲音，沒問題再按「立即加入」。
@@ -308,14 +313,6 @@ export function PreJoinLobby({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        <Button variant="ghost" className="min-h-12" disabled={joining} onClick={cancel}>
-          取消
-        </Button>
-        <Button className="min-h-12" disabled={joining} onClick={join}>
-          {joining ? '加入中…' : '立即加入'}
-        </Button>
-      </div>
     </GlassPanel>
   );
 }
