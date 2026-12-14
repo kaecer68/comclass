@@ -209,7 +209,7 @@ export function PreJoinLobby({
         先確認畫面與聲音，沒問題再按「立即加入」。
       </p>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+      <div className="mt-3 grid gap-3">
         <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface-elevated">
           <video
             ref={videoRef}

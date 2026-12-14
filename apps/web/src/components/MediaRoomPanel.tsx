@@ -266,9 +266,13 @@ export function MediaRoomPanel({
   const statusText = !connected
     ? '加入後會等待老師上線；老師發布攝影機／麥克風時會自動顯示。'
     : canPublish
-      ? micEnabled || cameraEnabled
+      ? micEnabled && cameraEnabled
         ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
-        : '你已取得開麥權限，可以自己開啟麥克風或攝影機。'
+        : cameraEnabled
+          ? '已發布攝影機；麥克風關閉。'
+          : micEnabled
+            ? '已發布麥克風；攝影機關閉。'
+            : '你已取得開麥權限，可以自己開啟麥克風或攝影機。'
       : viewerMediaStatusText(teacherPresence);
 
   useEffect(() => {
