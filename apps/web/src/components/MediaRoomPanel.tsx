@@ -4,7 +4,6 @@ import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
 import {
-  isTeacherParticipant,
   teacherMediaPresence,
   viewerMediaStatusText,
   type TeacherMediaPresence,
@@ -22,10 +21,21 @@ export interface MediaRoomPanelProps {
   speakingRequested?: boolean;
   /** 音視訊 stage 狀態改變時通知外層，讓教師切到其他分區時仍能看到進行中提示。 */
   onStageChange?: (stage: MediaStage) => void;
+  /**
+   * 通知外層目前實際可不可以發言。
+   * null 代表尚未加入音視訊、還不知道 LiveKit 權限。
+   */
+  onSpeakingAllowedChange?: (allowed: boolean | null) => void;
 }
 
 /** 音視訊畫面狀態：未加入 → 專注 stage → 縮小回課堂 */
 export type MediaStage = 'idle' | 'focused' | 'minimized';
+
+/** 已掛載的遠端軌：記錄掛載者，才能在參與者離線時只移除該參與者自己的畫面。 */
+interface MountedRemoteTrack {
+  ownerKey: string;
+  element: HTMLElement;
+}
 
 const LEAVE_HINT = '離開音視訊後仍會留在這堂課，隨時可以重新加入。';
 
@@ -41,11 +51,14 @@ export function MediaRoomPanel({
   speakingAllowed = false,
   speakingRequested = false,
   onStageChange,
+  onSpeakingAllowedChange,
 }: MediaRoomPanelProps) {
   const toast = useToast();
   const roomRef = useRef<Room | null>(null);
   const localRef = useRef<HTMLDivElement>(null);
   const remoteRef = useRef<HTMLDivElement>(null);
+  /** 已掛載的遠端軌（key 為 track key），離線時只移除該參與者自己的元素。 */
+  const remoteTracksRef = useRef(new Map<string, MountedRemoteTrack>());
   const stageRef = useRef<HTMLDivElement>(null);
   const leaveConfirmRef = useRef<HTMLButtonElement>(null);
   const [stage, setStage] = useState<MediaStage>('idle');
@@ -63,6 +76,20 @@ export function MediaRoomPanel({
   }, [onStageChange, stage]);
 
   const connected = stage !== 'idle';
+
+  // 真正可以發言 = 教師已授權，而且 LiveKit 權限也允許發布。
+  // 兩者不同步時以按鈕實際能不能用為準，避免出現「已開啟發言權」但按鈕鎖死。
+  const speakingGranted = speakingAllowed && canPublish;
+
+  // 把「實際可不可以發言」回報給外層，讓頁面上的發言權狀態與按鈕保持一致。
+  useEffect(() => {
+    if (!onSpeakingAllowedChange) return;
+    if (stage === 'idle') {
+      onSpeakingAllowedChange(null);
+      return;
+    }
+    onSpeakingAllowedChange(speakingGranted);
+  }, [onSpeakingAllowedChange, stage, speakingGranted]);
 
   useEffect(() => {
     return () => {
@@ -110,6 +137,56 @@ export function MediaRoomPanel({
   function clearMediaElements() {
     localRef.current?.replaceChildren();
     remoteRef.current?.replaceChildren();
+    remoteTracksRef.current.clear();
+  }
+
+  /** 記錄已掛載的遠端軌與它的主人，離線時才能只移除該參與者的畫面。 */
+  function mountRemoteTrack(
+    track: RemoteTrack,
+    element: HTMLElement,
+    participant?: { identity?: string },
+  ) {
+    const ownerKey = participant?.identity ?? '';
+    const trackKey =
+      track.sid ?? `${ownerKey}-${track.source}-${remoteTracksRef.current.size}`;
+    remoteTracksRef.current.set(trackKey, { ownerKey, element });
+  }
+
+  /**
+   * 某個參與者離線時只移除他自己的畫面。
+   * 以前會直接清空整個遠端容器，導致其他學生的影像也一起消失。
+   */
+  function removeParticipantTracks(identity?: string) {
+    if (!identity) return;
+    for (const [key, mounted] of Array.from(remoteTracksRef.current.entries())) {
+      if (mounted.ownerKey !== identity) continue;
+      mounted.element.remove();
+      remoteTracksRef.current.delete(key);
+    }
+  }
+
+  /**
+   * 教師授權／撤銷發言權後，LiveKit 會更新本機的發布權限。
+   * 授權只解鎖按鈕，不自動開麥克風或攝影機；
+   * 撤銷則同步關閉本機麥克風與攝影機，並清除本機預覽。
+   */
+  async function applyPublishPermission(allowed: boolean) {
+    const room = roomRef.current;
+    if (!room) return;
+    if (allowed) {
+      setCanPublish(true);
+      return;
+    }
+    setCanPublish(false);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(false);
+      await room.localParticipant.setCameraEnabled(false);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    }
+    setMicEnabled(false);
+    setCameraEnabled(false);
+    localRef.current?.replaceChildren();
   }
 
   const attachLocalPreview = useCallback(() => {
@@ -141,7 +218,7 @@ export function MediaRoomPanel({
       const issued = await apiClient.getLiveKitToken(sessionId, token, sessionToken);
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
-      room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+      room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _publication, participant) => {
         const element = track.attach();
         if (track.kind === Track.Kind.Video) {
           element.classList.add('w-full', 'rounded-xl', 'bg-black');
@@ -152,18 +229,26 @@ export function MediaRoomPanel({
           element.setAttribute('aria-hidden', 'true');
           remoteRef.current?.appendChild(element);
         }
+        mountRemoteTrack(track, element, participant);
         syncTeacherPresence(room);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
         for (const element of track.detach()) element.remove();
+        for (const [key, mounted] of Array.from(remoteTracksRef.current.entries())) {
+          if (mounted.element.isConnected) continue;
+          remoteTracksRef.current.delete(key);
+        }
         syncTeacherPresence(room);
       });
       room.on(RoomEvent.ParticipantConnected, () => syncTeacherPresence(room));
       room.on(RoomEvent.ParticipantDisconnected, (participant) => {
-        if (isTeacherParticipant(participant)) {
-          remoteRef.current?.replaceChildren();
-        }
+        // 只移除離線者自己的畫面，其他學生的影像要保留。
+        removeParticipantTracks(participant?.identity);
         syncTeacherPresence(room);
+      });
+      room.on(RoomEvent.ParticipantPermissionsChanged, (_prevPermissions, participant) => {
+        if (participant !== room.localParticipant) return;
+        void applyPublishPermission(Boolean(room.localParticipant.permissions?.canPublish));
       });
       room.on(RoomEvent.TrackMuted, () => syncTeacherPresence(room));
       room.on(RoomEvent.TrackUnmuted, () => syncTeacherPresence(room));
@@ -253,7 +338,9 @@ export function MediaRoomPanel({
   const statusText = !connected
     ? '加入後會等待老師上線；老師發布攝影機／麥克風時會自動顯示。'
     : canPublish
-      ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
+      ? micEnabled || cameraEnabled
+        ? '已發布攝影機與麥克風；錄影會錄下這個房間。'
+        : '你已取得發言權，可以自己開啟麥克風或攝影機。'
       : viewerMediaStatusText(teacherPresence);
 
   const leaveConfirm = (
@@ -358,7 +445,7 @@ export function MediaRoomPanel({
                 {cameraEnabled ? '關閉攝影機' : '開啟攝影機'}
               </Button>
               {onRequestSpeaking ? (
-                speakingAllowed ? (
+                speakingGranted ? (
                   <span className="rounded-xl bg-surface-panel px-3 py-2 font-semibold">
                     已開啟發言權
                   </span>

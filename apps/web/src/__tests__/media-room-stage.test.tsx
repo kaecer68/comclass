@@ -11,7 +11,11 @@ const mocks = vi.hoisted(() => {
     handlers = new Map<string, Handler[]>();
     remoteParticipants = new Map<string, unknown>();
     disconnectCalls = 0;
+    /** 測試可以塞入假的攝影機發布，模擬本機預覽已掛載。 */
+    cameraPublication: unknown = undefined;
     localParticipant = {
+      // 對應 LiveKit：權限被教師改動時會送出 participantPermissionsChanged 事件。
+      permissions: { canPublish: false },
       // 對應 LiveKit：發布麥克風與攝影機後會送出 localTrackPublished 事件。
       enableCameraAndMicrophone: async () => {
         this.emit('localTrackPublished', { source: 'microphone' });
@@ -19,7 +23,7 @@ const mocks = vi.hoisted(() => {
       },
       setMicrophoneEnabled: vi.fn(async () => undefined),
       setCameraEnabled: vi.fn(async () => undefined),
-      getTrackPublication: vi.fn(() => undefined),
+      getTrackPublication: vi.fn(() => this.cameraPublication),
     };
 
     constructor() {
@@ -52,6 +56,7 @@ const mocks = vi.hoisted(() => {
       TrackUnsubscribed: 'trackUnsubscribed',
       ParticipantConnected: 'participantConnected',
       ParticipantDisconnected: 'participantDisconnected',
+      ParticipantPermissionsChanged: 'participantPermissionsChanged',
       TrackMuted: 'trackMuted',
       TrackUnmuted: 'trackUnmuted',
       LocalTrackPublished: 'localTrackPublished',
@@ -116,6 +121,26 @@ beforeEach(() => {
   mocks.getLiveKitToken.mockReset();
   mocks.FakeRoom.instances.length = 0;
 });
+
+/** 模擬教師授權／撤銷發言權：LiveKit 會更新權限並送出事件。 */
+function changePublishPermission(room: FakeRoomInstance, canPublish: boolean) {
+  room.localParticipant.permissions = { canPublish };
+  act(() => {
+    room.emit('participantPermissionsChanged', undefined, room.localParticipant);
+  });
+}
+
+/** 假的遠端軌：每個 track 對應一個自己的 video 元素。 */
+function fakeRemoteVideo(sid: string) {
+  const element = document.createElement('video');
+  return {
+    kind: 'video',
+    sid,
+    attach: () => element,
+    detach: () => [element],
+    element,
+  };
+}
 
 describe('課堂音視訊專注模式', () => {
   it('加入音視訊後進入專注 stage，可以縮小、放大再離開', async () => {
@@ -214,6 +239,87 @@ describe('課堂音視訊專注模式', () => {
     });
     expect(document.querySelectorAll('video').length).toBe(0);
     expect(screen.getByRole('button', { name: '加入音視訊' })).toBeInTheDocument();
+  });
+
+  it('教師授權發言後，麥克風與攝影機按鈕會解鎖', async () => {
+    renderPanel();
+    await joinRoom(false);
+
+    expect(screen.getByRole('button', { name: '開啟麥克風' })).toBeDisabled();
+
+    changePublishPermission(latestRoom(), true);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '開啟麥克風' })).toBeEnabled(),
+    );
+    expect(screen.getByRole('button', { name: '開啟攝影機' })).toBeEnabled();
+  });
+
+  it('教師撤銷發言權後，按鈕鎖回並關閉本機麥克風與攝影機', async () => {
+    renderPanel();
+    await joinRoom(true);
+
+    const room = latestRoom();
+    changePublishPermission(room, false);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '開啟麥克風' })).toBeDisabled(),
+    );
+    expect(screen.getByRole('button', { name: '開啟攝影機' })).toBeDisabled();
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(false);
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it('撤銷發言權會清除本機預覽', async () => {
+    renderPanel();
+    await joinRoom(true);
+
+    const room = latestRoom();
+    const localVideo = document.createElement('video');
+    room.cameraPublication = { videoTrack: { attach: () => localVideo } };
+    act(() => {
+      room.emit('localTrackPublished', { source: 'camera' });
+    });
+    expect(screen.getByLabelText('本機攝影機')).toBeInTheDocument();
+
+    changePublishPermission(room, false);
+
+    await waitFor(() => expect(screen.queryByLabelText('本機攝影機')).toBeNull());
+  });
+
+  it('教師離線只移除教師的畫面，學生的影像要保留', async () => {
+    renderPanel();
+    await joinRoom(false);
+
+    const room = latestRoom();
+    const teacherVideo = fakeRemoteVideo('TR_teacher');
+    const studentVideo = fakeRemoteVideo('TR_student');
+    act(() => {
+      room.emit(
+        'trackSubscribed',
+        teacherVideo,
+        undefined,
+        { identity: 'teacher-1', metadata: JSON.stringify({ role: 'lead' }) },
+      );
+      room.emit(
+        'trackSubscribed',
+        studentVideo,
+        undefined,
+        { identity: 'student-1', metadata: JSON.stringify({ role: 'student' }) },
+      );
+    });
+    expect(document.querySelectorAll('video').length).toBe(2);
+
+    act(() => {
+      room.emit('participantDisconnected', {
+        identity: 'teacher-1',
+        metadata: JSON.stringify({ role: 'lead' }),
+      });
+    });
+
+    expect(document.querySelectorAll('video').length).toBe(1);
+    expect(document.body.contains(studentVideo.element)).toBe(true);
+    expect(document.body.contains(teacherVideo.element)).toBe(false);
   });
 
   it('stage 狀態改變會通知外層', async () => {
