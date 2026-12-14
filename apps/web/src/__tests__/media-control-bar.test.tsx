@@ -96,10 +96,10 @@ describe('課堂視訊控制列', () => {
     expect(props.onLayoutChange).toHaveBeenCalledWith('fullscreen');
   });
 
-  it('演講者與格狀視圖可以切換', () => {
+  it('主講者與所有人畫面可以切換', () => {
     const props = renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '演講者視圖' }));
+    fireEvent.click(screen.getByRole('button', { name: '主講者畫面' }));
     expect(props.onViewChange).toHaveBeenCalledWith('grid');
   });
 

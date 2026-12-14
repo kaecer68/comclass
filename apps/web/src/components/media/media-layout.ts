@@ -26,8 +26,8 @@ export const MEDIA_LAYOUT_HINTS: Record<MediaLayout, string> = {
 export const MEDIA_LAYOUT_ORDER: MediaLayout[] = ['side-by-side', 'pip', 'fullscreen'];
 
 export const MEDIA_VIEW_LABELS: Record<MediaView, string> = {
-  speaker: '演講者視圖',
-  grid: '格狀視圖',
+  speaker: '主講者畫面',
+  grid: '所有人畫面',
 };
 
 /** 依序循環版面模式（控制列的「切換版面」按鈕）。 */

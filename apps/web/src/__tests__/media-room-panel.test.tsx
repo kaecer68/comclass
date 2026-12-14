@@ -68,6 +68,10 @@ async function joinRoom(canPublish = true) {
   });
   fireEvent.click(screen.getByRole('button', { name: '加入視訊' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '立即加入' })).toBeInTheDocument());
+  // 等裝置清單載入，避免在負載高時 options 還是空的、沒有觸發裝置切換。
+  await waitFor(() =>
+    expect((screen.getByLabelText('攝影機') as HTMLSelectElement).options.length).toBeGreaterThan(1),
+  );
   fireEvent.click(screen.getByRole('button', { name: '立即加入' }));
   await waitFor(() =>
     expect(screen.getByRole('region', { name: '課堂視訊畫面' })).toBeInTheDocument(),

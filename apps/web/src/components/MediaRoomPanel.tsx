@@ -534,6 +534,8 @@ export function MediaRoomPanel({
       roomRef.current?.disconnect();
       roomRef.current = null;
       resetRoomState();
+      // 預覽 track 已在 PreJoinLobby 的 join() 停掉；關閉預檢區讓使用者重新開啟。
+      setLobbyOpen(false);
     } finally {
       setBusy(false);
     }
@@ -682,6 +684,7 @@ export function MediaRoomPanel({
           canPublish={lobbyCanPublish}
           onCancel={() => setLobbyOpen(false)}
           onJoin={(options) => void join(options)}
+          joining={busy}
         />
       ) : null}
 

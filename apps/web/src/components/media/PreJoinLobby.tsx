@@ -26,6 +26,8 @@ export interface PreJoinLobbyProps {
   onCancel: () => void;
   /** 立即加入：把使用者選好的裝置與開關交給外層。 */
   onJoin: (options: PreJoinOptions) => void;
+  /** 連線中：避免重複點擊加入而重開房間。 */
+  joining?: boolean;
 }
 
 const EMPTY_DEVICES: MediaDeviceInventory = { cameras: [], microphones: [], speakers: [] };
@@ -34,7 +36,12 @@ const EMPTY_DEVICES: MediaDeviceInventory = { cameras: [], microphones: [], spea
  * 進房前的預檢區：先看得到自己、可以換裝置、可以決定要不要開麥克風與攝影機，
  * 再按「立即加入」才真的進房。取消時會把所有預覽 track 停掉。
  */
-export function PreJoinLobby({ canPublish = true, onCancel, onJoin }: PreJoinLobbyProps) {
+export function PreJoinLobby({
+  canPublish = true,
+  onCancel,
+  onJoin,
+  joining = false,
+}: PreJoinLobbyProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInventory>(EMPTY_DEVICES);
@@ -193,7 +200,7 @@ export function PreJoinLobby({ canPublish = true, onCancel, onJoin }: PreJoinLob
     <GlassPanel className="rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">加入課堂視訊</h2>
-        <Button variant="ghost" className="min-h-12" onClick={cancel}>
+        <Button variant="ghost" className="min-h-12" disabled={joining} onClick={cancel}>
           <AppIcon icon={X} />
           取消
         </Button>
@@ -302,11 +309,11 @@ export function PreJoinLobby({ canPublish = true, onCancel, onJoin }: PreJoinLob
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        <Button variant="ghost" className="min-h-12" onClick={cancel}>
+        <Button variant="ghost" className="min-h-12" disabled={joining} onClick={cancel}>
           取消
         </Button>
-        <Button className="min-h-12" onClick={join}>
-          立即加入
+        <Button className="min-h-12" disabled={joining} onClick={join}>
+          {joining ? '加入中…' : '立即加入'}
         </Button>
       </div>
     </GlassPanel>
