@@ -10,6 +10,8 @@ const state = {
   sessionId: 'lease-room',
   orgId: 'org-1',
   status: 'live' as const,
+  deliveryMode: 'online' as const,
+  auditPolicy: 'code_required' as const,
   version: 1,
   activeBlockId: 'b1',
   blocks: [

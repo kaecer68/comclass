@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const WhiteboardScopeSchema = z.enum(['class', 'group', 'individual']);
 export type WhiteboardScope = z.infer<typeof WhiteboardScopeSchema>;
 
+/** 當教案沒有全班白板區塊時，從工具列開啟的課堂共用白板保留 blockId。 */
+export const SESSION_WHITEBOARD_BLOCK_ID = 'session';
+
 export type WhiteboardNodeRole =
   | 'lead'
   | 'co_teacher'

@@ -22,6 +22,8 @@ describe('遠距出席 WS 區間', () => {
       sessionId,
       orgId: 'org-1',
       status: 'live',
+      deliveryMode: 'online',
+      auditPolicy: 'code_required',
       version: 1,
       activeBlockId: 'b1',
       blocks: [

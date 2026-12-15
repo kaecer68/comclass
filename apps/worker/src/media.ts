@@ -11,6 +11,8 @@ export interface ProcessedMedia {
 
 const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PASSTHROUGH_MIME_PREFIXES = ['video/', 'audio/'];
+const PDF_MIME_TYPE = 'application/pdf';
+const PDF_MAGIC = Buffer.from('%PDF-', 'latin1');
 
 export async function processMediaBuffer(
   input: Buffer,
@@ -18,6 +20,18 @@ export async function processMediaBuffer(
 ): Promise<ProcessedMedia> {
   if (IMAGE_MIME_TYPES.includes(mimeType)) {
     return processImageBuffer(input, mimeType);
+  }
+  if (mimeType === PDF_MIME_TYPE) {
+    if (input.length < PDF_MAGIC.length || !input.subarray(0, PDF_MAGIC.length).equals(PDF_MAGIC)) {
+      throw new Error('PDF 檔頭無效');
+    }
+    return {
+      buffer: input,
+      mimeType,
+      sizeBytes: input.length,
+      exifStripped: true,
+      coarseGps: null,
+    };
   }
   if (PASSTHROUGH_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix))) {
     // 影音不轉碼：安全檢核後原樣入庫；EXIF 保留由掃描與外景端自行控制

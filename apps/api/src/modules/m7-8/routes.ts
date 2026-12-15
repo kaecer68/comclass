@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -11,6 +11,8 @@ import {
   ModuleFlagsResponseSchema,
   ModuleFlagsSchema,
   PublicCalendarEventSchema,
+  RecommendedLessonQuerySchema,
+  RecommendedLessonsResponseSchema,
   SchoolCalendarEventSchema,
   TodayScheduleResponseSchema,
   UpcomingScheduleResponseSchema,
@@ -33,6 +35,7 @@ import {
   moduleFlags,
   organizations,
   schoolCalendarEvents,
+  sessionParticipants,
   sessions,
   withTenantContext,
 } from '@comclass/db';
@@ -257,6 +260,160 @@ export function registerM78Routes(
         })),
       ),
     );
+  });
+
+  app.get('/api/v1/me/recommended-lessons', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const parsed = RecommendedLessonQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '推薦查詢參數錯誤', request.id));
+    }
+    const limit = parsed.data.limit;
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const orgFlags = await readOrgDefaultFlags(tx, auth.orgId);
+        if (!orgFlags.ai_tutor) return { items: [] };
+
+        const activeEnrolled = await tx
+          .select({ subject: courses.subject, gradeBand: courses.gradeBand })
+          .from(courseEnrollments)
+          .innerJoin(courses, eq(courses.id, courseEnrollments.courseId))
+          .where(and(eq(courseEnrollments.userId, auth.sub), isNull(courses.archivedAt)));
+
+        const history = await tx
+          .select({ lessonId: sessions.lessonId, subject: lessons.subject })
+          .from(sessionParticipants)
+          .innerJoin(sessions, eq(sessions.id, sessionParticipants.sessionId))
+          .innerJoin(lessons, eq(lessons.id, sessions.lessonId))
+          .where(eq(sessionParticipants.userId, auth.sub))
+          .limit(100);
+
+        const subjects = new Set([
+          ...activeEnrolled.map((row) => row.subject),
+          ...history.map((row) => row.subject),
+        ]);
+        const gradeBands = new Set(activeEnrolled.map((row) => row.gradeBand));
+        const pastLessonIds = [...new Set(history.map((row) => row.lessonId))];
+
+        const pastIdsParam =
+          pastLessonIds.length > 0
+            ? sql`ARRAY[${sql.join(pastLessonIds.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`
+            : sql`'{}'::uuid[]`;
+        const candidateResult = await tx.execute<{
+          lesson_id: string;
+          title: string;
+          subject: string;
+          grade_band: string;
+          content_license: 'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved';
+          updated_at: string;
+          teacher_display_name: string;
+          org_name: string;
+        }>(
+          sql`SELECT lesson_id, title, subject, grade_band, content_license, updated_at, teacher_display_name, org_name FROM list_public_lesson_candidates(${auth.sub}::uuid, ${pastIdsParam}, 80)`,
+        );
+        const candidates = candidateResult.rows.map((row) => ({
+          id: row.lesson_id,
+          title: row.title,
+          subject: row.subject,
+          gradeBand: row.grade_band,
+          contentLicense: row.content_license,
+          updatedAt: new Date(row.updated_at),
+          teacherDisplayName: row.teacher_display_name,
+          orgName: row.org_name,
+        }));
+
+        if (candidates.length === 0) return { items: [] };
+        const lessonIdsParam = sql`ARRAY[${sql.join(candidates.map((row) => sql`${row.id}::uuid`), sql`, `)}]::uuid[]`;
+        const liveResult = await tx.execute<{
+          session_id: string;
+          lesson_id: string;
+          status: 'pre_class' | 'live' | 'paused';
+          delivery_mode: 'online';
+          audit_policy: 'public' | 'code_required';
+          started_at: string | null;
+        }>(
+          sql`SELECT session_id, lesson_id, status, delivery_mode, audit_policy, started_at FROM list_public_live_sessions_for_lessons(${lessonIdsParam})`,
+        );
+        const liveRows = liveResult.rows.map((row) => ({
+          id: row.session_id,
+          lessonId: row.lesson_id,
+          status: row.status,
+          deliveryMode: row.delivery_mode,
+          auditPolicy: row.audit_policy,
+          startedAt: row.started_at ? new Date(row.started_at) : null,
+        }));
+
+        const statusRank: Record<string, number> = { live: 0, paused: 1, pre_class: 2 };
+        const liveByLesson = new Map<string, (typeof liveRows)[number]>();
+        for (const row of liveRows) {
+          const current = liveByLesson.get(row.lessonId);
+          if (!current || (statusRank[row.status] ?? 9) < (statusRank[current.status] ?? 9)) {
+            liveByLesson.set(row.lessonId, row);
+          }
+        }
+
+        const ranked = candidates
+          .map((row) => {
+            const subjectMatch = subjects.has(row.subject);
+            const gradeMatch = gradeBands.has(row.gradeBand);
+            const live = liveByLesson.get(row.id) ?? null;
+            const score =
+              (subjectMatch ? 3 : 0) + (gradeMatch ? 2 : 0) + (live ? 1 : 0);
+            const matchReason = subjectMatch
+              ? ('same_subject' as const)
+              : gradeMatch
+                ? ('same_grade' as const)
+                : ('public_featured' as const);
+            const matchLabel = subjectMatch
+              ? `同學科推薦・${row.subject}`
+              : gradeMatch
+                ? `同年級推薦・${row.gradeBand}`
+                : '公開精選';
+            return {
+              row,
+              live,
+              score,
+              matchReason,
+              matchLabel,
+            };
+          })
+          .sort(
+            (a, b) =>
+              b.score - a.score || b.row.updatedAt.getTime() - a.row.updatedAt.getTime(),
+          )
+          .slice(0, limit);
+
+        return {
+          items: ranked.map(({ row, live, matchReason, matchLabel }) => ({
+            lessonId: row.id,
+            title: row.title,
+            subject: row.subject,
+            gradeBand: row.gradeBand,
+            contentLicense: row.contentLicense,
+            teacherDisplayName: row.teacherDisplayName,
+            orgName: row.orgName,
+            matchReason,
+            matchLabel,
+            updatedAt: row.updatedAt.toISOString(),
+            liveSession:
+              live && (live.status === 'pre_class' || live.status === 'live' || live.status === 'paused')
+                ? {
+                    sessionId: live.id,
+                    status: live.status,
+                    deliveryMode: live.deliveryMode,
+                    auditPolicy: live.auditPolicy as 'public' | 'code_required',
+                    auditRequired: live.auditPolicy === 'code_required',
+                  }
+                : null,
+          })),
+        };
+      },
+    );
+    return reply.send(RecommendedLessonsResponseSchema.parse(result));
   });
 
   app.get('/api/v1/me/module-flags', async (request, reply) => {

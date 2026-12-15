@@ -177,6 +177,8 @@ export function createSessionLoader(
         sessionId: session.id,
         orgId: session.orgId,
         status,
+        deliveryMode: session.deliveryMode,
+        auditPolicy: session.auditPolicy,
         version: Math.max(1, eventRows.at(-1)?.version ?? 1),
         activeBlockId,
         blocks,

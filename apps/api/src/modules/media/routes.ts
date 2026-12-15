@@ -33,6 +33,14 @@ export function registerMediaRoutes(
       if (auth.sessionId !== body.sessionId || !auth.participantId) {
         throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
       }
+      const teacherRoles = new Set(['teacher', 'org_admin', 'super_admin']);
+      if (
+        body.purpose === 'whiteboard_export' &&
+        (!teacherRoles.has(auth.role) ||
+          (auth.nodeRole !== undefined && auth.nodeRole !== 'lead' && auth.nodeRole !== 'co_teacher'))
+      ) {
+        throw new AppError('FORBIDDEN', '僅教師可匯出白板電子紀錄', 403);
+      }
 
       const assetId = randomUUID();
       const ticket = await media.createUpload({
@@ -54,6 +62,8 @@ export function registerMediaRoutes(
             originalKey: ticket.key,
             mimeType: body.mimeType,
             sizeBytes: body.sizeBytes,
+            purpose: body.purpose ?? 'attachment',
+            caption: body.caption ?? null,
             status: 'pending',
           });
         },

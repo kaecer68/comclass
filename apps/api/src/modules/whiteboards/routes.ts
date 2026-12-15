@@ -1,29 +1,36 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   ReplaceSessionGroupsSchema,
+  WhiteboardExportsResponseSchema,
   createApiError,
   type ReplaceSessionGroupsInput,
   type SessionGroup,
 } from '@comclass/contracts';
 import {
+  courseEnrollments,
+  listSessionClassWhiteboards,
   listWhiteboardDocuments,
+  mediaAssets,
   sessionGroups,
   sessionParticipants,
   sessions,
   withTenantContext,
 } from '@comclass/db';
-import type { Database } from '@comclass/db';
+import type { Database, TenantTransaction } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireSessionAuth } from '../auth/guard.js';
+import type { AuthClaims } from '../auth/jwt.js';
+import { canManageSession } from '../sessions/routes.js';
+import type { MediaService } from '../media/service.js';
 
 const SessionParamsSchema = z.object({ id: z.string().uuid() });
 
 export function registerWhiteboardRoutes(
   app: FastifyInstance,
-  deps: { db: Database; jwtSecret: string },
+  deps: { db: Database; jwtSecret: string; media?: MediaService },
 ) {
   app.get('/api/v1/sessions/:id/whiteboards', async (request, reply) => {
     const params = SessionParamsSchema.safeParse(request.params);
@@ -32,7 +39,26 @@ export function registerWhiteboardRoutes(
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id);
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id, {
+      allowUserToken: true,
+      allowObserver: true,
+    });
+
+    if (!auth.sessionId) {
+      const access = await resolveUserSessionAccess(deps.db, auth, params.data.id);
+      const result = await listSessionClassWhiteboards(deps.db, {
+        orgId: auth.orgId,
+        sessionId: params.data.id,
+        canManage: access.canManage,
+      });
+      return reply.send({
+        sessionId: params.data.id,
+        documents: result.documents,
+        myGroupId: null,
+        groups: result.groups,
+      });
+    }
+
     if (!auth.participantId || !auth.nodeRole) {
       throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
     }
@@ -58,9 +84,66 @@ export function registerWhiteboardRoutes(
         .status(400)
         .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
-    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id);
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id, {
+      allowUserToken: true,
+    });
+    if (!auth.sessionId) {
+      const access = await resolveUserSessionAccess(deps.db, auth, params.data.id);
+      if (!access.canManage) {
+        throw new AppError('FORBIDDEN', '僅教師可檢視分組名單', 403);
+      }
+    }
     const groups = await listGroups(deps.db, auth.orgId, params.data.id);
     return reply.send({ groups });
+  });
+
+  app.get('/api/v1/sessions/:id/whiteboard-exports', async (request, reply) => {
+    const params = SessionParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply
+        .status(400)
+        .send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
+    }
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id, {
+      allowUserToken: true,
+    });
+    if (!auth.sessionId) {
+      await resolveUserSessionAccess(deps.db, auth, params.data.id);
+    }
+    const rows = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      (tx) =>
+        tx
+          .select()
+          .from(mediaAssets)
+          .where(
+            and(
+              eq(mediaAssets.sessionId, params.data.id),
+              eq(mediaAssets.purpose, 'whiteboard_export'),
+              eq(mediaAssets.status, 'ready'),
+            ),
+          )
+          .orderBy(desc(mediaAssets.createdAt))
+          .limit(50),
+    );
+    const exports = await Promise.all(
+      rows
+        .filter((row) => row.mimeType === 'image/png' || row.mimeType === 'application/pdf')
+        .map(async (row) => ({
+          id: row.id,
+          sessionId: row.sessionId ?? params.data.id,
+          title: row.caption ?? (row.mimeType === 'application/pdf' ? '白板電子紀錄 PDF' : '白板快照 PNG'),
+          mimeType: row.mimeType as 'image/png' | 'application/pdf',
+          sizeBytes: row.sizeBytes,
+          downloadUrl:
+            row.s3Key && deps.media ? await deps.media.createDownload(row.s3Key) : null,
+          createdAt: row.createdAt.toISOString(),
+        })),
+    );
+    return reply.send(
+      WhiteboardExportsResponseSchema.parse({ sessionId: params.data.id, exports }),
+    );
   });
 
   app.put(
@@ -88,6 +171,43 @@ export function registerWhiteboardRoutes(
       return reply.send({ groups });
     },
   );
+}
+
+async function resolveUserSessionAccess(
+  db: Database,
+  auth: AuthClaims,
+  sessionId: string,
+): Promise<{ canManage: boolean }> {
+  return withTenantContext(db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+    const session = (
+      await tx.select().from(sessions).where(eq(sessions.id, sessionId))
+    )[0];
+    if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+    if (await canManageSession(tx, auth, session)) return { canManage: true };
+    if (auth.role === 'student' && session.courseId) {
+      const enrolled = await isEnrolledStudent(tx, session.courseId, auth.sub);
+      if (enrolled) return { canManage: false };
+    }
+    throw new AppError('FORBIDDEN', '無權檢視此課堂白板', 403);
+  });
+}
+
+async function isEnrolledStudent(
+  tx: TenantTransaction,
+  courseId: string,
+  userId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: courseEnrollments.id })
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.courseId, courseId),
+        eq(courseEnrollments.userId, userId),
+        eq(courseEnrollments.courseRole, 'student'),
+      ),
+    );
+  return Boolean(rows[0]);
 }
 
 async function listGroups(

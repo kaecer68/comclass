@@ -71,6 +71,8 @@ describe('WebSocket persistence failure and idempotent retry', () => {
       sessionId,
       orgId: 'org-persist',
       status: 'live',
+    deliveryMode: 'online',
+    auditPolicy: 'code_required',
       version: 1,
       activeBlockId: 'quiz-1',
       blocks: [

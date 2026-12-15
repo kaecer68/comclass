@@ -287,12 +287,23 @@ export const WhiteboardDocumentsResponseSchema = z.object({
   groups: z.array(SessionGroupSchema),
 });
 
-export const CreateMediaUploadSchema = z.object({
-  sessionId: z.string().min(1),
-  fileName: z.string().trim().min(1).max(255),
-  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-  sizeBytes: z.number().int().positive().max(15 * 1024 * 1024),
-});
+export const MEDIA_UPLOAD_PURPOSES = ['attachment', 'whiteboard_export'] as const;
+export const MediaUploadPurposeSchema = z.enum(MEDIA_UPLOAD_PURPOSES);
+export type MediaUploadPurpose = z.infer<typeof MediaUploadPurposeSchema>;
+
+export const CreateMediaUploadSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    fileName: z.string().trim().min(1).max(255),
+    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+    sizeBytes: z.number().int().positive().max(15 * 1024 * 1024),
+    purpose: MediaUploadPurposeSchema.default('attachment'),
+    caption: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((value) => value.mimeType !== 'application/pdf' || value.purpose === 'whiteboard_export', {
+    message: 'PDF 僅用於匯出白板電子紀錄',
+    path: ['purpose'],
+  });
 
 export const MediaUploadTicketSchema = z.object({
   assetId: z.string().min(1),

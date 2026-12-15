@@ -155,6 +155,8 @@ export function projectStateForRole(
     sessionId: state.sessionId,
     viewerRole: role,
     status: state.status,
+    deliveryMode: state.deliveryMode,
+    auditPolicy: state.auditPolicy,
     version: state.version,
     activeBlockId: state.activeBlockId,
     activeBlock: safeActiveBlock,

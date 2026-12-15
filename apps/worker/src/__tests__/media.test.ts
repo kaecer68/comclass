@@ -53,8 +53,20 @@ describe('media multipurpose processing (M4)', () => {
     expect(processed.mimeType).toBe('audio/webm');
   });
 
-  it('rejects unsupported mime types', async () => {
+  it('passes valid PDF whiteboard exports through after header check', async () => {
+    const input = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
+    const processed = await processMediaBuffer(input, 'application/pdf');
+    expect(processed.buffer.equals(input)).toBe(true);
+    expect(processed.mimeType).toBe('application/pdf');
+    expect(processed.exifStripped).toBe(true);
+    expect(processed.coarseGps).toBeNull();
+  });
+
+  it('rejects invalid PDF headers and unsupported mime types', async () => {
     await expect(processMediaBuffer(Buffer.from('x'), 'application/pdf')).rejects.toThrow(
+      'PDF 檔頭無效',
+    );
+    await expect(processMediaBuffer(Buffer.from('x'), 'application/zip')).rejects.toThrow(
       '不支援的素材格式',
     );
   });

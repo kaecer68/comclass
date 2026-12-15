@@ -21,6 +21,8 @@ describe('WebSocket Gateway state sync & reconnect', () => {
       sessionId,
       orgId: 'org-1',
       status: 'live',
+    deliveryMode: 'online',
+    auditPolicy: 'code_required',
       version: 1,
       activeBlockId: 'b1',
       blocks: [

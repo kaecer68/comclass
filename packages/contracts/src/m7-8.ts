@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export { SessionDeliveryModeSchema, SessionAuditPolicySchema } from './ws-protocol.js';
+
 export const MODULE_FLAG_KEYS = [
   'remote_video',
   'recording_makeup',
@@ -196,5 +198,55 @@ export const AuditSessionResponseSchema = z.object({
 });
 export type AuditSessionResponse = z.infer<typeof AuditSessionResponseSchema>;
 
-export const SessionDeliveryModeSchema = z.enum(['general', 'online']);
-export const SessionAuditPolicySchema = z.enum(['enrolled_only', 'public', 'code_required']);
+
+
+export const RecommendedLessonQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(20).default(6),
+});
+export type RecommendedLessonQuery = z.infer<typeof RecommendedLessonQuerySchema>;
+
+export const RecommendedLessonLiveSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  status: z.enum(['pre_class', 'live', 'paused']),
+  deliveryMode: z.enum(['general', 'online']),
+  auditPolicy: z.enum(['public', 'code_required']),
+  auditRequired: z.boolean(),
+});
+export type RecommendedLessonLiveSession = z.infer<typeof RecommendedLessonLiveSessionSchema>;
+
+export const RecommendedLessonSchema = z.object({
+  lessonId: z.string().uuid(),
+  title: z.string().min(1),
+  subject: z.string(),
+  gradeBand: z.string(),
+  contentLicense: z.enum(['cc_by', 'cc_by_sa', 'cc_by_nc_sa', 'all_rights_reserved']),
+  teacherDisplayName: z.string().min(1),
+  orgName: z.string().min(1),
+  matchReason: z.enum(['same_subject', 'same_grade', 'public_featured']),
+  matchLabel: z.string().min(1),
+  updatedAt: z.string(),
+  liveSession: RecommendedLessonLiveSessionSchema.nullable(),
+});
+export type RecommendedLesson = z.infer<typeof RecommendedLessonSchema>;
+
+export const RecommendedLessonsResponseSchema = z.object({
+  items: z.array(RecommendedLessonSchema),
+});
+export type RecommendedLessonsResponse = z.infer<typeof RecommendedLessonsResponseSchema>;
+
+export const WhiteboardExportSchema = z.object({
+  id: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  title: z.string().min(1),
+  mimeType: z.enum(['image/png', 'application/pdf']),
+  sizeBytes: z.number().int().nonnegative(),
+  downloadUrl: z.string().url().nullable(),
+  createdAt: z.string(),
+});
+export type WhiteboardExport = z.infer<typeof WhiteboardExportSchema>;
+
+export const WhiteboardExportsResponseSchema = z.object({
+  sessionId: z.string().uuid(),
+  exports: z.array(WhiteboardExportSchema),
+});
+export type WhiteboardExportsResponse = z.infer<typeof WhiteboardExportsResponseSchema>;

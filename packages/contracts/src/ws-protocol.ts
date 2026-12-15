@@ -40,6 +40,16 @@ export const SessionStatusSchema = z.enum([
   'ended',
 ]);
 
+export const SessionDeliveryModeSchema = z.enum(['general', 'online']);
+export type SessionDeliveryMode = z.infer<typeof SessionDeliveryModeSchema>;
+
+export const SessionAuditPolicySchema = z.enum([
+  'enrolled_only',
+  'public',
+  'code_required',
+]);
+export type SessionAuditPolicy = z.infer<typeof SessionAuditPolicySchema>;
+
 /**
  * REST PATCH /sessions/:id/status 成功後，API 透過 Redis 廣播給 realtime 的外部訊號。
  * 持有房間 lease 的 realtime 節點收到後套用相同狀態機並持久化 session.status_changed 事件。
@@ -110,6 +120,8 @@ export interface InternalRoomState {
   sessionId: string;
   orgId: string;
   status: SessionStatus;
+  deliveryMode: SessionDeliveryMode;
+  auditPolicy: SessionAuditPolicy;
   version: number;
   activeBlockId: string;
   blocks: z.infer<typeof LessonBlockSchema>[];
@@ -170,6 +182,8 @@ export const ProjectedRoomStateSchema = z.object({
   sessionId: z.string().min(1),
   viewerRole: NodeRoleSchema,
   status: SessionStatusSchema,
+  deliveryMode: SessionDeliveryModeSchema.default('general'),
+  auditPolicy: SessionAuditPolicySchema.default('enrolled_only'),
   version: z.number().int().nonnegative(),
   activeBlockId: z.string(),
   activeBlock: ProjectedLessonBlockSchema.nullable().optional(),
