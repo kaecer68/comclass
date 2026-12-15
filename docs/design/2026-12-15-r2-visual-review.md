@@ -11,7 +11,7 @@
 
 | 閘門 | 指令 | 結果 |
 | --- | --- | --- |
-| 授權白名單 | `pnpm check:licenses` | **PASS**（942 套件；新增 `jspdf@^3.0.4` 為 MIT，無 `tldraw`） |
+| 授權白名單 | `pnpm check:licenses` | **PASS**（942 套件；新增 `jspdf@^4.2.1` 為 MIT，無 `tldraw`） |
 | 繁體中文 | `pnpm check:zh-hant` | **PASS**（0 簡體字） |
 | 部署環境契約 | `pnpm check:env-contract` | **PASS** |
 | 型別檢查 | `pnpm typecheck` | **PASS**（全 workspace 0 error） |
@@ -65,7 +65,7 @@
 | `zod-*.js` | 96.42 KB | 27.37 KB | 共用契約驗證 |
 | `yjs-*.js` | 124.01 KB | 36.43 KB | 白板即時協作 |
 | `motion-*.js` | 128.97 KB | 42.40 KB | Framer Motion |
-| `jspdf.es.min-*.js` | 388.56 KB | 127.54 KB | 僅點擊「匯出 PDF」 |
+| `jspdf.es.min-*.js` | 390.84 KB | 128.85 KB | 僅點擊「匯出 PDF」 |
 | `excalidraw-core-*.js` | 562.80 KB | 193.04 KB | 開啟白板時 |
 | `excalidraw-ui-*.js` | 589.20 KB | 185.77 KB | 開啟白板時 |
 | `hls-*.js` | 598.94 KB | 187.01 KB | 播放補課錄影 |
@@ -167,3 +167,5 @@
   - `pnpm test:e2e`（本機啟動 Garage `:3900` 走真實 S3 上傳）：**20/20 PASS**；WebKit 冷啟動 FCP **182ms**；`R2_VISUAL_METRICS` 25/25 組合 `scrollWidth === clientWidth` 且 `contrastViolations: []`。
   - **視覺抽查**：主控以影像檢視 `general-1440`、`online-1440`、`whiteboard-1440`、`audit-1440`、`recommended-1440`、`online-390`、`whiteboard-390`，確認一般教室淺色 LMS、線上教室唯一深色 Dark Focus、白板覆蓋層 `data-theme` 跟隨所在教室、兩類教室頂部右側唯一【班班相聯】位置一致、推薦公開課「需旁聽碼／公開直入」分流正確。
 - **隱私邊界裁示**：旁聽者不開放 LiveKit 訂閱（維持 403）。若直接發放整個 Room 的 subscribe token，外網旁聽者將可看到班內學生鏡頭；未來若需開放講師視訊旁聽，須先具備講師單人 track 白名單／隱私隔離設計，再另行評估。
+
+> **CI 複驗修補（2026-12-15）**：首輪 PR CI「生產依賴漏洞掃描」攔截 `jspdf@3.0.4` 已知漏洞（2 critical／6 high／2 moderate）；已升級至 **`jspdf@^4.2.1`**，`pnpm audit --prod --audit-level=moderate` 回報 **No known vulnerabilities found**，`check:licenses`（942 套件）、web 156 項測試與 production build 複驗通過。
