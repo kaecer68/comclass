@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel } from '@comclass/ui';
+import { Button} from '@comclass/ui';
 import { useNavigate } from 'react-router-dom';
 import type { AdminOverview, Course, SessionListItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard, Stat } from '../../components/ui/Card.js';
 
 export function SchoolDashboardPage() {
   const navigate = useNavigate();
@@ -43,29 +44,28 @@ export function SchoolDashboardPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">學校工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">{overview?.org.name ?? '機構總覽'}</h1>
-          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
-          <Button className="mt-4 min-h-12" onClick={() => navigate('/school/video')}>
-            影音與錄影政策
-          </Button>
-        </GlassPanel>
-        <div className="grid gap-4 md:grid-cols-3">
-          <GlassPanel className="rounded-2xl p-5">
-            <p className="text-sm text-text-secondary">班級數</p>
-            <p className="mt-1 text-3xl font-bold">{courses.length}</p>
-          </GlassPanel>
-          <GlassPanel className="rounded-2xl p-5">
-            <p className="text-sm text-text-secondary">近期課堂</p>
-            <p className="mt-1 text-3xl font-bold">{sessions.length}</p>
-          </GlassPanel>
-          <GlassPanel className="rounded-2xl p-5">
-            <p className="text-sm text-text-secondary">機構人員</p>
-            <p className="mt-1 text-3xl font-bold">{overview?.users.length ?? 0}</p>
-          </GlassPanel>
-        </div>
-        <GlassPanel className="rounded-2xl p-5">
+        <PageTitleCard
+          role="school"
+          badge="學校行政治理"
+          title={overview?.org.name ?? '機構總覽'}
+          description="學校工作台"
+          action={
+            <Button onClick={() => navigate('/school/video')}>影音與錄影政策</Button>
+          }
+        />
+        {error ? (
+          <p role="alert" className="text-body text-accent-danger">
+            {error}
+          </p>
+        ) : null}
+        <Card>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Stat value={courses.length} label="班級數" />
+            <Stat value={sessions.length} label="近期課堂" />
+            <Stat value={overview?.users.length ?? 0} label="機構人員" />
+          </div>
+        </Card>
+        <Card>
           <h2 className="text-xl font-bold">近期課堂</h2>
           <div className="mt-3 grid gap-2">
             {sessions.slice(0, 6).map((session) => (
@@ -78,7 +78,7 @@ export function SchoolDashboardPage() {
               </div>
             ))}
           </div>
-        </GlassPanel>
+        </Card>
       </div>
     </RoleShell>
   );

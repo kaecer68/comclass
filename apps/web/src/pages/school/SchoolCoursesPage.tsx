@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { Course, CourseDetail } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card } from '../../components/ui/Card.js';
 
 const COURSE_ROLE_LABELS: Record<string, string> = {
   teacher: '主教師',
@@ -109,11 +110,11 @@ export function SchoolCoursesPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
+        <Card>
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">班級與名冊</h1>
-        </GlassPanel>
-        <GlassPanel className="rounded-2xl p-5">
+        </Card>
+        <Card>
           <h2 className="text-xl font-bold">建立班級</h2>
           <form className="mt-3 grid gap-3 md:grid-cols-4" onSubmit={(event) => void create(event)}>
             <label className="grid gap-1 text-sm font-semibold">
@@ -157,10 +158,10 @@ export function SchoolCoursesPage() {
               {busy ? '建立中…' : '建立班級'}
             </Button>
           </form>
-        </GlassPanel>
+        </Card>
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (
-            <GlassPanel key={course.id} className="rounded-2xl p-5">
+            <Card key={course.id}>
               <h2 className="text-xl font-bold">{course.name}</h2>
               <p className="mt-1 text-sm text-text-secondary">
                 {course.subject} · {course.gradeBand} · {course.academicTerm} · {course.memberCount} 位成員
@@ -231,7 +232,7 @@ export function SchoolCoursesPage() {
                   </div>
                 </div>
               ) : null}
-            </GlassPanel>
+            </Card>
           ))}
         </div>
       </div>

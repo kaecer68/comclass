@@ -60,6 +60,13 @@ import type {
   OrgVideoPolicy,
   DeletionReceipt,
   LiveKitToken,
+  PublicLesson,
+  PublicLiveSession,
+  PublicCalendarEvent,
+  SchoolCalendarEvent,
+  TodayScheduleResponse,
+  ModuleFlagsResponse,
+  AuditSessionResponse,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -890,6 +897,110 @@ export const apiClient = {
     return request<MakeupAssignment>(
       `/videos/${recordingId}/progress`,
       { method: 'POST', body: JSON.stringify({ watchedSeconds }) },
+      authToken,
+    );
+  },
+
+  /* ── M7.8-A（R1）新增端點 ─────────────────────────────────────────── */
+
+  /** 免登入公開教案櫥窗（GET /api/v1/public/lessons） */
+  listPublicLessonShelf(
+    input: { q?: string; limit?: number } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.q) query.set('q', input.q);
+    if (input.limit) query.set('limit', String(input.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<PublicLesson[]>(`/public/lessons${suffix}`, {}, authToken);
+  },
+
+  /** 免登入公開線上課堂清單（GET /api/v1/public/live-sessions） */
+  listPublicLiveSessions(authToken?: string | null) {
+    return request<PublicLiveSession[]>('/public/live-sessions', {}, authToken);
+  },
+
+  /** 免登入學校行事曆（GET /api/v1/public/calendar） */
+  listPublicCalendarEvents(
+    input: { from?: string; to?: string } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.from) query.set('from', input.from);
+    if (input.to) query.set('to', input.to);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<PublicCalendarEvent[]>(`/public/calendar${suffix}`, {}, authToken);
+  },
+
+  /** 登入後學校行事曆（GET /api/v1/calendar/events） */
+  listCalendarEvents(
+    input: { from?: string; to?: string } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.from) query.set('from', input.from);
+    if (input.to) query.set('to', input.to);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<SchoolCalendarEvent[]>(`/calendar/events${suffix}`, {}, authToken);
+  },
+
+  /** 今日課表（GET /api/v1/schedules/today） */
+  getTodaySchedule(authToken?: string | null) {
+    return request<TodayScheduleResponse>('/schedules/today', {}, authToken);
+  },
+
+  /**
+   * 未來課表（GET /api/v1/schedules/upcoming）。
+   * 後端尚未提供此端點時（404）視為沒有資料，避免整頁變成錯誤狀態。
+   */
+  async listUpcomingSchedules(days = 30, authToken?: string | null) {
+    try {
+      return await request<{
+        from: string;
+        to: string;
+        items: Array<{
+          id: string;
+          date: string;
+          weekday: number;
+          courseName: string;
+          lessonTitle: string | null;
+          startTime: string;
+          endTime: string;
+          periodNo: number;
+          roomLabel: string | null;
+          sessionId: string | null;
+          status: string | null;
+        }>;
+      }>(`/schedules/upcoming?days=${encodeURIComponent(String(days))}`, {}, authToken);
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) {
+        return { from: '', to: '', items: [] };
+      }
+      throw error;
+    }
+  },
+
+  /** 目前登入者的模組開關（GET /api/v1/me/module-flags） */
+  getMyModuleFlags(courseId?: string, authToken?: string | null) {
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    return request<ModuleFlagsResponse>(`/me/module-flags${query}`, {}, authToken);
+  },
+
+  /** 班級層級的有效模組開關（GET /api/v1/module-flags/effective） */
+  getEffectiveModuleFlags(courseId?: string, authToken?: string | null) {
+    const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    return request<ModuleFlagsResponse>(`/module-flags/effective${query}`, {}, authToken);
+  },
+
+  /** 受限線上課旁聽（POST /api/v1/sessions/:id/audit） */
+  joinAuditSession(
+    sessionId: string,
+    input: { code?: string; displayName?: string } = {},
+    authToken?: string | null,
+  ) {
+    return request<AuditSessionResponse>(
+      `/sessions/${sessionId}/audit`,
+      { method: 'POST', body: JSON.stringify(input) },
       authToken,
     );
   },

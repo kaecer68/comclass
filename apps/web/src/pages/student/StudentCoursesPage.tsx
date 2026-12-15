@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { Course } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard } from '../../components/ui/Card.js';
 
 export function StudentCoursesPage() {
   const toast = useToast();
@@ -44,10 +45,14 @@ export function StudentCoursesPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">學生工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">我的班級</h1>
-          <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(event) => void enroll(event)}>
+        <PageTitleCard
+          role="student"
+          badge="學生專屬空間"
+          title="我的班級"
+          description="學生工作台"
+        />
+        <Card>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void enroll(event)}>
             <label className="grid gap-1 text-sm font-semibold">
               班級加入碼
               <input
@@ -59,13 +64,13 @@ export function StudentCoursesPage() {
             </label>
             <Button type="submit" disabled={busy || enrollCode.length !== 6}>加入班級</Button>
           </form>
-        </GlassPanel>
+        </Card>
         <div className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (
-            <GlassPanel key={course.id} className="rounded-2xl p-5">
+            <Card key={course.id}>
               <h2 className="text-xl font-bold">{course.name}</h2>
               <p className="mt-1 text-sm text-text-secondary">{course.subject} · {course.gradeBand} · {course.academicTerm}</p>
-            </GlassPanel>
+            </Card>
           ))}
         </div>
       </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { MakeupAssignment, VideoRecording } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card, PageTitleCard } from '../../components/ui/Card.js';
 import { VideoPlayer } from '../../components/VideoPlayer.js';
 
 const STATUS_LABELS: Record<MakeupAssignment['status'], string> = {
@@ -55,17 +56,20 @@ export function StudentReviewPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
-          <p className="text-sm font-bold text-accent-primary">學生工作台</p>
-          <h1 className="mt-1 text-3xl font-bold">課後回放與補課</h1>
-          <p className="mt-2 text-sm text-text-secondary">
-            老師發布的課堂錄影會出現在這裡；缺席補課會顯示完成進度。
+        <PageTitleCard
+          role="student"
+          badge="學生專屬空間"
+          title="課後回放與補課"
+          description="老師發布的課堂錄影會出現在這裡；缺席補課會顯示完成進度。"
+        />
+        {error ? (
+          <p role="alert" className="text-body text-accent-danger">
+            {error}
           </p>
-          {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
-        </GlassPanel>
+        ) : null}
 
         {selected ? (
-          <GlassPanel className="rounded-3xl p-5">
+          <Card>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-xl font-bold">{selected.title}</h2>
@@ -96,18 +100,18 @@ export function StudentReviewPage() {
                   : undefined
               }
             />
-          </GlassPanel>
+          </Card>
         ) : (
-          <GlassPanel className="rounded-3xl p-6">
+          <Card>
             <p className="text-sm text-text-secondary">目前沒有可播放的課堂錄影。</p>
-          </GlassPanel>
+          </Card>
         )}
 
         <div className="grid gap-3">
           {recordings.map((recording) => {
             const assignment = makeup.find((row) => row.recordingId === recording.id);
             return (
-              <GlassPanel key={recording.id} className="rounded-2xl p-5">
+              <Card key={recording.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-bold">{recording.title}</h3>
@@ -124,7 +128,7 @@ export function StudentReviewPage() {
                     播放
                   </Button>
                 </div>
-              </GlassPanel>
+              </Card>
             );
           })}
         </div>

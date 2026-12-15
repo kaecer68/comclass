@@ -13,7 +13,7 @@ import type { FieldAssetItem, InitFieldUploadInput } from '@comclass/contracts';
 import { mediaAssets, sessions, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { requireAuth } from '../auth/guard.js';
+import { requireSessionAuth } from '../auth/guard.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { canManageSession } from '../sessions/routes.js';
 import type { MediaService } from '../media/service.js';
@@ -56,7 +56,7 @@ export function registerFieldRoutes(
     '/api/v1/field-uploads',
     { schema: { body: InitFieldUploadSchema } },
     async (request, reply) => {
-      const auth = await requireAuth(request, deps.jwtSecret);
+      const auth = await requireSessionAuth(request, deps.jwtSecret);
       const body = request.body as InitFieldUploadInput;
       if (!auth.sessionId || auth.sessionId !== body.sessionId) {
         throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
@@ -98,7 +98,7 @@ export function registerFieldRoutes(
   );
 
   app.get('/api/v1/field-uploads/:id', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = UploadParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply.status(400).send(createApiError('VALIDATION_ERROR', '上傳 ID 格式錯誤', request.id));
@@ -115,7 +115,7 @@ export function registerFieldRoutes(
   });
 
   app.put('/api/v1/field-uploads/:id/chunks/:offset', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = ChunkParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
@@ -169,7 +169,7 @@ export function registerFieldRoutes(
   });
 
   app.post('/api/v1/field-uploads/:id/finalize', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret);
     const params = UploadParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply.status(400).send(createApiError('VALIDATION_ERROR', '上傳 ID 格式錯誤', request.id));
@@ -224,11 +224,13 @@ export function registerFieldRoutes(
   });
 
   app.get('/api/v1/sessions/:id/field-assets', async (request, reply) => {
-    const auth = await requireAuth(request, deps.jwtSecret);
     const params = z.object({ id: z.string().uuid() }).safeParse(request.params);
     if (!params.success) {
       return reply.status(400).send(createApiError('VALIDATION_ERROR', '課堂 ID 格式錯誤', request.id));
     }
+    const auth = await requireSessionAuth(request, deps.jwtSecret, params.data.id, {
+      allowUserToken: true,
+    });
     const session = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },

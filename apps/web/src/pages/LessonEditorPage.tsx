@@ -439,6 +439,8 @@ export function LessonEditorPage({ onCreateAndLaunch }: LessonEditorPageProps) {
           lessonId: lesson.id,
           courseId: courseId || undefined,
           startMode: startMode === 'scheduled' ? 'scheduled' : startMode === 'pre_class' ? 'pre_class' : 'live',
+          deliveryMode: 'general',
+          auditPolicy: 'enrolled_only',
         });
         sessionStorage.setItem(
           `comclass.lead.${session.sessionId}`,

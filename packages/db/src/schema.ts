@@ -5,6 +5,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  time,
   primaryKey,
   text,
   timestamp,
@@ -127,6 +128,12 @@ export const sessions = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     aiTutorEnabled: boolean('ai_tutor_enabled').notNull().default(false),
     aiTutorMaxHint: integer('ai_tutor_max_hint').notNull().default(2),
+    deliveryMode: text('delivery_mode').$type<'general' | 'online'>().notNull().default('general'),
+    auditPolicy: text('audit_policy')
+      .$type<'enrolled_only' | 'public' | 'code_required'>()
+      .notNull()
+      .default('enrolled_only'),
+    auditCode: text('audit_code'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -197,6 +204,70 @@ export const parentStudentLinks = pgTable(
       table.parentUserId,
       table.studentUserId,
     ),
+  ],
+);
+
+export const courseSchedules = pgTable(
+  'course_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    defaultLessonId: uuid('default_lesson_id'),
+    weekday: integer('weekday').notNull(),
+    periodNo: integer('period_no').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+    roomLabel: text('room_label'),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('course_schedules_course_slot_uq').on(
+      table.courseId,
+      table.weekday,
+      table.periodNo,
+    ),
+    index('course_schedules_org_weekday_idx').on(table.orgId, table.weekday, table.startTime),
+    index('course_schedules_course_idx').on(table.courseId),
+  ],
+);
+
+export const schoolCalendarEvents = pgTable(
+  'school_calendar_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    title: text('title').notNull(),
+    category: text('category').notNull().default('general'),
+    startAt: timestamp('start_at', { withTimezone: true }).notNull(),
+    endAt: timestamp('end_at', { withTimezone: true }).notNull(),
+    visibility: text('visibility').$type<'public' | 'org'>().notNull().default('org'),
+    location: text('location'),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('school_calendar_events_org_start_idx').on(table.orgId, table.startAt),
+    index('school_calendar_events_public_start_idx').on(table.visibility, table.startAt),
+  ],
+);
+
+export const moduleFlags = pgTable(
+  'module_flags',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    scope: text('scope').$type<'org' | 'course'>().notNull(),
+    courseId: uuid('course_id'),
+    flags: jsonb('flags').$type<Record<string, boolean>>().notNull().default({}),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('module_flags_org_idx').on(table.orgId),
   ],
 );
 

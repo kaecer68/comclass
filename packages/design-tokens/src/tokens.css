@@ -18,6 +18,64 @@
   --glass-blur: 20px;
   --projector-title: 48px;
   --projector-body: 32px;
+
+  /* ── R1（M7.8-A）角色識別：填色與框線用 base，淡底上的文字用 strong ── */
+  --role-teacher: #0f766e;
+  --role-teacher-soft: rgba(15, 118, 110, 0.10);
+  --role-teacher-strong: #0f766e;
+  --role-student: #0369a1;
+  --role-student-soft: rgba(3, 105, 161, 0.10);
+  --role-student-strong: #0369a1;
+  --role-school: #334155;
+  --role-school-soft: rgba(51, 65, 85, 0.10);
+  --role-school-strong: #334155;
+  --role-parent: #b45309;
+  --role-parent-soft: rgba(180, 83, 9, 0.12);
+  --role-parent-strong: #92400e;
+
+  /* ── R1 陰影與漸層 ── */
+  --shadow-card: 0 2px 8px rgba(16, 35, 49, 0.06);
+  --shadow-raised: 0 10px 28px rgba(16, 35, 49, 0.10);
+  --shadow-overlay: 0 20px 48px rgba(16, 35, 49, 0.18);
+  --shadow-glow-teacher: 0 12px 30px rgba(15, 118, 110, 0.18);
+  --shadow-glow-student: 0 12px 30px rgba(3, 105, 161, 0.18);
+  --gradient-glow-teacher: linear-gradient(145deg, #ffffff 0%, #effaf8 100%);
+  --gradient-glow-student: linear-gradient(145deg, #ffffff 0%, #eef7fc 100%);
+  --gradient-cover-shade: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(16, 35, 49, 0.30) 100%);
+
+  /* ── R1 表面、框線、遮罩 ── */
+  --surface-glass-strong: rgba(255, 255, 255, 0.88);
+  --border-control: #6b8296;
+  --overlay-scrim: rgba(16, 35, 49, 0.62);
+
+  /* ── R1 語意色淡底（狀態膠囊） ── */
+  --accent-live-soft: rgba(21, 128, 61, 0.12);
+  --accent-lock-soft: rgba(180, 83, 9, 0.13);
+  --accent-warn-soft: rgba(185, 28, 28, 0.12);
+
+  /* ── R1 圓角 ── */
+  --radius-card: 20px;
+  --radius-hero: 22px;
+  --radius-tile: 18px;
+  --radius-control: 14px;
+  --radius-code-cell: 12px;
+
+  /* ── R1 字級（最小 12px；按鈕與輸入框固定 16px） ── */
+  --text-display: 2rem;
+  --text-display-sm: 1.75rem;
+  --text-h1: 1.5rem;
+  --text-h2: 1.25rem;
+  --text-title: 1rem;
+  --text-body: 0.875rem;
+  --text-meta: 0.75rem;
+  --text-num: 1.875rem;
+
+  /* ── R1 版面常數 ── */
+  --topbar-height: 64px;
+  --rail-width: 72px;
+  --tabbar-height: 66px;
+  --content-max: 1280px;
+  --landing-max: 1120px;
 }
 
 [data-theme='projector'] {

@@ -3,7 +3,11 @@ import type { AuthClaims } from './jwt.js';
 import { verifyToken } from './jwt.js';
 import { AppError } from '../../errors.js';
 
-export async function requireAuth(
+export function isSessionScopedToken(auth: AuthClaims): boolean {
+  return Boolean(auth.sessionId) || auth.nodeRole === 'observer';
+}
+
+async function verifyBearer(
   request: FastifyRequest,
   jwtSecret: string,
 ): Promise<AuthClaims> {
@@ -16,6 +20,39 @@ export async function requireAuth(
   } catch {
     throw new AppError('UNAUTHORIZED', '登入憑證無效或已過期', 401);
   }
+}
+
+export async function requireAuth(
+  request: FastifyRequest,
+  jwtSecret: string,
+): Promise<AuthClaims> {
+  const auth = await verifyBearer(request, jwtSecret);
+  if (isSessionScopedToken(auth)) {
+    throw new AppError('FORBIDDEN', '課堂憑證不可存取校內 API', 403);
+  }
+  return auth;
+}
+
+export async function requireSessionAuth(
+  request: FastifyRequest,
+  jwtSecret: string,
+  sessionId?: string,
+  options: { allowUserToken?: boolean } = {},
+): Promise<AuthClaims> {
+  const auth = await verifyBearer(request, jwtSecret);
+  if (auth.nodeRole === 'observer') {
+    throw new AppError('FORBIDDEN', '旁聽憑證不可存取此課堂 API', 403);
+  }
+  if (auth.sessionId) {
+    if (sessionId && auth.sessionId !== sessionId) {
+      throw new AppError('FORBIDDEN', '此憑證不屬於這個課堂', 403);
+    }
+    return auth;
+  }
+  if (!options.allowUserToken) {
+    throw new AppError('FORBIDDEN', '此端點需使用課堂憑證', 403);
+  }
+  return auth;
 }
 
 const TEACHER_ROLES = new Set<AuthClaims['role']>([

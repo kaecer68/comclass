@@ -5,10 +5,11 @@ test.describe('M3.5 role portals', () => {
   test('landing page renders role entries and a prominent anonymous join CTA', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: '智慧互動教室與線上學習平台' })).toBeVisible();
-    await expect(page.getByText('教師／學校登入', { exact: true })).toBeVisible();
-    await expect(page.getByText('學生進班', { exact: true })).toBeVisible();
-    await expect(page.getByText('家長登入', { exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '匿名進班（免登入）' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '教師登入' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '學生登入' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '家長登入' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '學校行政' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeVisible();
   });
 
   test('unauthenticated visitors are redirected to login from role portals', async ({ page }) => {

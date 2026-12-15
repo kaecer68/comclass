@@ -1,15 +1,16 @@
 import { useContext, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, setToken } from '../lib/api-client.js';
 import { AuthContext, roleHomePath } from '../lib/auth-context.js';
+import { Card } from '../components/ui/Card.js';
 
 export interface OidcProviderSummary {
   id: string;
   label: string;
 }
 
-type LoginPortalRole = 'teacher' | 'student' | 'parent';
+type LoginPortalRole = 'teacher' | 'student' | 'parent' | 'school';
 
 const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; register: boolean }> = {
   teacher: {
@@ -25,6 +26,11 @@ const ROLE_COPY: Record<LoginPortalRole, { title: string; description: string; r
   parent: {
     title: '家長登入',
     description: '登入後僅顯示已核准孩子的班級與課堂摘要。',
+    register: false,
+  },
+  school: {
+    title: '學校行政登入',
+    description: '管理全校班級、影音政策與 AI 治理設定。',
     register: false,
   },
 };
@@ -61,7 +67,9 @@ export function LoginPage() {
   const authContext = useContext(AuthContext);
   const requestedRole = searchParams.get('role');
   const portalRole: LoginPortalRole =
-    requestedRole === 'student' || requestedRole === 'parent' ? requestedRole : 'teacher';
+    requestedRole === 'student' || requestedRole === 'parent' || requestedRole === 'school'
+      ? requestedRole
+      : 'teacher';
   const roleCopy = ROLE_COPY[portalRole];
   const returnTo = safeReturnTo(searchParams.get('returnTo'));
   const [mode, setMode] = useState<'login' | 'register'>(roleCopy.register ? 'register' : 'login');
@@ -151,7 +159,7 @@ export function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl items-center px-4 py-8">
-      <GlassPanel className="w-full rounded-3xl p-6">
+      <Card className="w-full">
         <p className="text-sm font-bold text-accent-primary">ComClass</p>
         <h1 className="mt-1 text-3xl font-bold">
           {mode === 'register' ? '建立教師帳號' : roleCopy.title}
@@ -247,7 +255,7 @@ export function LoginPage() {
             </div>
           </section>
         ) : null}
-      </GlassPanel>
+      </Card>
     </main>
   );
 }

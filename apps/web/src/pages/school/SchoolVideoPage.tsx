@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { OrgVideoPolicy } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card } from '../../components/ui/Card.js';
 
 export function SchoolVideoPage() {
   const toast = useToast();
@@ -55,17 +56,17 @@ export function SchoolVideoPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
+        <Card>
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">影音與錄影政策</h1>
           <p className="mt-2 text-sm text-text-secondary">
             平台初始預設關閉錄影。學校開啟後，教師可在進行中的課堂開始錄影；校內預設可播放，教師可逐件關閉或撤回。
           </p>
           {error ? <p className="mt-2 text-sm text-accent-danger">{error}</p> : null}
-        </GlassPanel>
+        </Card>
 
         {policy ? (
-          <GlassPanel className="rounded-2xl p-5">
+          <Card>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 <span className="font-semibold">課堂錄影預設</span>
@@ -143,11 +144,11 @@ export function SchoolVideoPage() {
                 儲存政策
               </Button>
             </div>
-          </GlassPanel>
+          </Card>
         ) : (
-          <GlassPanel className="rounded-2xl p-6">
+          <Card>
             <p className="text-sm text-text-secondary">載入政策中…</p>
-          </GlassPanel>
+          </Card>
         )}
       </div>
     </RoleShell>

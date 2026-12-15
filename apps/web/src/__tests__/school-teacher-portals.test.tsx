@@ -71,7 +71,7 @@ describe('role portal pages', () => {
     window.sessionStorage.clear();
   });
 
-  it('shows a teacher dashboard with courses and recent sessions', async () => {
+  it('shows a teacher dashboard with the symmetric entry cards and the live class', async () => {
     setToken('teacher-token');
     vi.stubGlobal(
       'fetch',
@@ -85,6 +85,17 @@ describe('role portal pages', () => {
 
     render(withAuth('teacher', <TeacherDashboardPage />));
 
+    // R1 身分眉標（E2E 錨點）
+    expect(await screen.findByText('教師工作台')).toBeInTheDocument();
+    // 對稱雙卡：立即開課（當前身分光暈）與進入課堂
+    expect(
+      screen.getByRole('button', { name: '立即開課（教師主要入口）' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '進入課堂（已修課直接進班）' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('教師推薦')).toBeInTheDocument();
+    // 進行中的課堂仍可從首頁直接進入教室（既有功能不退化）
     expect(await screen.findByText('一年甲班')).toBeInTheDocument();
     expect(screen.getAllByText('密度與浮力').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: '進入教室' })).toBeInTheDocument();

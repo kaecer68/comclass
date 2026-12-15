@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass — v5 SSOT 雙教室 × 內容生態 × 平板優先原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-canvas: #f4f7f9;
+      --surface-elevated: #ffffff;
+      --surface-panel: #e5edf3;
+      --surface-glass: rgba(255, 255, 255, 0.85);
+      --border-subtle: #c7d5e0;
+      --text-primary: #102331;
+      --text-secondary: #4c6272;
+
+      /* Role Identity Colors (SSOT) */
+      --role-teacher: #0f766e;
+      --role-teacher-soft: rgba(15, 118, 110, 0.10);
+      --role-teacher-glow: 0 12px 30px rgba(15, 118, 110, 0.18);
+      --role-student: #0369a1;
+      --role-student-soft: rgba(3, 105, 161, 0.10);
+      --role-student-glow: 0 12px 30px rgba(3, 105, 161, 0.18);
+      --role-school: #334155;
+      --role-parent: #b45309;
+      --role-parent-soft: rgba(180, 83, 9, 0.12);
+
+      --accent-primary: #0f766e;
+      --accent-live: #15803d;
+      --accent-live-soft: rgba(21, 128, 61, 0.12);
+      --accent-lock: #b45309;
+      --accent-lock-soft: rgba(180, 83, 9, 0.13);
+      --accent-warn: #b91c1c;
+      --accent-warn-soft: rgba(185, 28, 28, 0.12);
+      --touch-target-min: 48px;
+      --glass-blur: 20px;
+
+      /* Dark Mode ONLY for Screen 4 Online Video Classroom */
+      --meet-bg: #0b141a;
+      --meet-surface: #13202a;
+      --meet-card: #1c2b36;
+      --meet-border: rgba(255, 255, 255, 0.13);
+      --meet-text: #f1f5f9;
+      --meet-muted: #94a3b8;
+      --meet-red: #dc2626;
+      --meet-green: #22c55e;
+      --meet-amber: #d97706;
+
+      --device-w: 1180px;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --shadow-sm: 0 2px 8px rgba(16, 35, 49, 0.06);
+      --shadow-md: 0 10px 28px rgba(16, 35, 49, 0.10);
+      --shadow-lg: 0 20px 48px rgba(16, 35, 49, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: #17232d; color: var(--text-primary); line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    button, input, select, textarea { font-family: inherit; font-size: inherit; }
+    button { cursor: pointer; border: none; background: transparent; color: inherit; transition: transform 180ms var(--spring), background-color 180ms var(--spring), box-shadow 180ms var(--spring), border-color 180ms var(--spring); }
+    button:active { transform: scale(0.97); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #2dd4bf; outline-offset: 2px; }
+
+    /* Reviewer Control Header */
+    .proto-bar {
+      position: sticky; top: 0; z-index: 900; background: #0d161d; color: #e2e8f0;
+      border-bottom: 1px solid rgba(255,255,255,0.14); padding: 7px 14px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .proto-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .proto-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .proto-badge { background: rgba(15,118,110,0.38); color: #5eead4; border: 1px solid rgba(94,234,212,0.4); padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .proto-tab, .dev-btn, .role-sw {
+      min-height: 32px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      color: #cbd5e1; background: rgba(255,255,255,0.08); display: inline-flex; align-items: center; gap: 5px;
+    }
+    .proto-tab.active { background: var(--accent-primary); color: #fff; }
+    .dev-btn.active { background: #0369a1; color: #fff; }
+    .role-sw.active-teacher { background: var(--role-teacher); color: #fff; }
+    .role-sw.active-student { background: var(--role-student); color: #fff; }
+    .role-sw.active-school { background: var(--role-school); color: #fff; border: 1px solid #94a3b8; }
+    .role-sw.active-parent { background: var(--role-parent); color: #fff; }
+    .role-sw.active-guest { background: #475569; color: #fff; }
+
+    /* Device Frame */
+    .stage-wrapper { padding: 14px 12px 30px; display: flex; justify-content: center; min-height: calc(100vh - 82px); }
+    .stage-wrapper.full-width { padding: 0; }
+    .device-viewport {
+      width: var(--device-w); max-width: 100%; min-height: calc(100vh - 120px);
+      background: var(--surface-canvas); border-radius: 26px;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.45), 0 0 0 8px #263440;
+      overflow-x: hidden; overflow-y: auto; position: relative;
+      container-type: inline-size; container-name: device;
+      transition: width 240ms var(--spring), border-radius 240ms var(--spring);
+    }
+    .device-viewport.is-desktop { border-radius: 0; box-shadow: none; min-height: calc(100vh - 82px); }
+    .device-viewport.is-foldable::after {
+      content: ""; position: fixed; top: 82px; bottom: 0; left: 50%; width: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(16,35,49,0.12) 15%, rgba(16,35,49,0.12) 85%, transparent);
+      pointer-events: none; z-index: 50;
+    }
+
+    .screen { display: none; min-height: 100%; position: relative; }
+    .screen.active { display: block; animation: fadeIn 180ms var(--spring); }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Persistent Fixed Top Bar inside Product */
+    .app-topbar {
+      background: var(--surface-glass); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+      border-bottom: 1px solid var(--border-subtle); padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      position: sticky; top: 0; z-index: 70; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; }
+    .brand-logo { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #0f766e, #0d9488); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 16px; flex-shrink: 0; }
+    .user-chip {
+      min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 999px;
+      background: #fff; border: 2px solid var(--border-subtle);
+      display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800;
+    }
+    .user-chip.is-teacher { border-color: var(--role-teacher); }
+    .user-chip.is-student { border-color: var(--role-student); }
+    .user-chip.is-school { border-color: var(--role-school); }
+    .user-chip.is-parent { border-color: var(--role-parent); }
+    .avatar-sm { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 13px; }
+
+    /* App Shell (72px Icon Rail -> Phone Bottom Bar) */
+    .app-shell { display: flex; min-height: calc(100vh - 180px); }
+    .icon-rail {
+      width: 76px; flex-shrink: 0; background: var(--surface-elevated);
+      border-right: 1px solid var(--border-subtle); padding: 14px 6px;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      position: sticky; top: 60px; height: calc(100vh - 180px); z-index: 40;
+    }
+    .rail-item {
+      width: 64px; min-height: 58px; border-radius: 15px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px; color: var(--text-secondary);
+      font-size: 11px; font-weight: 700; padding: 4px 2px; position: relative;
+    }
+    .rail-item.active { background: var(--role-teacher-soft); color: var(--role-teacher); }
+    .rail-item.active-stu { background: var(--role-student-soft); color: var(--role-student); }
+    .app-main { flex: 1; min-width: 0; padding: 18px 20px 36px; max-width: 1240px; margin: 0 auto; width: 100%; }
+
+    /* Cards & Grids */
+    .card { background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 20px; box-shadow: var(--shadow-sm); padding: 18px; min-width: 0; }
+    .bento-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .bento-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .bento-2 > *, .bento-3 > * { min-width: 0; }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .stack-sm { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .stack-md { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .stack-lg { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+    /* Symmetric Role-Coded Home Launcher Cards (White background + Role Border + Subtle Active Glow) */
+    .sym-card {
+      background: #ffffff; border-radius: 22px; padding: 20px;
+      display: flex; align-items: center; gap: 16px; text-align: left; width: 100%;
+      border: 2px solid var(--border-subtle); box-shadow: var(--shadow-sm); min-height: 120px; min-width: 0;
+    }
+    .sym-card.border-teacher { border-color: var(--role-teacher); }
+    .sym-card.border-student { border-color: var(--role-student); }
+    .sym-card.glow-teacher { background: linear-gradient(145deg, #ffffff 0%, #effaf8 100%); box-shadow: var(--role-teacher-glow); }
+    .sym-card.glow-student { background: linear-gradient(145deg, #ffffff 0%, #eef7fc 100%); box-shadow: var(--role-student-glow); }
+    .sym-card:hover { transform: translateY(-2px); }
+
+    .mini-tile {
+      background: #ffffff; border: 1px solid var(--border-subtle); border-radius: 18px;
+      padding: 14px; display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; min-height: 80px; min-width: 0;
+    }
+    .mini-tile:hover { border-color: var(--accent-primary); box-shadow: var(--shadow-sm); }
+
+    /* Buttons & Pills */
+    .btn { min-height: var(--touch-target-min); padding: 0 16px; border-radius: 14px; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+    .btn-xl { min-height: 56px; padding: 0 22px; font-size: 17px; border-radius: 16px; }
+    .btn-teacher { background: var(--role-teacher); color: #fff; box-shadow: 0 6px 18px rgba(15,118,110,0.24); }
+    .btn-student { background: var(--role-student); color: #fff; box-shadow: 0 6px 18px rgba(3,105,161,0.24); }
+    .btn-secondary { background: var(--surface-panel); color: var(--text-primary); }
+    .btn-outline { background: transparent; border: 1px solid var(--border-subtle); color: var(--text-primary); }
+    .btn-warn { background: var(--accent-warn); color: #fff; }
+    .btn-live { background: var(--accent-live); color: #fff; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .pill-teacher { background: var(--role-teacher-soft); color: var(--role-teacher); }
+    .pill-student { background: var(--role-student-soft); color: var(--role-student); }
+    .pill-live { background: var(--accent-live-soft); color: var(--accent-live); }
+    .pill-amber { background: var(--accent-lock-soft); color: var(--accent-lock); }
+    .pill-neutral { background: var(--surface-panel); color: var(--text-secondary); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+    .pulse { animation: pulseAnim 1.5s infinite; }
+    @keyframes pulseAnim { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
+    .muted { color: var(--text-secondary); }
+    .big-num { font-size: 30px; font-weight: 900; line-height: 1.05; }
+
+    .digit-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; width: 100%; min-width: 0; }
+    .digit-cell { width: 100%; min-width: 0; max-width: 100%; padding: 0; height: 52px; border-radius: 12px; border: 2px solid var(--border-subtle); background: var(--surface-canvas); text-align: center; font-size: 22px; font-weight: 900; color: var(--text-primary); }
+    .cover-band { height: 68px; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; color: #ffffff; }
+
+    .tab-strip { display: flex; gap: 6px; border-bottom: 2px solid var(--border-subtle); overflow-x: auto; }
+    .tab-btn { min-height: 46px; padding: 0 14px; font-weight: 800; font-size: 14px; color: var(--text-secondary); border-bottom: 3px solid transparent; margin-bottom: -2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .tab-btn.active { color: var(--role-teacher); border-bottom-color: var(--role-teacher); }
+
+    /* SCREEN 3: General Classroom (PURE LIGHT SOFTWARE BROADCAST + LMS) */
+    .gen-room { background: var(--surface-canvas); min-height: calc(100vh - 180px); padding: 16px 20px 32px; position: relative; }
+    .gen-toolbar {
+      background: #ffffff; border: 1px solid var(--border-subtle); border-radius: 18px;
+      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      box-shadow: var(--shadow-sm);
+    }
+    .gen-stage {
+      background: #ffffff; border: 2px solid var(--role-teacher); border-radius: 22px;
+      min-height: 410px; padding: 26px; display: flex; flex-direction: column; justify-content: space-between;
+      box-shadow: var(--shadow-md); position: relative;
+    }
+    .remote-bubble {
+      position: sticky; bottom: 14px; margin-left: auto; width: fit-content; z-index: 40;
+      background: #ffffff; border: 2px solid var(--role-student); border-radius: 999px;
+      padding: 6px 14px; box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 10px;
+    }
+
+    /* SCREEN 4: Online Classroom (ONLY DARK FOCUS MEET MODE) */
+    .meet-shell { background: var(--meet-bg); color: var(--meet-text); min-height: calc(100vh - 180px); display: flex; flex-direction: column; position: relative; }
+    .meet-top { padding: 10px 14px; background: rgba(19,32,42,0.94); border-bottom: 1px solid var(--meet-border); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .meet-pill-btn { min-height: 42px; padding: 0 12px; border-radius: 12px; background: var(--meet-card); border: 1px solid var(--meet-border); color: #f8fafc; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .meet-body { flex: 1; display: flex; gap: 12px; padding: 12px 14px 88px; min-height: 490px; position: relative; }
+    .stage-panel { flex: 1; min-width: 0; background: var(--meet-surface); border: 1px solid var(--meet-border); border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; }
+    .stage-view { flex: 1; padding: 18px; display: flex; flex-direction: column; justify-content: center; min-height: 310px; }
+    .video-col { width: 230px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+    .meet-body.layout-stage-only .video-col { display: none; }
+    .meet-body.layout-grid .stage-panel { display: none; }
+    .meet-body.layout-grid .video-col { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .video-tile { position: relative; border-radius: 14px; background: #172733; border: 2px solid var(--meet-border); min-height: 106px; display: grid; place-items: center; }
+    .video-tile.speaking { border-color: var(--meet-green); }
+    .avatar-lg { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #fff; }
+    .tile-badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 8px; background: rgba(11,20,26,0.8); font-size: 12px; font-weight: 700; }
+
+    .meet-drawer { width: 295px; flex-shrink: 0; background: var(--meet-surface); border: 1px solid var(--meet-border); border-radius: 18px; display: none; flex-direction: column; overflow: hidden; }
+    .meet-drawer.open { display: flex; }
+    .drawer-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--meet-border); }
+    .drawer-tab { min-height: 44px; font-size: 12px; font-weight: 700; color: var(--meet-muted); border-bottom: 2px solid transparent; padding: 0 2px; }
+    .drawer-tab.active { color: #fff; border-bottom-color: #2dd4bf; background: rgba(45,212,191,0.08); }
+    .drawer-body { padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+    .meet-dock {
+      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 80;
+      background: rgba(19,32,42,0.95); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 999px; padding: 6px 10px; display: flex; align-items: center; gap: 7px;
+      box-shadow: 0 12px 34px rgba(0,0,0,0.48); max-width: calc(100% - 16px); overflow-x: auto;
+    }
+    .ctl-round { width: 48px; height: 48px; border-radius: 50%; background: #223442; color: #f8fafc; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ctl-round.on { background: var(--role-teacher); }
+    .ctl-round.red { background: var(--meet-red); }
+    .ctl-round.amber { background: var(--meet-amber); }
+    .ctl-chip { min-height: 48px; padding: 0 12px; border-radius: 999px; background: #223442; color: #f8fafc; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+    .ctl-chip.amber { background: var(--meet-amber); }
+
+    /* Chat */
+    .chat-layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+    .chat-layout > * { min-width: 0; }
+    .chat-in { align-self: flex-start; background: var(--surface-panel); padding: 10px 14px; border-radius: 16px 16px 16px 4px; max-width: 82%; font-size: 14px; }
+    .chat-out { align-self: flex-end; background: var(--role-teacher); color: #fff; padding: 10px 14px; border-radius: 16px 16px 4px 16px; max-width: 82%; font-size: 14px; }
+
+    /* Shared Excalidraw-style Whiteboard Modal */
+    .wb-backdrop { position: fixed; inset: 0; z-index: 950; background: rgba(16,35,49,0.68); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .wb-backdrop.open { display: flex; }
+    .wb-sheet { width: 100%; max-width: 920px; background: #ffffff; border-radius: 22px; border: 2px solid var(--role-teacher); box-shadow: var(--shadow-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .wb-canvas { width: 100%; height: 380px; border-radius: 14px; background: #fafcfe; border: 1px dashed #94a3b8; touch-action: none; cursor: crosshair; display: block; }
+    .pen-dot { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; }
+    .pen-dot.active { border-color: #102331; transform: scale(1.1); }
+
+    .switch-pill { width: 54px; height: 32px; border-radius: 999px; background: #cbd5e1; padding: 3px; display: inline-flex; align-items: center; flex-shrink: 0; }
+    .switch-pill.on { background: var(--accent-primary); justify-content: flex-end; }
+    .switch-knob { width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+    .week-grid { display: grid; grid-template-columns: 56px repeat(5, minmax(0, 1fr)); gap: 6px; font-size: 12px; }
+    .week-cell { min-height: 46px; border-radius: 10px; padding: 4px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-weight: 700; }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 960; background: rgba(16,35,49,0.62); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: 100%; max-width: 520px; background: #ffffff; color: var(--text-primary); border-radius: 22px; border: 1px solid var(--border-subtle); box-shadow: var(--shadow-lg); padding: 22px; max-height: 86vh; overflow-y: auto; }
+    .toast { position: fixed; top: 96px; right: 18px; z-index: 990; background: #0f1b24; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); display: none; max-width: 340px; }
+    .toast.show { display: block; }
+
+    /* Responsive Container Queries */
+    @container device (max-width: 900px) {
+      .bento-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chat-layout { grid-template-columns: 220px 1fr; }
+      .device-viewport.is-foldable .bento-2, .device-viewport.is-foldable .chat-layout { gap: 24px; }
+      .meet-body { flex-direction: column; }
+      .video-col { width: 100%; flex-direction: row; overflow-x: auto; }
+      .video-tile { min-width: 160px; flex: 1; }
+      .meet-drawer { position: absolute; left: 10px; right: 10px; bottom: 78px; width: auto; max-height: 46%; z-index: 70; }
+    }
+    @container device (max-width: 520px) {
+      .app-shell { flex-direction: column; }
+      .icon-rail { order: 2; width: 100%; height: 66px; position: sticky; bottom: 0; top: auto; border-right: none; border-top: 1px solid var(--border-subtle); flex-direction: row; padding: 4px 6px; justify-content: space-around; }
+      .app-main { padding: 14px 12px 26px; }
+      .card { padding: 15px; }
+      .bento-2, .bento-3, .chat-layout { grid-template-columns: 1fr; }
+      .ctl-text { display: none; }
+      .week-grid { grid-template-columns: 44px repeat(5, minmax(0, 1fr)); gap: 4px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Inline SVG Sprite (zero-box container so Chromium resolves linearGradients) -->
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
+    <defs>
+      <linearGradient id="g-tea" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#14b8a6"/><stop offset="100%" stop-color="#0f766e"/></linearGradient>
+      <linearGradient id="g-stu" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></linearGradient>
+      <linearGradient id="g-amb" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient>
+      <linearGradient id="g-grn" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="100%" stop-color="#15803d"/></linearGradient>
+    </defs>
+
+    <!--具象角色插畫：教師講台授課（#0f766e 青綠）-->
+    <symbol id="ico-hero-teacher-stage" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="18" fill="url(#g-tea)"/>
+      <rect x="20" y="13" width="32" height="22" rx="4" fill="rgba(255,255,255,0.26)" stroke="#fff" stroke-width="2"/>
+      <path d="M26 21H46M26 27H38" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="17" cy="24" r="5" fill="#fff"/>
+      <path d="M10 49C10 41 13 36 17 36C21 36 24 41 24 49" fill="#fff"/>
+      <path d="M22 38L34 29" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/>
+      <rect x="28" y="45" width="24" height="6" rx="3" fill="rgba(255,255,255,0.35)"/>
+    </symbol>
+
+    <!--具象角色插畫：學生舉手聽課學習（#0369a1 深藍）-->
+    <symbol id="ico-hero-student-desk" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="18" fill="url(#g-stu)"/>
+      <circle cx="28" cy="22" r="6" fill="#fff"/>
+      <path d="M18 44C18 36 22 32 28 32C34 32 38 36 38 44" fill="#fff"/>
+      <path d="M37 35L45 19" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="45" cy="18" r="3" fill="#fef08a"/>
+      <rect x="14" y="44" width="36" height="7" rx="3.5" fill="rgba(255,255,255,0.38)"/>
+      <path d="M21 44L26 37H38L41 44" fill="rgba(255,255,255,0.26)"/>
+    </symbol>
+
+    <symbol id="ico-l1-chat" viewBox="0 0 56 56"><rect width="56" height="56" rx="18" fill="url(#g-amb)"/><path d="M14 19A4 4 0 0 1 18 15H38A4 4 0 0 1 42 19V32A4 4 0 0 1 38 36H25L17 42V36H18A4 4 0 0 1 14 32V19Z" fill="rgba(255,255,255,0.28)" stroke="#fff" stroke-width="2.3"/><circle cx="23" cy="25.5" r="2" fill="#fff"/><circle cx="28" cy="25.5" r="2" fill="#fff"/><circle cx="33" cy="25.5" r="2" fill="#fff"/></symbol>
+    <symbol id="ico-l1-eco" viewBox="0 0 56 56"><rect width="56" height="56" rx="18" fill="url(#g-grn)"/><rect x="15" y="14" width="26" height="28" rx="5" fill="rgba(255,255,255,0.24)" stroke="#fff" stroke-width="2.3"/><path d="M22 22H34M22 28H34M22 34H29" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l1-space" viewBox="0 0 56 56"><rect width="56" height="56" rx="18" fill="url(#g-tea)"/><rect x="14" y="16" width="28" height="25" rx="5" fill="rgba(255,255,255,0.24)" stroke="#fff" stroke-width="2.3"/><path d="M21 12V19M35 12V19M14 24H42" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+
+    <!-- L2/L3 Icons -->
+    <symbol id="ico-l2-home" viewBox="0 0 24 24"><path d="M3 10.5L12 3L21 10.5V20A1 1 0 0 1 20 21H4A1 1 0 0 1 3 20V10.5Z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="ico-l2-chat" viewBox="0 0 24 24"><path d="M4 6A2 2 0 0 1 6 4H18A2 2 0 0 1 20 6V15A2 2 0 0 1 18 17H9L5 21V17H6A2 2 0 0 1 4 15V6Z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="ico-l2-eco" viewBox="0 0 24 24"><path d="M4 5A2 2 0 0 1 6 3H14L19 8V19A2 2 0 0 1 17 21H6A2 2 0 0 1 4 19V5Z" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="2"/><path d="M8 13H15M8 17H12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l2-space" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="2"/><path d="M8 9H16M8 14H13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-wb" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M7 13L11 9L14 12L17 8M8 21H16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-cam" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect x="1" y="5" width="15" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="ico-l3-share" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="ico-l3-cast" viewBox="0 0 24 24"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-flip" viewBox="0 0 24 24"><path d="M17 3H21V7M7 21H3V17M21 3L14 10M3 21L10 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-hangup" viewBox="0 0 24 24"><path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.2-1.2a2 2 0 0 1 2.1-.4c.9.3 1.9.5 2.9.5a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.2 4.2 2 2 0 0 1 4.2 2h3a2 2 0 0 1 2 1.7c0 1 .2 2 .5 2.9a2 2 0 0 1-.4 2.1L8.1 9.9" transform="rotate(135 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="ico-l3-link" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.7 10.7L15.3 7.3M8.7 13.3L15.3 16.7" stroke="currentColor" stroke-width="1.9"/></symbol>
+  </svg>
+
+  <!-- 2-Row Reviewer Bar: Role SSOT Switcher + 7 Screens + 5 Devices -->
+  <header class="proto-bar" aria-label="SSOT 身分與畫面切換列">
+    <div class="proto-row">
+      <div class="proto-group">
+        <span class="proto-badge">SSOT 身分</span>
+        <button class="role-sw" data-role="guest" onclick="setRole('guest')">未登入訪客</button>
+        <button class="role-sw active-teacher" data-role="teacher" onclick="setRole('teacher')">教師・林佩珊（青綠）</button>
+        <button class="role-sw" data-role="student" onclick="setRole('student')">學生・林小宇（深藍）</button>
+        <button class="role-sw" data-role="school" onclick="setRole('school')">學校行政</button>
+        <button class="role-sw" data-role="parent" onclick="setRole('parent')">家長</button>
+      </div>
+      <div class="proto-group">
+        <button class="dev-btn active" data-dev="tablet-land" onclick="setDevice('tablet-land', this)">平板橫向 1180</button>
+        <button class="dev-btn" data-dev="tablet-port" onclick="setDevice('tablet-port', this)">平板直向 820</button>
+        <button class="dev-btn" data-dev="foldable" onclick="setDevice('foldable', this)">摺疊機 680</button>
+        <button class="dev-btn" data-dev="phone" onclick="setDevice('phone', this)">手機 390</button>
+        <button class="dev-btn" data-dev="desktop" onclick="setDevice('desktop', this)">電腦 100%</button>
+      </div>
+    </div>
+    <div class="proto-row">
+      <div class="proto-group">
+        <button class="proto-tab" data-screen="screen-1" onclick="switchScreen('screen-1')">1. 登入前首頁</button>
+        <button class="proto-tab active" data-screen="screen-2" onclick="switchScreen('screen-2')">2. 登入後首頁</button>
+        <button class="proto-tab" data-screen="screen-3" onclick="switchScreen('screen-3')">3. 一般教室（淺色廣播）</button>
+        <button class="proto-tab" data-screen="screen-4" onclick="switchScreen('screen-4')">4. 線上教室（深色視訊）</button>
+        <button class="proto-tab" data-screen="screen-5" onclick="switchScreen('screen-5')">5. 進入課堂 &amp; 交流</button>
+        <button class="proto-tab" data-screen="screen-6" onclick="switchScreen('screen-6')">6. 內容生態與備課</button>
+        <button class="proto-tab" data-screen="screen-7" onclick="switchScreen('screen-7')">7. 專屬空間（班級/學習/校/家）</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main id="stage-wrapper" class="stage-wrapper">
+    <div id="device-viewport" class="device-viewport">
+
+      <!-- =========================================================
+           SCREEN 1: 登入前推廣首頁（Zoom/Class 風格淺色頁面 + 生態預覽）
+           ========================================================= -->
+      <section id="screen-1" class="screen">
+        <div class="app-topbar">
+          <div class="brand"><div class="brand-logo">聯</div><span>班聯網 ComClass</span></div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-teacher" style="min-height:42px; font-size:13px;" onclick="setRole('teacher'); switchScreen('screen-2')">免費註冊 / 登入</button>
+          </div>
+        </div>
+
+        <div style="padding:22px 20px 40px; max-width:1120px; margin:0 auto;" class="stack-lg">
+          <div class="bento-2" style="align-items:center;">
+            <div class="stack-md">
+              <span class="pill pill-teacher" style="width:fit-content;">開源 AGPL-3.0 ・ One World, One Classroom</span>
+              <h1 style="font-size:32px; margin:0;">把教學從封閉管理解放為「互聯與內容交換生態」</h1>
+              <div class="muted" style="font-size:15px;">人與人聯、人與班聯、班與人聯、班與班聯。不走傳統繁雜工程後台，開箱即用的教室廣播、多方視訊與 108 課綱教案生態。</div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn btn-teacher btn-xl" onclick="switchScreen('screen-3')">免登入 10 秒試玩一般教室</button>
+                <button class="btn btn-outline btn-xl" onclick="openSharedWhiteboard()">試用電子白板</button>
+              </div>
+            </div>
+
+            <!-- Live UI Superiority Interactive Preview Card -->
+            <div class="card stack-sm" id="s1-showcase-card" style="border:2px solid var(--role-teacher);">
+              <div class="flex-between">
+                <strong style="font-size:15px;">介面優勢即時切換</strong>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                  <button id="sc-btn-broadcast" class="btn btn-teacher" style="min-height:36px; padding:0 10px; font-size:12px;" onclick="setShowcaseTab('broadcast')">軟體廣播</button>
+                  <button id="sc-btn-bridge" class="btn btn-secondary" style="min-height:36px; padding:0 10px; font-size:12px;" onclick="setShowcaseTab('bridge')">班班相聯</button>
+                  <button id="sc-btn-eco" class="btn btn-secondary" style="min-height:36px; padding:0 10px; font-size:12px;" onclick="setShowcaseTab('eco')">內容生態</button>
+                </div>
+              </div>
+              <div id="s1-showcase-box" style="background:var(--surface-canvas); border-radius:14px; border-left:4px solid #0f766e; padding:16px; min-height:150px;"></div>
+            </div>
+          </div>
+
+          <!-- Public Courses + Content Ecosystem Catalog -->
+          <div class="card stack-md">
+            <div class="flex-between">
+              <h2 style="font-size:20px;">公開即時教學與教案生態精選</h2>
+              <span class="pill pill-neutral">旁聽僅限線上即時教學（選課後才依條件輸入旁聽碼）</span>
+            </div>
+            <div class="bento-3" id="s1-public-catalog"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 2: 登入後個人首頁（淺色 + 固定 Top Bar 身分識別 + 白底對稱圖示卡）
+           ========================================================= -->
+      <section id="screen-2" class="screen active">
+        <div id="s2-topbar"></div>
+        <div style="padding:18px 20px 36px; max-width:1120px; margin:0 auto;" class="stack-lg">
+          <div id="s2-sym-row" class="bento-2"></div>
+
+          <div class="bento-3">
+            <button class="mini-tile" onclick="switchScreen('screen-5')">
+              <svg width="46" height="46"><use href="#ico-l1-chat"/></svg>
+              <div><strong>學習交流社群</strong><div class="muted" style="font-size:12px;">人與人聯・群組討論</div></div>
+            </button>
+            <button class="mini-tile" onclick="switchScreen('screen-6')">
+              <svg width="46" height="46"><use href="#ico-l1-eco"/></svg>
+              <div><strong id="s2-eco-lbl">內容生態與備課市集</strong><div class="muted" style="font-size:12px;">108 課綱教案交換</div></div>
+            </button>
+            <button class="mini-tile" onclick="switchScreen('screen-7')">
+              <svg width="46" height="46"><use href="#ico-l1-space"/></svg>
+              <div><strong id="s2-space-lbl">班級管理</strong><div class="muted" style="font-size:12px;" id="s2-space-sub">點名・教材・補課</div></div>
+            </button>
+          </div>
+
+          <!-- Personal Schedule & AI Adaptive Recommendation -->
+          <div class="card stack-md">
+            <div class="tab-strip">
+              <button class="tab-btn active" id="s2-t-today" onclick="setS2Tab('today')">今日課表</button>
+              <button class="tab-btn" id="s2-t-airec" onclick="setS2Tab('airec')">AI 自適應推薦公開課</button>
+              <button class="tab-btn" id="s2-t-rooms" onclick="setS2Tab('rooms')">常用教室</button>
+            </div>
+            <div id="s2-wall-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 3: 一般教室（純淺色軟體廣播 + LMS + 角落輕量遠距氣泡）
+           ========================================================= -->
+      <section id="screen-3" class="screen">
+        <div id="s3-topbar"></div>
+        <div class="gen-room stack-md">
+          <!-- LMS Broadcast Control Strip -->
+          <div class="gen-toolbar">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="pill pill-live"><span class="dot pulse"></span>一般教室廣播中</span>
+              <strong>高一忠班・物理（科學樓 302）</strong>
+              <span class="pill pill-neutral">旁聽碼 482 910</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-secondary" style="min-height:42px;" onclick="setGenStage('slides')">廣播簡報</button>
+              <button class="btn btn-secondary" style="min-height:42px;" onclick="setGenStage('monitor')">監看平板</button>
+              <button class="btn btn-secondary" style="min-height:42px;" onclick="setGenStage('quiz')">即時測驗</button>
+              <button class="btn btn-teacher" style="min-height:42px;" onclick="openSharedWhiteboard()">
+                <svg width="18" height="18"><use href="#ico-l3-wb"/></svg><span>電子白板</span>
+              </button>
+              <button class="btn btn-outline" id="gen-lock-btn" style="min-height:42px;" onclick="toggleGenLock()">
+                <svg width="18" height="18"><use href="#ico-l3-lock"/></svg><span id="gen-lock-lbl">鎖定學生</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 90% Broadcast Canvas (NO full-screen video tiles crowding students!) -->
+          <div class="gen-stage" id="gen-stage-box"></div>
+
+          <!-- Subtle Corner Bubble for Rare Remote Absentee Students -->
+          <div class="remote-bubble">
+            <span class="dot pulse" style="color:var(--role-student);"></span>
+            <strong style="font-size:13px;">遠距旁聽 2 人（許小安・林小華）</strong>
+            <button class="btn btn-student" style="min-height:36px; padding:0 12px; font-size:12px;" onclick="showToast('已授權許小安透過教室喇叭發言')">授權發言</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 4: 線上教室（唯一深色專注模式：Meet 視訊會議 + 電子白板）
+           ========================================================= -->
+      <section id="screen-4" class="screen">
+        <div class="meet-shell">
+          <div class="meet-top">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button class="meet-pill-btn" onclick="switchScreen('screen-2')">← 首頁</button>
+              <strong style="font-size:15px;">線上教室・高一忠班物理</strong>
+              <span class="pill pill-amber" id="m4-role-pill">第一主持人</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button class="meet-pill-btn" onclick="setMeetLayout('stage-only')">純舞台</button>
+              <button class="meet-pill-btn" style="background:var(--role-teacher);" onclick="setMeetLayout('side')">並排</button>
+              <button class="meet-pill-btn" onclick="setMeetLayout('grid')">格狀</button>
+              <button class="meet-pill-btn" onclick="openCrossClassModal()" aria-label="開啟班班相聯對聯設定"><svg width="16" height="16"><use href="#ico-l3-link"/></svg><span>班班相聯</span></button>
+            </div>
+          </div>
+
+          <div id="m4-body" class="meet-body layout-side">
+            <div class="stage-panel">
+              <div class="stage-view">
+                <span class="pill pill-teacher" style="width:fit-content;background:rgba(45,212,191,0.16);color:#5eead4;margin-bottom:10px;">遠距同步投影主舞台</span>
+                <h2 style="font-size:25px;margin:0;">活動 2：水氣飽和、凝結核與上升冷卻</h2>
+                <p style="color:#cbd5e1;margin:8px 0 0;">需要推導板書時，點擊下方控制列【電子白板】即可覆蓋畫布並存成紀錄。</p>
+              </div>
+            </div>
+            <div class="video-col">
+              <div class="video-tile speaking"><div class="avatar-lg" style="background:#0f766e;">林</div><div class="tile-badge">林老師 ●</div></div>
+              <div class="video-tile speaking"><div class="avatar-lg" style="background:#0369a1;">華</div><div class="tile-badge">林小華 ●</div></div>
+              <div class="video-tile"><div class="avatar-lg" style="background:#475569;">婷</div><div class="tile-badge">張雅婷 ✕</div></div>
+            </div>
+            <aside id="m4-drawer" class="meet-drawer open">
+              <div class="drawer-tabs">
+                <button class="drawer-tab active" data-dt="students" onclick="setDrawerTab('students')">點名 (3)</button>
+                <button class="drawer-tab" data-dt="chat" onclick="setDrawerTab('chat')">交流</button>
+                <button class="drawer-tab" data-dt="flow" onclick="setDrawerTab('flow')">流程</button>
+                <button class="drawer-tab" data-dt="bridge" onclick="setDrawerTab('bridge')">班班聯</button>
+              </div>
+              <div id="m4-drawer-body" class="drawer-body"></div>
+            </aside>
+          </div>
+
+          <div class="meet-dock" role="toolbar" aria-label="線上教室控制列">
+            <button id="m4-mic" class="ctl-round on" aria-label="麥克風" onclick="toggleM4Mic()"><svg width="20" height="20"><use href="#ico-l3-mic"/></svg></button>
+            <button id="m4-cam" class="ctl-round on" aria-label="攝影機" onclick="toggleM4Cam()"><svg width="20" height="20"><use href="#ico-l3-cam"/></svg></button>
+            <button class="ctl-chip" onclick="openSharedWhiteboard()"><svg width="18" height="18"><use href="#ico-l3-wb"/></svg><span class="ctl-text">電子白板</span></button>
+            <button class="ctl-round" aria-label="分享螢幕" onclick="showToast('已分享螢幕')"><svg width="20" height="20"><use href="#ico-l3-share"/></svg></button>
+            <button id="m4-flip" class="ctl-chip" onclick="toggleM4Flip()"><svg width="18" height="18"><use href="#ico-l3-flip"/></svg><span class="ctl-text">一鍵翻轉</span></button>
+            <button id="m4-lock" class="ctl-round" aria-label="鎖定學生" onclick="toggleM4Lock()"><svg width="20" height="20"><use href="#ico-l3-lock"/></svg></button>
+            <button class="ctl-chip" onclick="toggleM4Drawer()"><span id="m4-dlbl">面板</span></button>
+            <button class="ctl-round red" aria-label="下課" onclick="switchScreen('screen-2');showToast('已結束線上教室')"><svg width="20" height="20"><use href="#ico-l3-hangup"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 5: 進入課堂（已修課直入 + 按需旁聽碼）& 學習交流社群（SSOT裁切）
+           ========================================================= -->
+      <section id="screen-5" class="screen">
+        <div id="s5-topbar"></div>
+        <div class="app-shell">
+          <nav class="icon-rail" id="s5-rail"></nav>
+          <div class="app-main stack-lg" id="s5-content"></div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 6: 內容生態與備課市集（SSOT裁切：教師市集管理 vs 學生公開探索）
+           ========================================================= -->
+      <section id="screen-6" class="screen">
+        <div id="s6-topbar"></div>
+        <div class="app-shell">
+          <nav class="icon-rail" id="s6-rail"></nav>
+          <div class="app-main stack-md" id="s6-content"></div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SCREEN 7: 角色專屬空間（班級管理 / 我的學習 / 學校治理 / 家長端）
+           ========================================================= -->
+      <section id="screen-7" class="screen">
+        <div id="s7-topbar"></div>
+        <div class="app-shell">
+          <nav class="icon-rail" id="s7-rail"></nav>
+          <div class="app-main stack-md" id="s7-content"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Shared Excalidraw-Style Electronic Whiteboard Modal (accessible from General & Online rooms) -->
+  <div id="wb-backdrop" class="wb-backdrop" onclick="if(event.target===this) closeWhiteboard()">
+    <div class="wb-sheet">
+      <div class="flex-between">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <strong style="font-size:17px;">電子白板（共用板書與紀錄工具）</strong>
+          <div style="display:flex; gap:6px;" id="wb-pages-bar"></div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn btn-teacher" style="min-height:40px; font-size:13px;" onclick="exportWhiteboardRecord()">存成電子紀錄（PDF／PNG）</button>
+          <button class="btn btn-outline" style="min-height:40px; font-size:13px;" onclick="closeWhiteboard()">關閉</button>
+        </div>
+      </div>
+
+      <div class="flex-between" style="background:var(--surface-panel); padding:8px 12px; border-radius:14px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-teacher" id="wb-tool-pen" style="min-height:38px; padding:0 12px; font-size:13px;" onclick="setWbTool('pen')">畫筆</button>
+          <button class="btn btn-outline" id="wb-tool-laser" style="min-height:38px; padding:0 12px; font-size:13px;" onclick="setWbTool('laser')">雷射筆（淡出）</button>
+          <button class="pen-dot active" style="background:#0f766e;" onclick="setWbColor('#0f766e',this)"></button>
+          <button class="pen-dot" style="background:#b45309;" onclick="setWbColor('#b45309',this)"></button>
+          <button class="pen-dot" style="background:#0369a1;" onclick="setWbColor('#0369a1',this)"></button>
+        </div>
+        <button class="btn btn-outline" style="min-height:38px; padding:0 12px; font-size:13px;" onclick="clearWbPage()">清除此頁</button>
+      </div>
+
+      <canvas id="shared-wb-canvas" class="wb-canvas"></canvas>
+    </div>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-card stack-md" id="modal-card"></div>
+  </div>
+
+  <script>
+    const state = {
+      role: 'teacher', // guest | teacher | student | school | parent
+      screen: 'screen-2',
+      device: 'tablet-land',
+      showcaseTab: 'broadcast',
+      s2Tab: 'today',
+      genStage: 'slides',
+      genLocked: false,
+      m4Mic: true, m4Cam: true, m4Flip: false, m4Lock: false, m4DrawerOpen: true, m4Tab: 'students', m4Layout: 'side',
+      wbTool: 'pen', wbColor: '#0f766e', wbPageIdx: 0, wbPages: [null, null],
+      s6Tab: 'mine',
+      stuTab: 'now', watchedSec: 1224, totalSec: 1800,
+      moduleFlags: { selfEvalErrorLog: true, selfDirectedPlan: true, peerReview: true, aiTutor: true },
+      parentChild: 'xiaoyu',
+      notJoined: [{ name: '趙小虎', nudged: false }, { name: '蔡小芬', nudged: false }]
+    };
+
+    const pubCatalog = [
+      { subj: '物理', grade: '高一', title: '波動與大氣現象', teacher: '林佩珊', auditRequired: false, color: 'linear-gradient(135deg,#0f766e,#115e59)' },
+      { subj: '資訊', grade: '高職', title: '感測器與物聯網實作', teacher: '張志豪', auditRequired: true, color: 'linear-gradient(135deg,#0369a1,#075985)' },
+      { subj: '數學', grade: '高二', title: '空間向量幾何應用', teacher: '陳怡君', auditRequired: false, color: 'linear-gradient(135deg,#b45309,#92400e)' }
+    ];
+
+    function setRole(role) {
+      state.role = role;
+      document.querySelectorAll('.role-sw').forEach(b => {
+        b.className = 'role-sw';
+        if (b.dataset.role === role) b.classList.add('active-' + role);
+      });
+      if (role === 'guest' && state.screen !== 'screen-1') {
+        switchScreen('screen-1');
+        return;
+      }
+      renderActiveScreen();
+      showToast('已切換 SSOT 身分：' + roleLabel(role));
+    }
+
+    function roleLabel(r) {
+      return { guest: '未登入訪客', teacher: '教師（林佩珊）', student: '學生（林小宇）', school: '學校行政', parent: '家長' }[r];
+    }
+
+    function setDevice(mode, btn) {
+      state.device = mode;
+      document.querySelectorAll('.dev-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      else { const m = document.querySelector(`.dev-btn[data-dev="${mode}"]`); if (m) m.classList.add('active'); }
+      const vp = document.getElementById('device-viewport');
+      const wrap = document.getElementById('stage-wrapper');
+      vp.classList.remove('is-desktop', 'is-foldable'); wrap.classList.remove('full-width');
+      const widths = { 'tablet-land': '1180px', 'tablet-port': '820px', 'foldable': '680px', 'phone': '390px', 'desktop': '100%' };
+      document.documentElement.style.setProperty('--device-w', widths[mode] || '1180px');
+      if (mode === 'desktop') { vp.classList.add('is-desktop'); wrap.classList.add('full-width'); }
+      if (mode === 'foldable') vp.classList.add('is-foldable');
+    }
+
+    function switchScreen(id) {
+      state.screen = id;
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      document.querySelectorAll('.proto-tab').forEach(b => b.classList.toggle('active', b.dataset.screen === id));
+      renderActiveScreen();
+    }
+
+    function renderActiveScreen() {
+      renderScreen1();
+      renderScreen2();
+      renderScreen3();
+      renderScreen4Drawer();
+      renderScreen5();
+      renderScreen6();
+      renderScreen7();
+    }
+
+    let toastTid = null;
+    function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastTid); toastTid = setTimeout(() => el.classList.remove('show'), 2500); }
+    function openModal(html) { document.getElementById('modal-card').innerHTML = html; document.getElementById('modal-backdrop').classList.add('open'); }
+    function closeModal() { document.getElementById('modal-backdrop').classList.remove('open'); }
+
+    // Fixed Persistent Top Bar HTML (shared across all logged-in screens)
+    function buildTopBarHtml() {
+      const r = state.role === 'guest' ? 'teacher' : state.role;
+      const cfg = {
+        teacher: { cls: 'is-teacher', avBg: '#0f766e', av: '林', name: '林佩珊', tag: '教師', pill: 'pill-teacher' },
+        student: { cls: 'is-student', avBg: '#0369a1', av: '宇', name: '林小宇', tag: '學生', pill: 'pill-student' },
+        school: { cls: 'is-school', avBg: '#334155', av: '校', name: '教務處', tag: '學校行政', pill: 'pill-neutral' },
+        parent: { cls: 'is-parent', avBg: '#b45309', av: '家', name: '林家長', tag: '家長', pill: 'pill-amber' }
+      }[r];
+      return `
+        <div class="app-topbar">
+          <div class="brand" style="cursor:pointer;" onclick="switchScreen('screen-2')">
+            <div class="brand-logo">聯</div><span>班聯網</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="btn btn-outline" style="min-height:40px; padding:0 12px; font-size:13px;" onclick="openCrossClassModal()">
+              <svg width="16" height="16"><use href="#ico-l3-link"/></svg><span>班班相聯</span>
+            </button>
+            <button class="user-chip ${cfg.cls}" onclick="openAccountDrawerModal()" aria-label="個人帳號管理與身分切換">
+              <span class="avatar-sm" style="background:${cfg.avBg};">${cfg.av}</span>
+              <span>${cfg.name}</span>
+              <span class="pill ${cfg.pill}">${cfg.tag}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildRailHtml(activeKey) {
+      const isStu = state.role === 'student';
+      const activeCls = isStu ? 'active-stu' : 'active';
+      const spaceLbl = isStu ? '我的學習' : state.role === 'school' ? '校務治理' : state.role === 'parent' ? '家長關懷' : '班級管理';
+      return `
+        <button class="rail-item ${activeKey==='home'?activeCls:''}" onclick="switchScreen('screen-2')"><svg width="24" height="24"><use href="#ico-l2-home"/></svg><span>首頁</span></button>
+        <button class="rail-item ${activeKey==='comm'?activeCls:''}" onclick="switchScreen('screen-5')"><svg width="24" height="24"><use href="#ico-l2-chat"/></svg><span>進班交流</span></button>
+        <button class="rail-item ${activeKey==='eco'?activeCls:''}" onclick="switchScreen('screen-6')"><svg width="24" height="24"><use href="#ico-l2-eco"/></svg><span>內容生態</span></button>
+        <button class="rail-item ${activeKey==='space'?activeCls:''}" onclick="switchScreen('screen-7')"><svg width="24" height="24"><use href="#ico-l2-space"/></svg><span>${spaceLbl}</span></button>
+      `;
+    }
+
+    function openAccountDrawerModal() {
+      openModal(`
+        <div class="flex-between"><strong>帳號管理與身分切換</strong><button class="btn btn-outline" onclick="closeModal()">關閉</button></div>
+        <div class="stack-sm">
+          <button class="btn btn-teacher" onclick="setRole('teacher');closeModal()">切換為：教師（林佩珊）</button>
+          <button class="btn btn-student" onclick="setRole('student');closeModal()">切換為：學生（林小宇）</button>
+          <button class="btn btn-secondary" onclick="setRole('school');closeModal()">切換為：學校行政</button>
+          <button class="btn btn-secondary" onclick="setRole('parent');closeModal()">切換為：家長</button>
+          <button class="btn btn-outline" onclick="setRole('guest');closeModal()">登出回到公開首頁</button>
+        </div>
+      `);
+    }
+
+    // SCREEN 1: Pre-login Promotion & Content Ecosystem
+    function setShowcaseTab(t) { state.showcaseTab = t; renderScreen1(); }
+    function renderScreen1() {
+      const cfg = {
+        broadcast: {
+          btnBg: '#0f766e',
+          html: '<strong style="color:#0f766e;">一般教室（軟體廣播＋LMS）</strong><p class="muted" style="margin:6px 0 0;font-size:14px;">無須採購硬體廣播主機，現有投影機即升級廣播與隨堂測驗，並跨校收容個別遠距學生。</p>'
+        },
+        bridge: {
+          btnBg: '#0369a1',
+          html: '<strong style="color:#0369a1;">班班相聯（One World, One Classroom）</strong><p class="muted" style="margin:6px 0 0;font-size:14px;">跨校對聯共學，兩班斷線各自繼續課程，徹底打破校本封閉圍牆。</p>'
+        },
+        eco: {
+          btnBg: '#15803d',
+          html: '<strong style="color:#15803d;">開放內容交換生態</strong><p class="muted" style="margin:6px 0 0;font-size:14px;">108 課綱教案庫、AI 備課市集與第三方外掛接口，累積最高價值教育資產。</p>'
+        }
+      };
+      ['broadcast', 'bridge', 'eco'].forEach(k => {
+        const b = document.getElementById('sc-btn-' + k);
+        if (!b) return;
+        const isOn = state.showcaseTab === k;
+        b.style.backgroundColor = isOn ? cfg[k].btnBg : 'var(--surface-panel)';
+        b.style.color = isOn ? '#ffffff' : 'var(--text-primary)';
+      });
+      const activeCfg = cfg[state.showcaseTab] || cfg.broadcast;
+      const box = document.getElementById('s1-showcase-box');
+      box.style.borderLeft = '4px solid ' + activeCfg.btnBg;
+      box.innerHTML = activeCfg.html;
+      const card = document.getElementById('s1-showcase-card');
+      if (card) card.style.borderColor = activeCfg.btnBg;
+
+      document.getElementById('s1-public-catalog').innerHTML = pubCatalog.map(c => `
+        <div class="card stack-sm" style="padding:14px;">
+          <div class="cover-band" style="background:${c.color};">
+            <span class="pill" style="background:rgba(255,255,255,0.22);color:#fff;">${c.subj}・${c.grade}</span>
+            <span class="pill" style="background:rgba(255,255,255,0.22);color:#fff;">${c.auditRequired?'線上即時・需旁聽碼':'線上即時・公開直入'}</span>
+          </div>
+          <strong>${c.title}</strong>
+          <div class="flex-between">
+            <span class="muted" style="font-size:12px;">${c.teacher}</span>
+            <button class="btn ${c.auditRequired?'btn-outline':'btn-student'}" style="min-height:38px;padding:0 12px;font-size:13px;" onclick="${c.auditRequired?'openAuditCodeModal()':'switchScreen(\'screen-3\')'}">${c.auditRequired?'申請旁聽':'直接進入'}</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openAuditCodeModal() {
+      openModal(`
+        <div class="flex-between"><strong>輸入旁聽課堂代碼</strong><button class="btn btn-outline" onclick="closeModal()">關閉</button></div>
+        <div class="muted" style="font-size:13px;">僅有條件限制之跨班旁聽課需要輸入老師提供的 6 碼旁聽碼：</div>
+        <div class="digit-boxes"><input class="digit-cell" maxlength="1" value="4"/><input class="digit-cell" maxlength="1" value="8"/><input class="digit-cell" maxlength="1" value="2"/><input class="digit-cell" maxlength="1" value="9"/><input class="digit-cell" maxlength="1" value="1"/><input class="digit-cell" maxlength="1" value="0"/></div>
+        <button class="btn btn-student btn-xl" onclick="closeModal();switchScreen('screen-4');showToast('旁聽驗證成功，進入線上課堂')">驗證並進入旁聽</button>
+      `);
+    }
+
+    // SCREEN 2: Logged-In Home (Symmetric Cards + Role Border/Illustration + AI Recommendation)
+    function setS2Tab(t) { state.s2Tab = t; renderScreen2(); }
+    function renderScreen2() {
+      document.getElementById('s2-topbar').innerHTML = buildTopBarHtml();
+      const isTea = state.role === 'teacher';
+      const isStu = state.role === 'student';
+
+      document.getElementById('s2-sym-row').innerHTML = `
+        <button class="sym-card border-teacher ${isTea?'glow-teacher':''}" onclick="openStartClassByRole()">
+          <svg width="64" height="64" style="flex-shrink:0;"><use href="#ico-hero-teacher-stage"/></svg>
+          <div style="flex:1; min-width:0;">
+            <div class="flex-between">
+              <strong style="font-size:21px; color:var(--role-teacher);">立即開課</strong>
+              <span class="pill pill-teacher">${isTea?'教師主要入口':'翻轉小老師'}</span>
+            </div>
+            <div class="muted" style="font-size:13px; margin-top:4px;">${isTea?'一般教室軟體廣播 / 線上視訊 / 教課計畫':'翻轉課堂由同學投影展示或小組線上討論'}</div>
+          </div>
+        </button>
+
+        <button class="sym-card border-student ${isStu?'glow-student':''}" onclick="switchScreen('screen-5')">
+          <svg width="64" height="64" style="flex-shrink:0;"><use href="#ico-hero-student-desk"/></svg>
+          <div style="flex:1; min-width:0;">
+            <div class="flex-between">
+              <strong style="font-size:21px; color:var(--role-student);">進入課堂</strong>
+              <span class="pill pill-student">${isStu?'學生主要入口':'選課旁聽'}</span>
+            </div>
+            <div class="muted" style="font-size:13px; margin-top:4px;">已修課直接進班，受限公開課按需申請旁聽</div>
+          </div>
+        </button>
+      `;
+
+      document.getElementById('s2-eco-lbl').textContent = isStu ? '公開學習資源探索' : '內容生態與備課市集';
+      document.getElementById('s2-space-lbl').textContent = isStu ? '我的學習' : state.role === 'school' ? '學校校務治理' : state.role === 'parent' ? '家長關懷報告' : '班級管理';
+      document.getElementById('s2-space-sub').textContent = isStu ? '補課・歷史・學習檔案' : '點名・教材・歷程審核';
+
+      ['today', 'airec', 'rooms'].forEach(k => document.getElementById('s2-t-' + k).classList.toggle('active', state.s2Tab === k));
+      const wall = document.getElementById('s2-wall-body');
+      if (state.s2Tab === 'today') {
+        wall.innerHTML = `
+          <div class="bento-2">
+            <button class="mini-tile" style="border-color:var(--role-teacher);" onclick="switchScreen('screen-3')">
+              <div><strong style="font-size:16px;">10:10 第 3 節・高一忠班物理</strong><div class="muted" style="font-size:12px;">科學樓 302｜一般教室進行中</div></div>
+              <span class="pill pill-live">進入 →</span>
+            </button>
+            <button class="mini-tile" onclick="switchScreen('screen-4')">
+              <div><strong style="font-size:16px;">13:20 第 5 節・高職資二物聯網</strong><div class="muted" style="font-size:12px;">線上教室預約中</div></div>
+              <span class="pill pill-student">預備 →</span>
+            </button>
+          </div>
+        `;
+      } else if (state.s2Tab === 'airec') {
+        wall.innerHTML = `
+          <div class="bento-2">
+            <div class="card stack-sm" style="border-left:5px solid var(--role-student);">
+              <span class="pill pill-student" style="width:fit-content;">AI 依錯題本自適應推薦</span>
+              <strong>《駐波與節點視覺模擬精講》</strong>
+              <div class="muted" style="font-size:13px;">偵測物理波動概念尚有 2 題待釐清，推薦旁聽。</div>
+              <button class="btn btn-student" style="min-height:40px;" onclick="switchScreen('screen-4')">直接觀看 / 旁聽</button>
+            </div>
+            <div class="card stack-sm" style="border-left:5px solid var(--role-teacher);">
+              <span class="pill pill-teacher" style="width:fit-content;">AI 推薦探究延伸課</span>
+              <strong>《Arduino 氣象感測跨校共學》</strong>
+              <div class="muted" style="font-size:13px;">張志豪老師開放跨校旁聽（需旁聽碼）。</div>
+              <button class="btn btn-outline" style="min-height:40px;" onclick="openAuditCodeModal()">輸入旁聽碼</button>
+            </div>
+          </div>
+        `;
+      } else {
+        wall.innerHTML = `<div class="bento-2"><button class="mini-tile" onclick="switchScreen('screen-3')"><strong>教室 302（一般教室軟體廣播）</strong></button><button class="mini-tile" onclick="switchScreen('screen-4')"><strong>跨校線上共備室 1234-5678</strong></button></div>`;
+      }
+    }
+
+    // SSOT-Enforced Start Class Modal (strictly cuts "制定教課計畫" for Student!)
+    function openStartClassByRole() {
+      const isStu = state.role === 'student';
+      if (isStu) {
+        openModal(`
+          <div class="flex-between"><strong>翻轉小老師開課（學生權限）</strong><button class="btn btn-outline" onclick="closeModal()">關閉</button></div>
+          <div class="pill pill-student">翻轉共學・小組展示專用</div>
+          <div class="stack-sm">
+            <button class="mini-tile" style="border:2px solid var(--role-student);" onclick="closeModal();switchScreen('screen-3')"><div><strong>小組教室投影展示（一般教室）</strong><div class="muted" style="font-size:12px;">接續同學分組探究簡報投射至大螢幕</div></div></button>
+            <button class="mini-tile" onclick="closeModal();switchScreen('screen-4')"><div><strong>發起同學線上討論室（線上教室）</strong><div class="muted" style="font-size:12px;">多人視訊討論自主學習專題</div></div></button>
+          </div>
+        `);
+      } else {
+        openModal(`
+          <div class="flex-between"><strong>教師立即開課（選擇教室型態）</strong><button class="btn btn-outline" onclick="closeModal()">關閉</button></div>
+          <div class="stack-sm">
+            <button class="mini-tile" style="border:2px solid var(--role-teacher);" onclick="closeModal();switchScreen('screen-3')"><div><strong>一般教室（軟體廣播＋LMS）</strong><div class="muted" style="font-size:12px;">純軟體升級傳統教室廣播＋跨校班班相聯（淺色介面）</div></div></button>
+            <button class="mini-tile" onclick="closeModal();switchScreen('screen-4')"><div><strong>線上教室（Meet 多方視訊會議）</strong><div class="muted" style="font-size:12px;">全遠距多方視訊＋居中控制列＋等候室（深色介面）</div></div></button>
+            <button class="mini-tile" onclick="closeModal();switchScreen('screen-6')"><div><strong>制定教課計畫 / 選教案</strong><div class="muted" style="font-size:12px;">前往備課管理與內容交換生態市集</div></div></button>
+          </div>
+        `);
+      }
+    }
+
+    // SCREEN 3: General Classroom (LIGHT Software Broadcast + LMS)
+    function setGenStage(s) { state.genStage = s; renderScreen3(); }
+    function toggleGenLock() {
+      state.genLocked = !state.genLocked;
+      document.getElementById('gen-lock-lbl').textContent = state.genLocked ? '解除鎖定' : '鎖定學生';
+      showToast(state.genLocked ? '已鎖定教室內學生平板操作（草稿保留）' : '已解除學生平板鎖定');
+    }
+    function renderScreen3() {
+      document.getElementById('s3-topbar').innerHTML = buildTopBarHtml();
+      const box = document.getElementById('gen-stage-box');
+      if (state.genStage === 'slides') {
+        box.innerHTML = `
+          <div class="flex-between"><span class="pill pill-teacher">教材廣播中（同步全班 26 台平板＋教室大螢幕）</span><button class="btn btn-outline" style="min-height:38px;font-size:12px;" onclick="openSharedWhiteboard()">在上方開啟電子白板批註</button></div>
+          <div style="text-align:center; padding:30px 10px;">
+            <h2 style="font-size:28px; margin:0;">波動與大氣現象：寶特瓶造雲實驗</h2>
+            <p class="muted" style="font-size:17px; margin:12px auto 0; max-width:620px;">傳統教室免裝硬體廣播卡，開啟教師端即刻同步推播投影片、即時搶答與電子白板筆跡。</p>
+          </div>
+          <div class="flex-between" style="border-top:1px solid var(--border-subtle); padding-top:12px;">
+            <span class="muted" style="font-size:13px;">第 2 / 5 個教學活動</span>
+            <div style="display:flex; gap:8px;"><button class="btn btn-outline" style="min-height:40px;">← 上一頁</button><button class="btn btn-teacher" style="min-height:40px;">下一頁 →</button></div>
+          </div>
+        `;
+      } else if (state.genStage === 'monitor') {
+        box.innerHTML = `
+          <div class="flex-between"><span class="pill pill-student">軟體廣播：學生平板畫面監看（不需開視訊鏡頭）</span></div>
+          <div class="bento-3" style="margin:14px 0;">
+            <div class="card" style="background:var(--surface-canvas);"><strong>陳小明・第1組</strong><div class="muted" style="font-size:12px;">正在繪製造雲步驟圖</div><button class="btn btn-teacher" style="min-height:36px;margin-top:8px;width:100%;font-size:12px;" onclick="showToast('已把第1組作品廣播到全班螢幕')">廣播此生畫面</button></div>
+            <div class="card" style="background:var(--surface-canvas);"><strong>林小華・第2組</strong><div class="muted" style="font-size:12px;">已完成實驗推論送出</div><button class="btn btn-teacher" style="min-height:36px;margin-top:8px;width:100%;font-size:12px;" onclick="showToast('已把第2組作品廣播到全班螢幕')">廣播此生畫面</button></div>
+            <div class="card" style="background:var(--surface-canvas);"><strong>張雅婷・第3組</strong><div class="muted" style="font-size:12px;">舉手提問中</div><button class="btn btn-outline" style="min-height:36px;margin-top:8px;width:100%;font-size:12px;" onclick="showToast('已單獨文字回覆第3組')">文字提示</button></div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `<div class="flex-between"><span class="pill pill-live">隨堂測驗回収中：24 / 26 人作答</span></div><h2 style="font-size:22px;">題目：放開寶特瓶瞬間為什麼會降溫？</h2><div class="bento-2"><div class="card" style="background:var(--surface-canvas);">A. 絕熱膨脹對外作功（19 人）</div><div class="card" style="background:var(--surface-canvas);">B. 外界熱量直接散失（5 人）</div></div>`;
+      }
+    }
+
+    // SCREEN 4: Online Classroom (Dark Meet Mode)
+    function setMeetLayout(l) { state.m4Layout = l; document.getElementById('m4-body').className = 'meet-body layout-' + l; }
+    function setDrawerTab(t) { state.m4Tab = t; document.querySelectorAll('#m4-drawer .drawer-tab').forEach(b => b.classList.toggle('active', b.dataset.dt === t)); renderScreen4Drawer(); }
+    function toggleM4Drawer() { state.m4DrawerOpen = !state.m4DrawerOpen; document.getElementById('m4-drawer').classList.toggle('open', state.m4DrawerOpen); }
+    function toggleM4Mic() { state.m4Mic = !state.m4Mic; document.getElementById('m4-mic').className = 'ctl-round ' + (state.m4Mic ? 'on' : 'red'); }
+    function toggleM4Cam() { state.m4Cam = !state.m4Cam; document.getElementById('m4-cam').className = 'ctl-round ' + (state.m4Cam ? 'on' : 'red'); }
+    function toggleM4Flip() { state.m4Flip = !state.m4Flip; document.getElementById('m4-flip').classList.toggle('amber', state.m4Flip); document.getElementById('m4-role-pill').textContent = state.m4Flip ? '一鍵翻轉：組長主講' : '第一主持人'; }
+    function toggleM4Lock() { state.m4Lock = !state.m4Lock; document.getElementById('m4-lock').classList.toggle('amber', state.m4Lock); showToast(state.m4Lock ? '已鎖定學生畫面' : '已解除鎖定'); }
+    function renderScreen4Drawer() {
+      const box = document.getElementById('m4-drawer-body');
+      if (state.m4Tab === 'students') {
+        box.innerHTML = `<div style="font-size:12px;color:#5eead4;font-weight:800;">遠距點名與一鍵催叫</div>${state.notJoined.map((n, i) => `<div class="flex-between" style="background:var(--meet-card);padding:8px 10px;border-radius:10px;"><span>${n.name}</span><button class="meet-pill-btn" style="min-height:34px;background:${n.nudged?'#334155':'#b45309'};" onclick="state.notJoined[${i}].nudged=true;renderScreen4Drawer();showToast('已發送進班邀請通知')">${n.nudged?'已催叫':'邀請通知'}</button></div>`).join('')}`;
+      } else if (state.m4Tab === 'chat') {
+        box.innerHTML = `<div style="background:var(--meet-card);padding:10px;border-radius:10px;font-size:13px;"><strong>林小宇：</strong>老師我進線上教室了</div>`;
+      } else if (state.m4Tab === 'flow') {
+        box.innerHTML = `<div style="background:var(--meet-card);padding:10px;border-radius:10px;font-size:13px;">活動 2：水氣飽和與凝結核</div>`;
+      } else {
+        box.innerHTML = `<div style="background:var(--meet-card);padding:12px;border-radius:12px;" class="stack-sm"><strong>班班相聯：教室 ID 1234 5678</strong><span style="font-size:12px;color:#cbd5e1;">兩班斷線各自繼續課程</span><button class="btn btn-teacher" style="min-height:36px;font-size:12px;" onclick="openCrossClassModal()">對聯 QR Code</button></div>`;
+      }
+    }
+
+    // SCREEN 5: Enter Class (NO mandatory 6-digit wall!) & SSOT-Trimmed Chat Community
+    function renderScreen5() {
+      document.getElementById('s5-topbar').innerHTML = buildTopBarHtml();
+      document.getElementById('s5-rail').innerHTML = buildRailHtml('comm');
+      const isStu = state.role === 'student';
+      document.getElementById('s5-content').innerHTML = `
+        <div class="card stack-md" style="border-left:5px solid var(--role-student);">
+          <div class="flex-between"><h2 style="font-size:20px;">我的課堂直接進入（免輸代碼）</h2><button class="btn btn-outline" style="min-height:40px;font-size:13px;" onclick="openAuditCodeModal()">旁聽他校受限課（需旁聽碼）</button></div>
+          <div class="bento-2">
+            <button class="mini-tile" style="border-color:var(--role-teacher);" onclick="switchScreen('screen-3')"><div><strong>高一忠班・物理（一般教室進行中）</strong><div class="muted" style="font-size:12px;">已修課直入・科學樓 302</div></div><span class="pill pill-live">立即進班</span></button>
+            <button class="mini-tile" style="border-color:var(--role-student);" onclick="switchScreen('screen-4')"><div><strong>自主學習跨校共學（線上教室）</strong><div class="muted" style="font-size:12px;">已預約直接進班</div></div><span class="pill pill-student">進線上課</span></button>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <div class="flex-between">
+            <h2 style="font-size:20px;">學習交流社群（${isStu?'學生純交流視角':'教師社群與開課控制'}）</h2>
+            ${!isStu ? `<div style="display:flex;gap:8px;"><button class="btn btn-outline" onclick="showToast('開啟通訊錄選員開會')">通訊錄選員開會</button><button class="btn btn-teacher" onclick="switchScreen('screen-4')">群組立即開課</button></div>` : `<span class="pill pill-student">已隱藏教師管理控制項</span>`}
+          </div>
+          <div class="chat-layout">
+            <div class="card stack-sm" style="padding:12px;">
+              <div class="mini-tile" style="border-color:var(--role-student);"><strong>高一忠班・物理群</strong></div>
+              <div class="mini-tile"><strong>探究第 2 小組</strong></div>
+            </div>
+            <div class="card stack-sm">
+              <div class="chat-in"><strong>陳小明：</strong>老師這題的露點溫度要算嗎？</div>
+              <div class="chat-out">看相對濕度圖對照即可！</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // SCREEN 6: Content Exchange Ecosystem & Lesson Prep (SSOT Trimmed)
+    function setS6Tab(t) { state.s6Tab = t; renderScreen6(); }
+    function renderScreen6() {
+      document.getElementById('s6-topbar').innerHTML = buildTopBarHtml();
+      document.getElementById('s6-rail').innerHTML = buildRailHtml('eco');
+      const isStu = state.role === 'student';
+      const box = document.getElementById('s6-content');
+      if (isStu) {
+        box.innerHTML = `
+          <div class="flex-between"><h1 style="font-size:24px;">開放內容生態與自學探索</h1><span class="pill pill-student">學生唯讀探索（無教師編排權限）</span></div>
+          <div class="bento-3">${pubCatalog.map(c => `<div class="card stack-sm" style="padding:14px;"><div class="cover-band" style="background:${c.color};"><strong>${c.subj}・${c.grade}</strong></div><strong>${c.title}</strong><button class="btn btn-student" onclick="switchScreen('screen-4')">開啟學習包</button></div>`).join('')}</div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="flex-between"><h1 style="font-size:24px;">內容交換生態 × 108 課綱備課市集</h1><span class="pill pill-teacher">支援開放插件與教案流通</span></div>
+          <div class="tab-strip">
+            <button class="tab-btn ${state.s6Tab==='mine'?'active':''}" onclick="setS6Tab('mine')">我的教案管理</button>
+            <button class="tab-btn ${state.s6Tab==='share'?'active':''}" onclick="setS6Tab('share')">分享與 CC 授權</button>
+            <button class="tab-btn ${state.s6Tab==='market'?'active':''}" onclick="setS6Tab('market')">開放教案交換市集</button>
+          </div>
+          <div class="bento-3">${pubCatalog.map(c => `<div class="card stack-sm" style="padding:14px;"><div class="cover-band" style="background:${c.color};"><strong>${c.subj}・${c.grade}</strong><span class="pill" style="background:rgba(255,255,255,0.22);color:#fff;">CC 授權</span></div><strong>${c.title}</strong><div style="display:flex;gap:6px;"><button class="btn btn-outline" style="flex:1;" onclick="showToast('匯入 108 課綱教案預覽')">預覽</button><button class="btn btn-teacher" style="flex:1;" onclick="showToast('已複製改編')">複製改編</button></div></div>`).join('')}</div>
+        `;
+      }
+    }
+
+    // SCREEN 7: Role-Specific Workspace (班級管理 vs 我的學習 vs 學校 vs 家長)
+    function setStuTab(t) { state.stuTab = t; renderScreen7(); }
+    function renderScreen7() {
+      document.getElementById('s7-topbar').innerHTML = buildTopBarHtml();
+      document.getElementById('s7-rail').innerHTML = buildRailHtml('space');
+      const box = document.getElementById('s7-content');
+      const r = state.role === 'guest' ? 'teacher' : state.role;
+
+      if (r === 'teacher') {
+        box.innerHTML = `
+          <div class="card flex-between" style="border-left:6px solid var(--role-teacher);">
+            <div><span class="pill pill-teacher">教師專屬空間</span><h1 style="font-size:24px;margin-top:6px;">班級管理：高一忠班・物理</h1></div>
+            <button class="btn btn-teacher" onclick="switchScreen('screen-3')">開啟一般教室</button>
+          </div>
+          <div class="bento-3">
+            <div class="card"><div class="big-num" style="color:var(--accent-live);">26</div><strong>實體出席</strong></div>
+            <div class="card"><div class="big-num" style="color:var(--role-student);">2</div><strong>遠距旁聽</strong></div>
+            <div class="card"><div class="big-num" style="color:var(--role-teacher);">3</div><strong>歷程待審</strong></div>
+          </div>
+        `;
+      } else if (r === 'student') {
+        const pct = Math.round((state.watchedSec / state.totalSec) * 100);
+        const circ = 2 * Math.PI * 34; const dash = circ * (1 - pct / 100);
+        box.innerHTML = `
+          <div class="card flex-between" style="border-left:6px solid var(--role-student);">
+            <div><span class="pill pill-student">學生專屬空間</span><h1 style="font-size:24px;margin-top:6px;">我的學習</h1></div>
+          </div>
+          <div class="tab-strip">
+            <button class="tab-btn ${state.stuTab==='now'?'active':''}" onclick="setStuTab('now')">待辦與補課</button>
+            <button class="tab-btn ${state.stuTab==='history'?'active':''}" onclick="setStuTab('history')">歷史紀錄與電子白板</button>
+            <button class="tab-btn ${state.stuTab==='cal'?'active':''}" onclick="setStuTab('cal')">未來行事曆</button>
+            <button class="tab-btn ${state.stuTab==='portfolio'?'active':''}" onclick="setStuTab('portfolio')">學習檔案（選配）</button>
+          </div>
+          ${state.stuTab === 'now' ? `
+            <div class="card flex-between">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <svg width="80" height="80" viewBox="0 0 84 84"><circle cx="42" cy="42" r="34" fill="none" stroke="#e2e8f0" stroke-width="8"/><circle cx="42" cy="42" r="34" fill="none" stroke="#0369a1" stroke-width="8" stroke-dasharray="${circ}" stroke-dashoffset="${dash}" transform="rotate(-90 42 42)" stroke-linecap="round"/><text x="42" y="48" text-anchor="middle" font-size="16" font-weight="900" fill="#102331">${pct}%</text></svg>
+                <div><strong>第 12 堂補課錄影</strong><div class="muted" style="font-size:13px;">達 80% 完成</div></div>
+              </div>
+              <div style="display:flex;gap:8px;"><button class="btn btn-outline" onclick="state.watchedSec=Math.max(0,state.watchedSec-90);renderScreen7()">↺ 10秒</button><button class="btn btn-student" onclick="state.watchedSec=Math.min(state.totalSec,state.watchedSec+180);renderScreen7()">↻ 10秒</button></div>
+            </div>
+          ` : state.stuTab === 'history' ? `
+            <div class="card flex-between"><div><strong>12/10 物理《大氣壓力》電子白板紀錄</strong><div class="muted" style="font-size:13px;">共 2 頁板書 PDF 與個人作答</div></div><button class="btn btn-student" onclick="openSharedWhiteboard()">檢視板書</button></div>
+          ` : state.stuTab === 'cal' ? `
+            <div class="bento-2"><div class="card"><strong>週四 第 2 節 資訊實作</strong></div><div class="card"><strong>12/23 第三次段考</strong></div></div>
+          ` : `
+            <div class="bento-2">
+              <div class="card" style="border-left:5px solid var(--role-student);"><strong>自我評測與錯題本</strong><div class="muted" style="font-size:13px;">4 題觀念待練習</div></div>
+              <div class="card" style="border-left:5px solid var(--role-teacher);"><strong>自主學習計畫追蹤</strong><div class="muted" style="font-size:13px;">第 8 週・Arduino 氣象站</div></div>
+            </div>
+          `}
+        `;
+      } else if (r === 'school') {
+        box.innerHTML = `
+          <div class="card stack-sm" style="border-left:6px solid var(--role-school);">
+            <span class="pill pill-neutral" style="width:fit-content;">學校行政治理</span>
+            <h1 style="font-size:22px;">全校週課表與可插拔模組開關</h1>
+            <div class="week-grid">
+              <div></div><div class="week-cell" style="background:var(--surface-panel);">一</div><div class="week-cell" style="background:var(--surface-panel);">二</div><div class="week-cell" style="background:var(--surface-panel);">三</div><div class="week-cell" style="background:var(--surface-panel);">四</div><div class="week-cell" style="background:var(--surface-panel);">五</div>
+              <div class="week-cell">第3節</div><div class="week-cell"></div><div class="week-cell"></div><div class="week-cell" style="background:var(--role-teacher);color:#fff;">高一忠</div><div class="week-cell"></div><div class="week-cell"></div>
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div style="max-width:430px;margin:0 auto;" class="stack-md">
+            <div class="card stack-sm" style="border-left:6px solid var(--role-parent);"><span class="pill pill-amber" style="width:fit-content;">家長關懷端</span><strong>林小宇・今日 3 堂課全勤</strong><p class="muted" style="margin:0;font-size:14px;">林老師已核准物理實驗學習報告：能正確推論水氣凝結核原理。</p></div>
+          </div>
+        `;
+      }
+    }
+
+    // Shared Excalidraw-Style Electronic Whiteboard Logic
+    let wbCtx = null;
+    function openSharedWhiteboard() {
+      document.getElementById('wb-backdrop').classList.add('open');
+      renderWbPagesBar();
+      initSharedWb();
+    }
+    function closeWhiteboard() { saveCurrentWbPage(); document.getElementById('wb-backdrop').classList.remove('open'); }
+    function setWbTool(t) {
+      state.wbTool = t;
+      document.getElementById('wb-tool-pen').className = t === 'pen' ? 'btn btn-teacher' : 'btn btn-outline';
+      document.getElementById('wb-tool-laser').className = t === 'laser' ? 'btn btn-warn' : 'btn btn-outline';
+    }
+    function setWbColor(c, btn) { state.wbColor = c; document.querySelectorAll('.pen-dot').forEach(d => d.classList.remove('active')); if (btn) btn.classList.add('active'); }
+    function renderWbPagesBar() {
+      document.getElementById('wb-pages-bar').innerHTML =
+        state.wbPages.map((_, i) => `<button class="btn ${i===state.wbPageIdx?'btn-teacher':'btn-outline'}" style="min-height:36px;padding:0 10px;font-size:12px;" onclick="switchWbPage(${i})">第 ${i+1} 頁</button>`).join('') +
+        `<button class="btn btn-secondary" style="min-height:36px;padding:0 10px;font-size:12px;" onclick="addWbPage()">+ 新增頁</button>`;
+    }
+    function saveCurrentWbPage() {
+      const c = document.getElementById('shared-wb-canvas');
+      if (c && wbCtx) state.wbPages[state.wbPageIdx] = c.toDataURL();
+    }
+    function switchWbPage(idx) { saveCurrentWbPage(); state.wbPageIdx = idx; renderWbPagesBar(); initSharedWb(); }
+    function addWbPage() { saveCurrentWbPage(); state.wbPages.push(null); state.wbPageIdx = state.wbPages.length - 1; renderWbPagesBar(); initSharedWb(); }
+    function clearWbPage() { const c = document.getElementById('shared-wb-canvas'); if (c && wbCtx) { wbCtx.clearRect(0, 0, c.width, c.height); state.wbPages[state.wbPageIdx] = null; } }
+    function exportWhiteboardRecord() { saveCurrentWbPage(); showToast(`已將 ${state.wbPages.length} 頁電子白板存成 PDF／PNG 並歸檔至課堂紀錄`); }
+    function initSharedWb() {
+      const c = document.getElementById('shared-wb-canvas'); if (!c) return;
+      const r = c.getBoundingClientRect(); c.width = Math.max(320, r.width || 800); c.height = 380;
+      wbCtx = c.getContext('2d'); wbCtx.lineCap = 'round'; wbCtx.lineJoin = 'round';
+      const saved = state.wbPages[state.wbPageIdx];
+      if (saved) {
+        const img = new Image(); img.onload = () => wbCtx.drawImage(img, 0, 0); img.src = saved;
+      } else {
+        wbCtx.lineWidth = 4; wbCtx.strokeStyle = '#0f766e';
+        wbCtx.beginPath(); wbCtx.moveTo(60, 220); wbCtx.quadraticCurveTo(220, 70, 420, 170); wbCtx.stroke();
+      }
+      if (c.dataset.bound) return; c.dataset.bound = '1';
+      let draw = false;
+      const pos = e => { const b = c.getBoundingClientRect(); return { x: (e.clientX - b.left) * (c.width / b.width), y: (e.clientY - b.top) * (c.height / b.height) }; };
+      c.addEventListener('pointerdown', e => {
+        draw = true; const p = pos(e);
+        wbCtx.lineWidth = state.wbTool === 'laser' ? 6 : 4;
+        wbCtx.strokeStyle = state.wbTool === 'laser' ? 'rgba(220,38,38,0.85)' : state.wbColor;
+        wbCtx.beginPath(); wbCtx.moveTo(p.x, p.y);
+      });
+      c.addEventListener('pointermove', e => { if (!draw) return; const p = pos(e); wbCtx.lineTo(p.x, p.y); wbCtx.stroke(); });
+      window.addEventListener('pointerup', () => {
+        if (draw && state.wbTool === 'laser') { setTimeout(() => showToast('雷射筆軌跡已自動淡出'), 800); }
+        draw = false;
+      });
+    }
+
+    function openCrossClassModal() {
+      openModal(`<div class="flex-between"><strong>班班相聯（獨立聯邦橋接）</strong><button class="btn btn-outline" onclick="closeModal()">關閉</button></div><div style="text-align:center;" class="stack-sm"><strong>教室 ID：1234 5678｜密碼：PXPXP999SS</strong><span class="pill pill-teacher" style="margin:0 auto;">兩班斷線各自繼續課程</span></div>`);
+    }
+
+    renderActiveScreen();
+  </script>
+</body>
+</html>

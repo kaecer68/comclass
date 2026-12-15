@@ -20,11 +20,16 @@ import { TeacherImpactPage } from './pages/teacher/TeacherImpactPage.js';
 import { ImpactVerifyPage } from './pages/ImpactVerifyPage.js';
 import { TeacherSessionsPage } from './pages/teacher/TeacherSessionsPage.js';
 import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage.js';
+import { TeacherCommunityPage } from './pages/teacher/TeacherCommunityPage.js';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage.js';
 import { StudentCoursesPage } from './pages/student/StudentCoursesPage.js';
 import { StudentPreClassPage } from './pages/student/StudentPreClassPage.js';
 import { StudentReviewPage } from './pages/student/StudentReviewPage.js';
 import { StudentPortfolioPage } from './pages/student/StudentPortfolioPage.js';
+import { StudentCommunityPage } from './pages/student/StudentCommunityPage.js';
+import { StudentContentPage } from './pages/student/StudentContentPage.js';
+import { StudentHistoryPage } from './pages/student/StudentHistoryPage.js';
+import { StudentCalendarPage } from './pages/student/StudentCalendarPage.js';
 import { ParentDashboardPage } from './pages/parent/ParentDashboardPage.js';
 import { ParentReportsPage } from './pages/parent/ParentReportsPage.js';
 import { RemoteJoinPage } from './pages/RemoteJoinPage.js';
@@ -110,6 +115,14 @@ export function App() {
         }
       />
       <Route
+        path="/teacher/community"
+        element={
+          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+            <TeacherCommunityPage />
+          </RoleGuard>
+        }
+      />
+      <Route
         path="/teacher/lessons"
         element={
           <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
@@ -164,6 +177,38 @@ export function App() {
         element={
           <RoleGuard allowedRoles={['student']}>
             <StudentDashboardPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/student/community"
+        element={
+          <RoleGuard allowedRoles={['student']}>
+            <StudentCommunityPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/student/content"
+        element={
+          <RoleGuard allowedRoles={['student']}>
+            <StudentContentPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/student/history"
+        element={
+          <RoleGuard allowedRoles={['student']}>
+            <StudentHistoryPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/student/calendar"
+        element={
+          <RoleGuard allowedRoles={['student']}>
+            <StudentCalendarPage />
           </RoleGuard>
         }
       />

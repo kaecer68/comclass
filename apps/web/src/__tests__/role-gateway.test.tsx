@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { UserRole } from '@comclass/contracts';
 import { AuthContext } from '../lib/auth-context.js';
@@ -33,7 +33,7 @@ function LocationProbe() {
 }
 
 describe('role-gated workspace', () => {
-  it('renders the role shell navigation for teachers', () => {
+  it('renders the role shell navigation for teachers', async () => {
     render(
       <MemoryRouter initialEntries={['/teacher']}>
         <AuthContext.Provider value={authValue('teacher')}>
@@ -45,8 +45,16 @@ describe('role-gated workspace', () => {
     );
 
     expect(screen.getByText('teacher workspace')).toBeInTheDocument();
-    expect(screen.getByText('教案庫')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '登出' })).toBeInTheDocument();
+    // R1 Icon Rail：四個導覽項目（視覺規格 §2.7；Rail 與 Tab Bar 兩處共用同一資料表）
+    expect(screen.getAllByRole('link', { name: '首頁' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: '進班交流' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: '內容生態' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: '班級管理' }).length).toBeGreaterThan(0);
+    // 帳號選單（登出在選單內）
+    fireEvent.click(
+      screen.getByRole('button', { name: /個人帳號管理與身分切換/ }),
+    );
+    expect(screen.getByRole('menuitem', { name: '登出' })).toBeInTheDocument();
   });
 
   it('shows a verification state while auth is loading', () => {
@@ -119,11 +127,15 @@ describe('role-gated workspace', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('教師／學校登入')).toBeInTheDocument();
-    expect(screen.getByText('學生進班')).toBeInTheDocument();
-    expect(screen.getByText('教室投影畫面配對')).toBeInTheDocument();
-    expect(screen.getByText('家長登入')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '匿名進班（免登入）' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '教師登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '學生登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '家長登入' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '學校行政' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeInTheDocument();
+    // R1 首頁主標（E2E 錨點）
+    expect(
+      screen.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),
+    ).toBeInTheDocument();
   });
 
   it('redirects authenticated visitors from landing to their workspace', () => {

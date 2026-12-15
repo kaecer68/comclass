@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { Button, useToast } from '@comclass/ui';
 import type { AdminOverview, AdminUser, ParentLink } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { useAuth } from '../../lib/auth-context.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { Card } from '../../components/ui/Card.js';
 import { LINK_STATUS_LABELS } from '../../lib/status-labels.js';
 
 const ROLE_LABELS: Record<AdminUser['role'], string> = {
@@ -98,11 +99,11 @@ export function SchoolUsersPage() {
   return (
     <RoleShell>
       <div className="grid gap-4">
-        <GlassPanel className="rounded-3xl p-6">
+        <Card>
           <p className="text-sm font-bold text-accent-primary">學校工作台</p>
           <h1 className="mt-1 text-3xl font-bold">人員、角色與親子綁定</h1>
-        </GlassPanel>
-        <GlassPanel className="rounded-2xl p-5">
+        </Card>
+        <Card>
           <h2 className="text-xl font-bold">建立帳號</h2>
           <form
             className="mt-3 grid gap-3 md:grid-cols-5"
@@ -157,8 +158,8 @@ export function SchoolUsersPage() {
               {busyId === 'create' ? '建立中…' : '建立帳號'}
             </Button>
           </form>
-        </GlassPanel>
-        <GlassPanel className="rounded-2xl p-5">
+        </Card>
+        <Card>
           <h2 className="text-xl font-bold">人員</h2>
           <div className="mt-3 grid gap-2">
             {(overview?.users ?? []).map((user) => (
@@ -183,8 +184,8 @@ export function SchoolUsersPage() {
               </div>
             ))}
           </div>
-        </GlassPanel>
-        <GlassPanel className="rounded-2xl p-5">
+        </Card>
+        <Card>
           <h2 className="text-xl font-bold">親子綁定審核</h2>
           {links.length === 0 ? (
             <p className="mt-3 text-sm text-text-secondary">目前沒有親子綁定申請。</p>
@@ -215,7 +216,7 @@ export function SchoolUsersPage() {
               </div>
             ))}
           </div>
-        </GlassPanel>
+        </Card>
       </div>
     </RoleShell>
   );

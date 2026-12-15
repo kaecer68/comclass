@@ -108,8 +108,15 @@ describe('student and parent portals', () => {
 
     expect(await screen.findByText('現在進行中')).toBeInTheDocument();
     expect(screen.getAllByText('密度與浮力').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: '立即進入課堂' })).toBeInTheDocument();
-    expect(screen.getByText(/現在最重要的是進入課堂/)).toBeInTheDocument();
+    expect(screen.getByText('學生工作台')).toBeInTheDocument();
+    // 學生視角：光暈在「進入課堂」，「立即開課」保留翻轉小老師入口
+    expect(
+      screen.getByRole('button', { name: '進入課堂（已修課直接進班）' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '立即開課（翻轉小老師）' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('今日課程')).toBeInTheDocument();
   });
 
   it('shows only approved parent child summaries', async () => {

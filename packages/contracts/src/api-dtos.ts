@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LessonASTSchema } from './lesson-ast.js';
 import { NodeRoleSchema, SessionStatusSchema } from './ws-protocol.js';
+import { SessionAuditPolicySchema, SessionDeliveryModeSchema } from './m7-8.js';
 
 export const ContentLicenseSchema = z.enum([
   'cc_by',
@@ -243,6 +244,8 @@ export const CreateSessionSchema = z.object({
   courseId: z.string().uuid().optional(),
   scheduledAt: z.string().datetime().optional(),
   startMode: z.enum(['live', 'pre_class', 'scheduled']).default('live'),
+  deliveryMode: SessionDeliveryModeSchema.default('general'),
+  auditPolicy: SessionAuditPolicySchema.default('enrolled_only'),
 });
 
 export const SessionGroupInputSchema = z.object({
@@ -350,6 +353,9 @@ export const SessionCreationResponseSchema = z.object({
   participantId: z.string().min(1),
   status: SessionStatusSchema,
   activeBlockId: z.string().min(1).nullable(),
+  deliveryMode: SessionDeliveryModeSchema.optional(),
+  auditPolicy: SessionAuditPolicySchema.optional(),
+  auditCode: z.string().regex(/^[0-9]{6}$/).nullable().optional(),
 });
 
 export const PreClassOptionCountSchema = z.object({
