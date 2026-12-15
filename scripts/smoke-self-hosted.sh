@@ -27,6 +27,7 @@ S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)
 CORS_ORIGIN=http://127.0.0.1:${HTTP_PORT}
 CLAMAV_HOST=clamav
 CLAMAV_PORT=3310
+CLAMAV_PLATFORM=linux/amd64
 EOF
 fi
 

@@ -103,7 +103,7 @@ docker compose --env-file deploy/self-hosted/.env \
   -f deploy/self-hosted/docker-compose.yml --profile scan up -d
 ```
 
-Community attachments and voice messages require ClamAV; in production the worker fails fast when `CLAMAV_HOST` is unset. The self-hosted env example sets `COMPOSE_PROFILES=scan` and `CLAMAV_HOST=clamav`. Ready media assets expire after `MEDIA_RETENTION_DAYS` (default 30); community attachments expire after 365 days; the worker removes expired and orphaned objects hourly.
+Community attachments and voice messages require ClamAV; in production the worker fails fast when `CLAMAV_HOST` is unset. The self-hosted env example sets `COMPOSE_PROFILES=scan` and `CLAMAV_HOST=clamav`. The official ClamAV image is `linux/amd64`; Apple Silicon hosts run it with OrbStack/Rosetta via `CLAMAV_PLATFORM=linux/amd64` (compose default). Ready media assets expire after `MEDIA_RETENTION_DAYS` (default 30); community attachments expire after 365 days; the worker removes expired and orphaned objects hourly.
 
 Set `MEDIA_REQUIRE_REVIEW=true` to keep processed assets in `moderation_status=pending` until a teacher calls `POST /api/v1/media/:id/moderation` with `{"decision":"approved"}` or `{"decision":"rejected","reason":"..."}`. Pending and rejected assets do not expose a download URL.
 
