@@ -207,8 +207,8 @@ export type RecommendedLessonQuery = z.infer<typeof RecommendedLessonQuerySchema
 
 export const RecommendedLessonLiveSessionSchema = z.object({
   sessionId: z.string().uuid(),
-  status: z.enum(['pre_class', 'live', 'paused']),
-  deliveryMode: z.enum(['general', 'online']),
+  status: z.literal('live'),
+  deliveryMode: z.literal('online'),
   auditPolicy: z.enum(['public', 'code_required']),
   auditRequired: z.boolean(),
 });

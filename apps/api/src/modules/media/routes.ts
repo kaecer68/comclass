@@ -124,7 +124,9 @@ export function registerMediaRoutes(
 
   app.get('/api/v1/media/:id', async (request, reply) => {
     const media = requireMedia(deps.media);
-    const auth = await requireSessionAuth(request, deps.jwtSecret);
+    const auth = await requireSessionAuth(request, deps.jwtSecret, undefined, {
+      allowObserver: true,
+    });
     const params = MediaParamsSchema.safeParse(request.params);
     if (!params.success) {
       return reply
@@ -135,6 +137,14 @@ export function registerMediaRoutes(
     if (!asset) throw new AppError('NOT_FOUND', '找不到媒體資產', 404);
     if (asset.sessionId !== auth.sessionId) {
       throw new AppError('FORBIDDEN', '無權讀取此媒體', 403);
+    }
+    if (
+      auth.nodeRole === 'observer' &&
+      (asset.status !== 'ready' ||
+        asset.moderationStatus !== 'approved' ||
+        asset.purpose !== 'attachment')
+    ) {
+      throw new AppError('FORBIDDEN', '旁聽者僅可讀取已審核的課堂附件', 403);
     }
 
     return reply.send({
@@ -147,7 +157,7 @@ export function registerMediaRoutes(
           ? await media.createDownload(asset.s3Key)
           : null,
       exifStripped: asset.exifStripped,
-      coarseGps: asset.coarseGpsJson,
+      coarseGps: auth.nodeRole === 'observer' ? null : asset.coarseGpsJson,
       moderationStatus: asset.moderationStatus,
       moderationReason: asset.moderationReason,
       retentionPolicy: asset.retentionPolicy,

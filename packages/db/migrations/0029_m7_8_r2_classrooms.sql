@@ -77,7 +77,7 @@ AS $$
   JOIN lessons l ON l.id = s.lesson_id AND l.org_id = s.org_id
   WHERE s.lesson_id = ANY(COALESCE(p_lesson_ids, '{}'::uuid[]))
     AND l.visibility = 'public'
-    AND s.status IN ('pre_class', 'live', 'paused')
+    AND s.status = 'live'
     AND s.delivery_mode = 'online'
     AND s.audit_policy IN ('public', 'code_required')
   ORDER BY s.started_at DESC NULLS LAST

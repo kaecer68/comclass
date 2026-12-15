@@ -331,7 +331,7 @@ export function registerM78Routes(
         const liveResult = await tx.execute<{
           session_id: string;
           lesson_id: string;
-          status: 'pre_class' | 'live' | 'paused';
+          status: 'live';
           delivery_mode: 'online';
           audit_policy: 'public' | 'code_required';
           started_at: string | null;
@@ -347,11 +347,9 @@ export function registerM78Routes(
           startedAt: row.started_at ? new Date(row.started_at) : null,
         }));
 
-        const statusRank: Record<string, number> = { live: 0, paused: 1, pre_class: 2 };
         const liveByLesson = new Map<string, (typeof liveRows)[number]>();
         for (const row of liveRows) {
-          const current = liveByLesson.get(row.lessonId);
-          if (!current || (statusRank[row.status] ?? 9) < (statusRank[current.status] ?? 9)) {
+          if (!liveByLesson.has(row.lessonId)) {
             liveByLesson.set(row.lessonId, row);
           }
         }
@@ -399,16 +397,15 @@ export function registerM78Routes(
             matchReason,
             matchLabel,
             updatedAt: row.updatedAt.toISOString(),
-            liveSession:
-              live && (live.status === 'pre_class' || live.status === 'live' || live.status === 'paused')
-                ? {
-                    sessionId: live.id,
-                    status: live.status,
-                    deliveryMode: live.deliveryMode,
-                    auditPolicy: live.auditPolicy as 'public' | 'code_required',
-                    auditRequired: live.auditPolicy === 'code_required',
-                  }
-                : null,
+            liveSession: live
+              ? {
+                  sessionId: live.id,
+                  status: 'live' as const,
+                  deliveryMode: 'online' as const,
+                  auditPolicy: live.auditPolicy,
+                  auditRequired: live.auditPolicy === 'code_required',
+                }
+              : null,
           })),
         };
       },

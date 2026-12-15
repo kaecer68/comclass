@@ -1,7 +1,8 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
-import { createDb, mediaAssets, users, withTenantContext } from '@comclass/db';
+import { createDb, mediaAssets, sessions, users, withTenantContext } from '@comclass/db';
 import { signToken } from '../modules/auth/jwt.js';
 
 const SECRET = 'test-secret-must-be-at-least-32-chars!!';
@@ -269,6 +270,97 @@ describe('M7.8 R2：共用白板、旁聽唯讀、匯出歸檔與推薦公開課
     });
     expect(exportsRes.json().exports[0].downloadUrl).toContain('signed=1');
 
+    // 旁聽者讀取媒體：僅同課堂 ready + approved + attachment 放行且遮罩 coarseGps
+    const obsToken = auditRes.json().wsToken;
+    const ho = { authorization: `Bearer ${obsToken}` };
+    async function seedMedia(overrides: Partial<typeof mediaAssets.$inferInsert> = {}) {
+      const rows = await withTenantContext(db, { orgId: a.user.orgId, userId: null }, (tx) =>
+        tx
+          .insert(mediaAssets)
+          .values({
+            orgId: a.user.orgId,
+            sessionId: live.sessionId,
+            originalKey: `quarantine/test/${stamp}-${Math.random()}`,
+            s3Key: `media/${stamp}-${Math.random()}.png`,
+            mimeType: 'image/png',
+            sizeBytes: 512,
+            status: 'ready',
+            moderationStatus: 'approved',
+            purpose: 'attachment',
+            coarseGpsJson: { lat: 25.03, lng: 121.56 },
+            ...overrides,
+          })
+          .returning({ id: mediaAssets.id }),
+      );
+      return rows[0]!.id;
+    }
+
+    const approvedAttachmentId = await seedMedia();
+    const obsApproved = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${approvedAttachmentId}`,
+      headers: ho,
+    });
+    expect(obsApproved.statusCode).toBe(200);
+    expect(obsApproved.json()).toMatchObject({
+      id: approvedAttachmentId,
+      status: 'ready',
+      moderationStatus: 'approved',
+      coarseGps: null,
+    });
+    expect(obsApproved.json().url).toContain('signed=1');
+
+    const teacherApproved = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${approvedAttachmentId}`,
+      headers: { authorization: `Bearer ${live.wsToken}` },
+    });
+    expect(teacherApproved.statusCode).toBe(200);
+    expect(teacherApproved.json().coarseGps).toEqual({ lat: 25.03, lng: 121.56 });
+
+    const pendingModId = await seedMedia({ moderationStatus: 'pending' });
+    const obsPendingMod = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${pendingModId}`,
+      headers: ho,
+    });
+    expect(obsPendingMod.statusCode).toBe(403);
+
+    const notReadyId = await seedMedia({ status: 'pending', s3Key: null });
+    const obsNotReady = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${notReadyId}`,
+      headers: ho,
+    });
+    expect(obsNotReady.statusCode).toBe(403);
+
+    const obsExport = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${pdfAssetId}`,
+      headers: ho,
+    });
+    expect(obsExport.statusCode).toBe(403);
+
+    const otherSessionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: ha,
+      payload: {
+        lessonId: lesson.id,
+        courseId: course.id,
+        startMode: 'live',
+        deliveryMode: 'general',
+      },
+    });
+    expect(otherSessionRes.statusCode).toBe(201);
+    const crossSessionAssetId = await seedMedia({ sessionId: otherSessionRes.json().sessionId });
+    const obsCrossSession = await app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${crossSessionAssetId}`,
+      headers: ho,
+    });
+    expect(obsCrossSession.statusCode).toBe(403);
+
     // 乙校公開教案：同學科＋同學段＋受限旁聽線上課，應排在推薦第一筆
     const bCourse = await app.inject({
       method: 'POST',
@@ -337,6 +429,114 @@ describe('M7.8 R2：共用白板、旁聽唯讀、匯出歸檔與推薦公開課
     });
     // 已參與過的甲校教案不重複推薦
     expect(items.some((item: { lessonId: string }) => item.lessonId === lesson.id)).toBe(false);
+
+    // pre_class 與 paused 課堂不得出現在推薦 liveSession（避免前端呼叫 /audit 403）
+    const earthCourse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/courses',
+      headers: ha,
+      payload: { name: '國一地球科學班', subject: '地球科學', gradeBand: '國中', academicTerm: '115上' },
+    });
+    const preLesson = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: hb,
+      payload: {
+        title: '乙校備課中公開課',
+        subject: '地球科學',
+        gradeBand: '國中',
+        visibility: 'public',
+        ast: presentationAst('01940000-0000-7000-8000-0000000000b4', '備課中'),
+      },
+    });
+    const preSession = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: hb,
+      payload: {
+        lessonId: preLesson.json().id,
+        courseId: bCourse.json().id,
+        startMode: 'pre_class',
+        deliveryMode: 'online',
+        auditPolicy: 'public',
+      },
+    });
+    expect(preSession.statusCode).toBe(201);
+
+    const pausedLesson = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: hb,
+      payload: {
+        title: '乙校暫停公開課',
+        subject: '地球科學',
+        gradeBand: '國中',
+        visibility: 'public',
+        ast: presentationAst('01940000-0000-7000-8000-0000000000b5', '暫停'),
+      },
+    });
+    const pausedSession = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: hb,
+      payload: {
+        lessonId: pausedLesson.json().id,
+        courseId: bCourse.json().id,
+        startMode: 'live',
+        deliveryMode: 'online',
+        auditPolicy: 'public',
+      },
+    });
+    expect(pausedSession.statusCode).toBe(201);
+    await withTenantContext(db, { orgId: b.user.orgId, userId: null }, (tx) =>
+      tx
+        .update(sessions)
+        .set({ status: 'paused' })
+        .where(eq(sessions.id, pausedSession.json().sessionId)),
+    );
+
+    const directNonLive = await db.execute(
+      sql`SELECT session_id FROM list_public_live_sessions_for_lessons(ARRAY[${preLesson.json().id}::uuid, ${pausedSession.json().lessonId ?? pausedLesson.json().id}::uuid])`,
+    );
+    expect(directNonLive.rows).toEqual([]);
+
+    // 以無修課／無歷史的新學生查詢：同分依 updatedAt DESC，最新建立的 pre_class／paused 公開教案必在前列且 liveSession 為 null
+    const freshStuRows = await withTenantContext(db, { orgId: a.user.orgId, userId: null }, (tx) =>
+      tx
+        .insert(users)
+        .values({
+          orgId: a.user.orgId,
+          email: `r2-fresh-${stamp}@edu.tw`,
+          displayName: '甲校新學生',
+          role: 'student',
+        })
+        .returning(),
+    );
+    const freshToken = await signToken(
+      { sub: freshStuRows[0]!.id, orgId: a.user.orgId, role: 'student' },
+      SECRET,
+    );
+    const freshEnroll = await app.inject({
+      method: 'POST',
+      url: '/api/v1/courses/enroll-by-code',
+      headers: { authorization: `Bearer ${freshToken}` },
+      payload: { enrollCode: earthCourse.json().enrollCode },
+    });
+    expect(freshEnroll.statusCode).toBe(200);
+    const recNonLive = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me/recommended-lessons?limit=10',
+      headers: { authorization: `Bearer ${freshToken}` },
+    });
+    expect(recNonLive.statusCode).toBe(200);
+    const nonLiveItems = recNonLive.json().items;
+    expect(nonLiveItems.find((item: { lessonId: string }) => item.lessonId === preLesson.json().id))
+      .toMatchObject({ liveSession: null });
+    expect(nonLiveItems.find((item: { lessonId: string }) => item.lessonId === pausedLesson.json().id))
+      .toMatchObject({ liveSession: null });
+    for (const item of nonLiveItems) {
+      if (item.liveSession) expect(item.liveSession.status).toBe('live');
+    }
 
     // 關閉 ai_tutor 模組開關後，推薦端點回空清單
     const disableAi = await app.inject({
