@@ -19,7 +19,7 @@
 - [x] **Task 8 家長手機端 `/parent/reports`**：390px 手機優先；`parent_digest` off 不載入 API、不顯示報告內容；孩子切換（單一孩子仍顯示姓名）、本週探究主題／代表作品（含「課堂共用作品」標示）／進步亮點；僅 `transparency` 存在才渲染「AI 協作透明度」卡（隱藏時 DOM 無卡片與「已隱藏」字樣）；全頁無 `EVALUATIVE_TERMS`。RTL 4 項通過。
 - [x] **Task 9 學生端 `/student/portfolio`**：`useModuleFlags`＋`<ModuleGate flag="portfolioDraft">` 把關，off 不呼叫 `/me/portfolio`、不渲染歷程內容；僅顯示已發布歷程（摘要／探究主題／代表作品／`sharedClassWorks` 課堂共用作品／反思／補課完成度／規準評量）與已發布匯出檔列表、重新整理與簽名 URL 下載。RTL 3 項通過。
 - [x] **Task 10 學校治理總覽 `/school/portfolios`**：改接 `GET /api/v1/admin/portfolios/overview`（後端 `requireOrgAdmin`，教師 403）；顯示草稿／已核准待發布／已發布統計卡與課堂待審清單、前往教師審核連結；側邊欄更名「學習歷程治理」。RTL 2 項通過。
-- [x] **Task 12 全量 E2E、五載具截圖與視覺／無障礙複核**：新增 `tests/e2e/m8a-portfolio.spec.ts`（SQL 播種三類 draft，驗證未核准 0 洩漏、核准→發布、家長／學生僅見已發布、透明度隱藏無卡片、兩旗標 off 隱藏、學校治理統計）；四頁 × 390/680/820/1180/1440 共 **20 張截圖**存 `docs/design/m8a-screenshots/`；`M8A_VISUAL_METRICS` **20/20 零水平溢位、WCAG 2.1 AA 逐文字節點對比 0 違規**（修復 `SpaceChips` 選中態疊於 canvas 對比 4.45:1 → 白底 5.47:1）；補列 `docs/ux-glossary-zh-tw.md` §14；產出 `docs/design/2026-12-15-m8a-visual-review.md`（§7 預留 M4 實作後視覺審查由主控後續嘗試）。
+- [x] **Task 12 全量 E2E、五載具截圖與視覺／無障礙複核**：新增 `tests/e2e/m8a-portfolio.spec.ts`（SQL 播種三類 draft，驗證未核准 0 洩漏、核准→發布、家長／學生僅見已發布、透明度隱藏無卡片、兩旗標 off 隱藏、學校治理統計）；四頁 × 390/680/820/1180/1440 共 **20 張截圖**存 `docs/design/m8a-screenshots/`；`M8A_VISUAL_METRICS` **20/20 零水平溢位、WCAG 2.1 AA 逐文字節點對比 0 違規**（修復 `SpaceChips` 選中態疊於 canvas 對比 4.45:1 → 白底 5.47:1）；補列 `docs/ux-glossary-zh-tw.md` §14；產出 `docs/design/2026-12-15-m8a-visual-review.md`；M4 實作後視覺複核（`docs/design/2026-12-15-m8a-m4-review.md`）指出之 2 P1（school-820 清單逐字斷行、390px 頂列品牌字擠壓裁切）與 4 P2（下拉省略號、匯出鍵邊框、家長卡 `max-w-3xl`、品牌折行）已全部修正並重拍 20 張截圖複驗通過。
 
 ## 切片 1 完成驗證（2026-12-15）
 
@@ -41,13 +41,13 @@
 - `pnpm lint`：PASS（0 錯誤、0 硬編碼色碼、0 linear 緩動）
 - `pnpm --filter @comclass/web test`：PASS（25 檔 / 177 tests，含新增 M8A 18 tests）
 - `pnpm test --force`：PASS（16/16 tasks，0 cached：contracts 47、db 14、api 134、worker 46、web 177、realtime 33+2 skip、whiteboard-sync 8、ui 3、offline-sync 6）
-- `pnpm --filter @comclass/web build`：PASS（主入口 112.24 KB < 800 KB；最大 chunk 701.35 KB < 1 MiB；M8A 四頁 chunk 4.12–17.45 KB）
-- `pnpm test:e2e`：PASS（21/21：Chromium 20＋WebKit FCP 1，WebKit FCP 185.0ms；`M8A_VISUAL_METRICS` 20/20 `scrollWidth === clientWidth` 且 `contrastViolations: []`）
+- `pnpm --filter @comclass/web build`：PASS（M4 修正後主入口 112.30 KB < 800 KB；最大 chunk 701.35 KB < 1 MiB；M8A 四頁 chunk 4.20–17.70 KB）
+- `pnpm test:e2e`：PASS（21/21：Chromium 20＋WebKit FCP 1，WebKit FCP 214.0ms；`M8A_VISUAL_METRICS` 20/20 `scrollWidth === clientWidth` 且 `contrastViolations: []`）
 - 全量 E2E 重拍之 `docs/design/r2-screenshots/` 已以 `git restore` 還原，本分支不更動 R2 截圖。
 
 ## 未解風險／待後續
 
-- M4 實作後視覺審查尚未執行（預留於 `docs/design/2026-12-15-m8a-visual-review.md` §7，由主控後續嘗試；若遭 429／輸出過濾阻擋依 R2 §10 先例如實記錄）。
+- M4 實作後視覺審查已完成（3 頁 PASS、學校頁 FAIL→2 P1＋4 P2 已全數修正複驗通過，詳見 `docs/design/2026-12-15-m8a-m4-review.md` 與 `2026-12-15-m8a-visual-review.md` §7）。
 - E2E 未啟動 worker 容器，匯出產檔由 Slice 1 worker 測試覆蓋，前端下載流程由 RTL mock 測試覆蓋。
 - H2 跨學期圖表與教育部摘要 v1 官方欄位對齊列後續切片。
 - 本地測試 DB 非空時，既有 API 測試會持續累積 organization，長期可能再次拖慢 `retention.test.ts`；CI 全新 DB 不受影響。

@@ -4,7 +4,7 @@
 > **對應規格**：[2026-12-15-m8a-visual-spec.md](./2026-12-15-m8a-visual-spec.md)｜[UI/UX SSOT](./2026-12-15-ui-ux-ssot.md)｜[R2 視覺規格](./2026-12-15-r2-visual-spec.md)｜[台灣教育現場用語對照表](../ux-glossary-zh-tw.md)
 > **契約依據**：`packages/contracts/src/m8a.ts`、`apps/api/src/modules/artifacts/routes.ts`、`apps/api/src/modules/m7-8/routes.ts`
 > **執行者**：M8A 切片 2 前端實作 worker（`kimi-coding/kimi-for-coding`，接手前一位因 402 中斷之未提交實作並補齊修復）
-> **狀態**：Tasks 7–10、12 前端實作、RTL 測試、五載具 E2E 實拍與自動化驗收完成；**§7 M4 實作後視覺審查預留由主控後續嘗試**。
+> **狀態**：Tasks 7–10、12 前端實作、RTL 測試、五載具 E2E 實拍與自動化驗收完成；**M4 實作後視覺複核完成（3 頁 PASS、學校頁 2 P1＋4 P2 已全部修正並複驗通過，見 §7）**。
 
 ---
 
@@ -19,8 +19,8 @@
 | ESLint（含視覺紅線） | `pnpm lint` | **PASS**（0 error；0 硬編碼色碼、0 linear 緩動） |
 | 前端單元測試 | `pnpm --filter @comclass/web test` | **PASS**（25 檔 / **177 / 177**，含新增 M8A 18 項） |
 | 全量測試（0 cached） | `pnpm test --force` | **PASS**（16/16 tasks，見 §1.1） |
-| 前端 Production Build | `pnpm --filter @comclass/web build` | **PASS**（主入口 **112.24 KB** < 800 KB；最大單一 chunk **701.35 KB** < 1 MiB） |
-| Playwright E2E | `pnpm test:e2e` | **21 / 21 PASS**（Chromium 20 項＋WebKit FCP 1 項；WebKit 冷啟動 FCP **185.0 ms**） |
+| 前端 Production Build | `pnpm --filter @comclass/web build` | **PASS**（主入口 **112.30 KB** < 800 KB；最大單一 chunk **701.35 KB** < 1 MiB） |
+| Playwright E2E | `pnpm test:e2e` | **21 / 21 PASS**（Chromium 20 項＋WebKit FCP 1 項；WebKit 冷啟動 FCP **214.0 ms**；M4 修正後重跑） |
 
 ### 1.1 `pnpm test --force` 各套件結果（0 cached）
 
@@ -41,11 +41,11 @@
 
 | Chunk | 大小（minified） | Gzip | 載入時機 |
 | --- | --- | --- | --- |
-| **主入口 `index-*.js`** | **112.24 KB**（< 800 KB） | 33.60 KB | 首屏 eager |
-| `TeacherPortfoliosPage-*.js` | 17.45 KB | 5.56 KB | 進入 `/teacher/portfolios` |
+| **主入口 `index-*.js`** | **112.30 KB**（< 800 KB） | 33.62 KB | 首屏 eager |
+| `TeacherPortfoliosPage-*.js` | 17.70 KB | 5.68 KB | 進入 `/teacher/portfolios` |
 | `StudentPortfolioPage-*.js` | 8.17 KB | 2.59 KB | 進入 `/student/portfolio` |
-| `ParentReportsPage-*.js` | 7.42 KB | 2.36 KB | 進入 `/parent/reports` |
-| `SchoolPortfoliosPage-*.js` | 4.12 KB | 1.69 KB | 進入 `/school/portfolios` |
+| `ParentReportsPage-*.js` | 7.43 KB | 2.37 KB | 進入 `/parent/reports` |
+| `SchoolPortfoliosPage-*.js` | 4.20 KB | 1.71 KB | 進入 `/school/portfolios` |
 | 全專案最大 chunk `index-*.js`（mermaid core） | **701.35 KB**（< 1 MiB） | 171.98 KB | 僅 Excalidraw 文字轉圖表動態載入 |
 
 ---
@@ -114,15 +114,29 @@
 
 ---
 
-## 7. M4 實作後視覺審查（預留章節，待主控執行）
+## 7. M4 實作後視覺複核與修正紀錄（2026-12-15）
 
-> **狀態：尚未執行 M4 視覺審查。**
-> 依任務分工，本節預留由主控後續嘗試派遣 `minimax-cn/MiniMax-M4` 進行實作後視覺審查；本 worker **未派遣 M4，亦不假造任何 M4 審查結論**。
-> 若 M4 遭遇 429 額度上限或供應商輸出過濾阻擋，請依 R2 §10 先例如實記錄供應商原始錯誤，並以本報告 §1–§5 的「Playwright 五載具實拍＋瀏覽器端 WCAG 2.1 AA 逐文字節點掃描＋影像檢視」作為替代驗證證據。
+### 7.1 M4 審查結果摘要
 
-### 7.1 本輪 worker 影像檢視紀錄（非 M4 結論）
+主控派遣 `minimax-cn/MiniMax-M4` 依 20 張首屏實拍對照 M8A 視覺規格完成審查，全文見 [2026-12-15-m8a-m4-review.md](./2026-12-15-m8a-m4-review.md)：
 
-- 已實際檢視 `teacher-390.png`、`teacher-1180.png`、`teacher-1440.png`、`parent-390.png`、`parent-1180.png`、`student-390.png`、`student-1180.png`、`school-390.png`、`school-1180.png`：
-  - 四頁皆為淺色 Light Studio，角色左框線、徽章與選中態一致（教師青綠、家長暖琥珀、學生深海藍、學校石板灰）。
-  - 390px 下課堂下拉、三類草案卡、家長報告卡、統計卡與課堂清單皆單欄堆疊，文字正常換行，無截斷或重疊；已發布卡無編輯／退回按鈕。
-  - 1180px／1440px 下教師三欄草案卡、家長三欄透明度數字卡與學校三欄統計卡對齊整齊，層級清楚。
+- **總評**：`/teacher/portfolios`、`/parent/reports`、`/student/portfolio` 與跨頁一致性 **PASS**；`/school/portfolios` **FAIL**。
+- **問題統計**：P0 = 0、P1 = 2、P2 = 4。
+
+### 7.2 P1／P2 修正對照
+
+| # | 等級 | M4 指出問題 | 修正作法（影響檔案） | 複驗結果 |
+| --- | --- | --- | --- | --- |
+| 1 | P1 | `school-820` 課堂清單標題被右側膠囊壓成窄欄逐字斷行、日期斷三行 | 課堂列單排斷點由 `md:`（768px）延後至 `lg:grid-cols-[1fr_auto]`（1024px），680／820px 改為標題日期在上、狀態膠囊列在下；四顆膠囊加 `whitespace-nowrap` 確保整顆換行不斷字（`SchoolPortfoliosPage.tsx`） | `school-820.png` 標題與日期單行完整顯示，膠囊整列排於下方；680／1180／1440 無逐字斷行、無溢位 |
+| 2 | P1（含 P2 品牌折行） | `school-390` 頂列品牌字「班聯網」被壓成直排三行並裁切；`parent-390` 品牌字折兩行 | `TopBar.tsx` 品牌連結加 `min-w-12 shrink-0`，品牌文字改 `hidden whitespace-nowrap sm:inline`：`<640px` 僅顯示 40×40「聯」品牌圖示（保留 `aria-label="班聯網首頁"` 與 >=48px 熱區），`>=640px` 顯示完整「班聯網」單行文字；右側 `AccountMenu` 頭像／姓名／身分徽章完整保留 | `school-390.png`、`parent-390.png`、`teacher-390.png`、`student-390.png` 頂列皆單行置中、不越過 64px header 底線；680px 完整品牌字單行不折行 |
+| 3 | P2 | `teacher-390` 課堂下拉文字截斷無省略號 | `<select>` 改 `appearance-none truncate pr-10`＋右側 `ChevronDown` 圖示，並加 `title` 顯示完整課堂名稱（`TeacherPortfoliosPage.tsx`） | `teacher-390.png` 長課堂名顯示為「…潮間…」省略號，下拉箭頭清楚不遮字 |
+| 4 | P2 | 匯出 ghost 按鈕無邊框、像純文字 | 四格式匯出與「匯出紀錄」按鈕由 `variant="ghost"` 改為 `variant="outline"`（`border-border-control` 邊框 >=3:1，維持 `min-h-12` 48px 熱區） | `teacher-1180.png`／`teacher-1440.png` 按鈕邊框清晰可辨識 |
+| 5 | P2 | `parent` 1180／1440 報告卡過寬、留白偏多 | 報告列表容器加 `max-w-3xl`（768px 舒適閱讀寬度，`ParentReportsPage.tsx`） | `parent-1180.png`／`parent-1440.png` 卡片寬度收斂；390px 維持滿寬單欄 |
+
+### 7.3 修正後全量複驗
+
+- `pnpm --filter @comclass/web test`：**177 / 177 PASS**；`pnpm check:zh-hant`／`pnpm lint`／`pnpm typecheck`（18/18）：**全 PASS**。
+- `pnpm --filter @comclass/web build`：**PASS**（主入口 **112.30 KB**、最大 chunk **701.35 KB**）。
+- `pnpm test:e2e`：**21 / 21 PASS**（WebKit FCP **214.0 ms**）；`M8A_VISUAL_METRICS` **20 / 20 組合 `scrollWidth === clientWidth === bodyScrollWidth` 且 `contrastViolations: []`**。
+- 全量 E2E 重拍之 `docs/design/r2-screenshots/` 已再次以 `git restore` 還原，本分支不更動 R2 截圖。
+- **影像抽查**：已實際檢視更新後 `school-820.png`、`school-390.png`、`parent-390.png`、`teacher-390.png`、`parent-1180.png`、`teacher-1180.png`，確認上述 2 P1＋4 P2 全部消除。
