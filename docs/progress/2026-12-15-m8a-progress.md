@@ -8,7 +8,7 @@
 - [x] **Task 2 migration 0030＋Drizzle schema**：`ai_artifacts`（FORCE RLS、trigger 狀態機、published 不可變、`ai_artifacts_published` view）、`ai_artifact_exports`（FORCE RLS）、`ai_audit_events.session_id`。DB 測試 14 pass（新增 5：RLS、trigger、view、exports）。
 - [x] **Task 3 AI safety／prompt／registry 種子**：共用抽取 `LlmClient`→`@comclass/contracts`、`resolveModel`→`@comclass/db`（api 原檔 re-export 零行為變更）；M8A prompt／透明度／postcheck 於 `@comclass/contracts`；`tutorChat` 寫入 `ai_audit_events.session_id`；seed 新增 `portfolio_draft`／`parent_digest`（MiniMax-M3.1-Flash junior–high）。api 133 tests 全綠。
 - [x] **Task 4 worker 彙整＋queue＋補償掃描**：`apps/worker/src/artifacts.ts`（模板先行＋時間預算內 AI 加值、guest 排除、透明度確定性計算、冪等 insert、跨 org 補償掃描）、`comclass-artifacts` queue、API `/sessions/:id/end` enqueue、`stageFromGradeBand` 移至 contracts。worker 3 tests 通過（含 ≤180s 與無 LLM 降級）。
-- [ ] Task 5 硬閘門 API
+- [x] **Task 5 硬閘門 API**：`apps/api/src/modules/artifacts/routes.ts`（教師清單/詳情/編輯重置/核准/退回/發布、家長 `/parent/reports`、學生 `/me/portfolio`、學校 `/admin/portfolios/overview`、匯出請求/列表/下載）；抽出 `m7-8/flags.ts`；`/sessions/:id/end` enqueue。API 整合測試涵蓋 0 洩漏、狀態機、編輯重置、跨租戶、旗標、透明度隱藏、匯出 404/202、學校總覽與審計；另補 Task 11 旗標獨立×匿名整合測試（worker 4 tests）。
 - [ ] Task 6 匯出管線
 
 ## 切片 2：前端（Tasks 7–10、12）— 主控審查後才開工

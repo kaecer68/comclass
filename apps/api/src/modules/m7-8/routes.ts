@@ -5,7 +5,6 @@ import {
   CreateCalendarEventSchema,
   CreateCourseScheduleSchema,
   CourseScheduleSchema,
-  DEFAULT_MODULE_FLAGS,
   PublicLessonSchema,
   ModuleFlagsPatchSchema,
   ModuleFlagsResponseSchema,
@@ -43,6 +42,7 @@ import type { Database, TenantTransaction } from '@comclass/db';
 import { AppError } from '../../errors.js';
 import { requireAuth, requireOrgAdmin, requireTeacher } from '../auth/guard.js';
 import type { AuthClaims } from '../auth/jwt.js';
+import { readCourseFlags, readOrgDefaultFlags } from './flags.js';
 
 const ParamsSchema = z.object({ id: z.string().uuid() });
 const CalendarQuerySchema = z.object({
@@ -143,33 +143,6 @@ async function canViewCourse(
       ),
     );
   return Boolean(rows[0]);
-}
-
-async function readOrgDefaultFlags(tx: TenantTransaction, orgId: string) {
-  const rows = await tx
-    .select({ flags: moduleFlags.flags })
-    .from(moduleFlags)
-    .where(and(eq(moduleFlags.orgId, orgId), eq(moduleFlags.scope, 'org')));
-  const patch = ModuleFlagsPatchSchema.parse(rows[0]?.flags ?? {});
-  return ModuleFlagsSchema.parse({ ...DEFAULT_MODULE_FLAGS, ...patch });
-}
-
-async function readCourseFlags(
-  tx: TenantTransaction,
-  orgId: string,
-  courseId: string,
-) {
-  const rows = await tx
-    .select({ flags: moduleFlags.flags })
-    .from(moduleFlags)
-    .where(
-      and(
-        eq(moduleFlags.orgId, orgId),
-        eq(moduleFlags.scope, 'course'),
-        eq(moduleFlags.courseId, courseId),
-      ),
-    );
-  return rows[0] ? ModuleFlagsPatchSchema.parse(rows[0].flags) : null;
 }
 
 async function writeSettingsAudit(

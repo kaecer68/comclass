@@ -107,7 +107,9 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
     await pool.end();
   });
 
-  async function seedSessionContext(options: { flagsOn?: boolean } = {}) {
+  async function seedSessionContext(
+    options: { flags?: Record<string, boolean> | null } = {},
+  ) {
     const ids = {
       org: randomUUID(),
       teacher: randomUUID(),
@@ -293,11 +295,12 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
         { orgId: ids.org, userId: ids.student1, sessionId: ids.session, eventType: 'ai_tutor_chat', taskKey: 'tutor_socratic', decision: 'allowed', reason: 'ok', inputHash: 'h', outputHash: 'h' },
         { orgId: ids.org, userId: ids.student1, sessionId: ids.session, eventType: 'ai_tutor_chat', taskKey: 'tutor_socratic', decision: 'blocked', reason: 'precheck', inputHash: 'h', outputHash: 'h' },
       ]);
-      if (options.flagsOn !== false) {
+      const flags = options.flags === undefined ? { portfolio_draft: true, parent_digest: true } : options.flags;
+      if (flags !== null) {
         await tx.insert(moduleFlags).values({
           orgId: ids.org,
           scope: 'org',
-          flags: { portfolio_draft: true, parent_digest: true },
+          flags,
         });
       }
     });
@@ -345,7 +348,9 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
     expect(artifacts).toHaveLength(6);
     expect(artifacts.every((row) => row.status === 'draft')).toBe(true);
     expect(artifacts.every((row) => row.generationMode === 'ai')).toBe(true);
-    expect(artifacts.some((row) => row.studentUserId === ids.guestParticipant)).toBe(false);
+    expect(new Set(artifacts.map((row) => row.studentUserId))).toEqual(
+      new Set([ids.student1, ids.student2]),
+    );
 
     const s1 = artifacts.filter((row) => row.studentUserId === ids.student1);
     expect(s1.map((row) => row.artifactType).sort()).toEqual([
@@ -399,7 +404,7 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
   });
 
   it('模組開關 OFF 時不生成任何 artifacts（skipped disabled）', async () => {
-    const ids = await seedSessionContext({ flagsOn: false });
+    const ids = await seedSessionContext({ flags: null });
     const llm = makeStubLlm();
     const result = await runArtifactGeneration({ db, llm }, { orgId: ids.org, sessionId: ids.session });
     expect(result.skipped).toBe('disabled');
@@ -424,5 +429,25 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
       tx.select().from(aiAuditEvents).where(eq(aiAuditEvents.reason, 'llm_unavailable')),
     );
     expect(fallbackAudits.length).toBeGreaterThan(0);
+  });
+
+  it('兩旗標獨立：portfolio_draft ON／parent_digest OFF 只產歷程與規準；反向只產家長報告', async () => {
+    const idsA = await seedSessionContext({ flags: { portfolio_draft: true, parent_digest: false } });
+    const resA = await runArtifactGeneration({ db, llm: null }, { orgId: idsA.org, sessionId: idsA.session });
+    expect(resA.created).toBe(4); // 2 位學生 × (portfolio + rubric)
+    const rowsA = await withTenantContext(db, { orgId: idsA.org, userId: idsA.teacher }, (tx) =>
+      tx.select().from(aiArtifacts).where(eq(aiArtifacts.sessionId, idsA.session)),
+    );
+    expect(new Set(rowsA.map((row) => row.artifactType))).toEqual(
+      new Set(['portfolio_draft', 'rubric_assessment']),
+    );
+
+    const idsB = await seedSessionContext({ flags: { portfolio_draft: false, parent_digest: true } });
+    const resB = await runArtifactGeneration({ db, llm: null }, { orgId: idsB.org, sessionId: idsB.session });
+    expect(resB.created).toBe(2); // 2 位學生 × parent_report
+    const rowsB = await withTenantContext(db, { orgId: idsB.org, userId: idsB.teacher }, (tx) =>
+      tx.select().from(aiArtifacts).where(eq(aiArtifacts.sessionId, idsB.session)),
+    );
+    expect(new Set(rowsB.map((row) => row.artifactType))).toEqual(new Set(['parent_report']));
   });
 });

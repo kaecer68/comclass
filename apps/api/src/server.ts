@@ -81,6 +81,12 @@ const app = buildApiApp({
       jobId: `artifacts-${sessionId}`,
     });
   },
+  enqueueArtifactExport: async ({ orgId, exportId }) => {
+    await artifactsQueue.add('export', { action: 'export', orgId, exportId }, {
+      removeOnComplete: true,
+      jobId: `artifact-export-${exportId}`,
+    });
+  },
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,

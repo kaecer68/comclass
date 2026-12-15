@@ -33,6 +33,7 @@ import { registerAiAuditRoutes } from './modules/ai/audit-routes.js';
 import type { OidcService } from './modules/auth/oidc.js';
 import { registerVideoRoutes } from './modules/video/routes.js';
 import { registerM78Routes } from './modules/m7-8/routes.js';
+import { registerArtifactRoutes } from './modules/artifacts/routes.js';
 import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
@@ -56,6 +57,7 @@ export interface ApiDeps {
   enqueueImport?: (orgId: string, jobId: string) => Promise<void>;
   enqueueImpact?: (orgId: string, attestationId: string) => Promise<void>;
   enqueueArtifacts?: (input: { orgId: string; sessionId: string }) => Promise<void>;
+  enqueueArtifactExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
   logger?: boolean;
 }
 
@@ -91,6 +93,13 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   registerCourseRoutes(app, deps);
   registerParentRoutes(app, deps);
   registerM78Routes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
+  registerArtifactRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: deps.media,
+    enqueueArtifacts: deps.enqueueArtifacts,
+    enqueueArtifactExport: deps.enqueueArtifactExport,
+  });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）
   const lazyMedia = (deps.media ?? new Proxy({} as MediaService, {
