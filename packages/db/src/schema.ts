@@ -646,6 +646,7 @@ export const aiAuditEvents = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     orgId: uuid('org_id').notNull(),
     userId: uuid('user_id').notNull(),
+    sessionId: uuid('session_id'),
     eventType: text('event_type').notNull(),
     taskKey: text('task_key'),
     model: text('model'),
@@ -655,7 +656,15 @@ export const aiAuditEvents = pgTable(
     outputHash: text('output_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('ai_audit_events_org_idx').on(table.orgId, table.createdAt)],
+  (table) => [
+    index('ai_audit_events_org_idx').on(table.orgId, table.createdAt),
+    index('ai_audit_events_session_user_idx').on(
+      table.orgId,
+      table.sessionId,
+      table.userId,
+      table.eventType,
+    ),
+  ],
 );
 
 export const impactAttestations = pgTable(
@@ -820,5 +829,77 @@ export const videoDeletionAssets = pgTable(
   },
   (table) => [
     uniqueIndex('video_deletion_assets_recording_key_uq').on(table.recordingId, table.objectKey),
+  ],
+);
+
+export const aiArtifacts = pgTable(
+  'ai_artifacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    courseId: uuid('course_id'),
+    studentUserId: uuid('student_user_id').notNull(),
+    artifactType: text('artifact_type')
+      .$type<'portfolio_draft' | 'rubric_assessment' | 'parent_report'>()
+      .notNull(),
+    status: text('status')
+      .$type<'draft' | 'teacher_approved' | 'published'>()
+      .notNull()
+      .default('draft'),
+    contentJson: jsonb('content_json').$type<Record<string, unknown>>().notNull().default({}),
+    transparencyJson: jsonb('transparency_json').$type<Record<string, unknown> | null>(),
+    transparencyHidden: boolean('transparency_hidden').notNull().default(false),
+    generationMode: text('generation_mode')
+      .$type<'ai' | 'template_fallback'>()
+      .notNull()
+      .default('template_fallback'),
+    model: text('model'),
+    promptVersion: text('prompt_version'),
+    approvedBy: uuid('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    publishedBy: uuid('published_by'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('ai_artifacts_session_student_type_uq').on(
+      table.sessionId,
+      table.studentUserId,
+      table.artifactType,
+    ),
+    index('ai_artifacts_org_student_idx').on(table.orgId, table.studentUserId, table.createdAt),
+    index('ai_artifacts_session_type_status_idx').on(
+      table.sessionId,
+      table.artifactType,
+      table.status,
+    ),
+  ],
+);
+
+export const aiArtifactExports = pgTable(
+  'ai_artifact_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    artifactId: uuid('artifact_id').notNull(),
+    format: text('format')
+      .$type<'pdf' | 'markdown' | 'image_pack' | 'moe_summary'>()
+      .notNull(),
+    status: text('status')
+      .$type<'queued' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('queued'),
+    s3Key: text('s3_key'),
+    sha256: text('sha256'),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
+    error: text('error'),
+    requestedBy: uuid('requested_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('ai_artifact_exports_artifact_idx').on(table.artifactId, table.createdAt),
   ],
 );

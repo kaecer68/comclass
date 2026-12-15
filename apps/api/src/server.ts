@@ -12,6 +12,7 @@ import { Queue } from 'bullmq';
 
 const IMPORT_QUEUE = 'comclass-import';
 const IMPACT_QUEUE = 'comclass-impact';
+const ARTIFACTS_QUEUE = 'comclass-artifacts';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -56,6 +57,7 @@ const embedding = createEmbeddingClient({
 });
 const importQueue = new Queue(IMPORT_QUEUE, { connection: { url: env.REDIS_URL } });
 const impactQueue = new Queue(IMPACT_QUEUE, { connection: { url: env.REDIS_URL } });
+const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
   apiKey: env.AI_API_KEY,
@@ -72,6 +74,18 @@ const app = buildApiApp({
   },
   enqueueImpact: async (orgId: string, attestationId: string) => {
     await impactQueue.add('attest', { orgId, attestationId }, { removeOnComplete: true });
+  },
+  enqueueArtifacts: async ({ orgId, sessionId }) => {
+    await artifactsQueue.add('generate', { orgId, sessionId }, {
+      removeOnComplete: true,
+      jobId: `artifacts-${sessionId}`,
+    });
+  },
+  enqueueArtifactExport: async ({ orgId, exportId }) => {
+    await artifactsQueue.add('export', { action: 'export', orgId, exportId }, {
+      removeOnComplete: true,
+      jobId: `artifact-export-${exportId}`,
+    });
   },
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
@@ -93,6 +107,7 @@ async function shutdown(signal: string) {
   await media.close();
   await externalSignals.close();
   await importQueue.close();
+  await artifactsQueue.close();
   await pool.end();
   process.exit(0);
 }

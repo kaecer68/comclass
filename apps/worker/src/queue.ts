@@ -1,5 +1,5 @@
-import { Worker } from 'bullmq';
-import { parseEnv } from '@comclass/contracts';
+import { Queue, Worker } from 'bullmq';
+import { createLlmClient, parseEnv } from '@comclass/contracts';
 import type { createDb } from '@comclass/db';
 import {
   cleanupExpiredAssets,
@@ -12,10 +12,13 @@ import { createAllowAllScanner, createClamAvScanner } from './scanner.js';
 import { cleanupExpiredGuests } from './retention.js';
 import { processImportJob } from './import.js';
 import { processAttestation } from './impact.js';
+import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js';
+import { runArtifactExport } from './artifact-exports.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
 export const IMPACT_QUEUE = 'comclass-impact';
+export const ARTIFACTS_QUEUE = 'comclass-artifacts';
 
 export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
@@ -157,4 +160,71 @@ export async function startImpactWorker(deps: { db: ReturnType<typeof createDb>[
   });
   console.log('impact worker started');
   return { worker };
+}
+
+export async function startArtifactsWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const llm = createLlmClient({
+    baseUrl: env.AI_BASE_URL,
+    apiKey: env.AI_API_KEY,
+    model: env.LLM_MODEL,
+  });
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  const worker = new Worker(
+    ARTIFACTS_QUEUE,
+    async (job) => {
+      const data = job.data as {
+        action?: unknown;
+        orgId?: unknown;
+        sessionId?: unknown;
+        exportId?: unknown;
+      };
+      if (typeof data.orgId !== 'string') {
+        throw new Error('歷程工作參數錯誤');
+      }
+      if (data.action === 'export') {
+        if (typeof data.exportId !== 'string') {
+          throw new Error('歷程匯出參數錯誤');
+        }
+        await runArtifactExport({ db, store }, { orgId: data.orgId, exportId: data.exportId });
+        return;
+      }
+      if (typeof data.sessionId !== 'string') {
+        throw new Error('歷程工作參數錯誤');
+      }
+      await runArtifactGeneration({ db, llm }, { orgId: data.orgId, sessionId: data.sessionId });
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('artifacts job failed', job?.id, error);
+  });
+  const queue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS_URL } });
+  async function reconcile() {
+    const missing = await findMissingEndedSessions({ db });
+    for (const item of missing) {
+      await queue.add('generate', item, {
+        removeOnComplete: true,
+        jobId: `artifacts-${item.sessionId}`,
+      });
+    }
+  }
+  const reconcileTimer = setInterval(() => {
+    void reconcile().catch((error) => console.error('artifacts reconcile failed', error));
+  }, 30_000);
+  return {
+    worker,
+    async close() {
+      clearInterval(reconcileTimer);
+      await queue.close();
+      await worker.close();
+    },
+  };
 }

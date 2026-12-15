@@ -69,6 +69,16 @@ import type {
   AuditSessionResponse,
   RecommendedLessonsResponse,
   WhiteboardExportsResponse,
+  ArtifactDetail,
+  ArtifactExport,
+  ArtifactExportFormat,
+  ArtifactExportsResponse,
+  ParentReportDto,
+  ParentReportsResponse,
+  PatchArtifactInput,
+  SchoolPortfolioOverview,
+  SessionArtifactsResponse,
+  StudentPortfolioResponse,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -1035,6 +1045,121 @@ export const apiClient = {
     return request<{ policy: OrgVideoPolicy }>(
       '/admin/video-policy',
       { method: 'PATCH', body: JSON.stringify(policy) },
+      authToken,
+    );
+  },
+
+  /* ── M8A 學習歷程、教師審核與家長白話報告 ───────────────────────── */
+
+  /** 教師：課堂歷程草稿清單（GET /api/v1/sessions/:id/artifacts） */
+  listSessionArtifacts(sessionId: string, authToken?: string | null) {
+    return request<SessionArtifactsResponse>(
+      `/sessions/${sessionId}/artifacts`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：手動重新產生課堂歷程草稿（POST /api/v1/sessions/:id/portfolio/generate） */
+  generateSessionPortfolio(sessionId: string, authToken?: string | null) {
+    return request<{ sessionId: string; status: string }>(
+      `/sessions/${sessionId}/portfolio/generate`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 教師：單一歷程詳情（含 content 與 transparency） */
+  getArtifact(id: string, authToken?: string | null) {
+    return request<ArtifactDetail>(`/artifacts/${id}`, {}, authToken);
+  },
+
+  /** 教師：編輯內容或隱藏透明度（PATCH /api/v1/artifacts/:id） */
+  patchArtifact(id: string, body: PatchArtifactInput, authToken?: string | null) {
+    return request<ArtifactDetail>(
+      `/artifacts/${id}`,
+      { method: 'PATCH', body: JSON.stringify(body) },
+      authToken,
+    );
+  },
+
+  /** 教師：核准草稿（draft -> teacher_approved） */
+  approveArtifact(id: string, authToken?: string | null) {
+    return request<ArtifactDetail>(
+      `/artifacts/${id}/approve`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 教師：退回已核准草稿（teacher_approved -> draft，可附原因） */
+  returnArtifact(id: string, note?: string, authToken?: string | null) {
+    return request<ArtifactDetail>(
+      `/artifacts/${id}/return`,
+      {
+        method: 'POST',
+        body: JSON.stringify(note ? { note } : {}),
+      },
+      authToken,
+    );
+  },
+
+  /** 教師：發布已核准草稿（teacher_approved -> published） */
+  publishArtifact(id: string, authToken?: string | null) {
+    return request<ArtifactDetail>(
+      `/artifacts/${id}/publish`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 家長：已發布的白話報告列表（GET /api/v1/parent/reports?studentUserId=...） */
+  listParentReports(studentUserId: string, authToken?: string | null) {
+    return request<ParentReportsResponse>(
+      `/parent/reports?studentUserId=${encodeURIComponent(studentUserId)}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 家長：單一已發布報告（GET /api/v1/parent/reports/:id） */
+  getParentReport(id: string, authToken?: string | null) {
+    return request<ParentReportDto>(`/parent/reports/${id}`, {}, authToken);
+  },
+
+  /** 學生：個人已發布學習歷程（GET /api/v1/me/portfolio） */
+  getMyPortfolio(authToken?: string | null) {
+    return request<StudentPortfolioResponse>('/me/portfolio', {}, authToken);
+  },
+
+  /** 學校治理：全校學習歷程總覽（GET /api/v1/admin/portfolios/overview） */
+  getSchoolPortfolioOverview(authToken?: string | null) {
+    return request<SchoolPortfolioOverview>('/admin/portfolios/overview', {}, authToken);
+  },
+
+  /** 教師／已發布對象：請求匯出檔（POST /api/v1/artifacts/:id/exports） */
+  requestArtifactExport(
+    id: string,
+    format: ArtifactExportFormat,
+    authToken?: string | null,
+  ) {
+    return request<ArtifactExport>(
+      `/artifacts/${id}/exports`,
+      { method: 'POST', body: JSON.stringify({ format }) },
+      authToken,
+    );
+  },
+
+  /** 教師／已發布對象：匯出檔列表（GET /api/v1/artifacts/:id/exports） */
+  listArtifactExports(id: string, authToken?: string | null) {
+    return request<ArtifactExportsResponse>(`/artifacts/${id}/exports`, {}, authToken);
+  },
+
+  /** 教師／已發布對象：取得短效簽名下載 URL（GET /api/v1/artifact-exports/:id/download） */
+  downloadArtifactExport(exportId: string, authToken?: string | null) {
+    return request<{ url: string; expiresInSeconds: number }>(
+      `/artifact-exports/${exportId}/download`,
+      {},
       authToken,
     );
   },

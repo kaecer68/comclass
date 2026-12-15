@@ -70,6 +70,7 @@ export function registerSessionRoutes(
       };
     }) => Promise<void>;
     livekit?: LiveKitTokenConfig | null;
+    enqueueArtifacts?: (input: { orgId: string; sessionId: string }) => Promise<void>;
   },
 ) {
   app.post(
@@ -818,6 +819,11 @@ export function registerSessionRoutes(
     const row = rows[0];
     if (!row) return reply.status(404).send(createApiError('NOT_FOUND', '找不到課堂', request.id));
     if (row.status === 'ended') {
+      if (deps.enqueueArtifacts) {
+        void deps
+          .enqueueArtifacts({ orgId: auth.orgId, sessionId: row.id })
+          .catch(() => undefined);
+      }
       if (deps.publishExternalSignal) {
         deps
           .publishExternalSignal({ sessionId: row.id, status: 'ended' })

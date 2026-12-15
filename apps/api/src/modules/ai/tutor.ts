@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { aiAuditEvents, lessons, sessions, withTenantContext } from '@comclass/db';
 import type { Database } from '@comclass/db';
-import type { AiStage, AiTutorResponse } from '@comclass/contracts';
+import { stageFromGradeBand } from '@comclass/contracts';
+import type { AiTutorResponse } from '@comclass/contracts';
+
+export { stageFromGradeBand };
 import { AppError } from '../../errors.js';
 import { resolveModel } from './registry.js';
 import { buildTutorSystemPrompt, postcheckTutorReply, precheckUserMessage } from './safety.js';
@@ -26,35 +29,6 @@ const MAX_CITATIONS = 8;
 
 function sha16(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 16);
-}
-
-/**
- * 由教案學段字串映射治理學段；未知或空白一律回 null，由呼叫端 fail closed。
- * 先比對明確學段詞（國小／國中／高中），再比對年級數字，
- * 避免「高中一年級」被「一年級」規則誤判為國小。
- */
-export function stageFromGradeBand(gradeBand: string): AiStage | null {
-  const band = gradeBand.trim().toLowerCase();
-  if (!band) return null;
-
-  if (/國小|小學|elementary/.test(band)) return 'elementary';
-  // junior 必須先於 high 比對，避免 "junior high" 被 high 規則攔走。
-  if (/國中|初中|junior/.test(band)) return 'junior';
-  if (/高中|高職|high/.test(band)) return 'high';
-
-  if (/^小[一二三四五六]$/.test(band) || /[一二三四五六]年級/.test(band)) {
-    return 'elementary';
-  }
-  if (/^國[一二三]$/.test(band) || /[七八九]年級/.test(band)) {
-    return 'junior';
-  }
-  if (/^高[一二三]$/.test(band) || /十[一二]?年級/.test(band)) {
-    return 'high';
-  }
-  if (/grade\s*[1-6]\b/.test(band)) return 'elementary';
-  if (/grade\s*[7-9]\b/.test(band)) return 'junior';
-  if (/grade\s*1[0-2]\b/.test(band)) return 'high';
-  return null;
 }
 
 /** 從教案 AST 蒐集課綱碼（去重、保留順序、上限 8）。 */
@@ -87,13 +61,14 @@ interface AuditEvent {
 /** 稽核事件獨立交易寫入：即使後續拋錯（如 503）也不遺失紀錄；不寫任何全文。 */
 async function writeAudit(
   db: Database,
-  ctx: { orgId: string; userId: string },
+  ctx: { orgId: string; userId: string; sessionId?: string },
   event: AuditEvent,
 ): Promise<void> {
   await withTenantContext(db, ctx, async (tx) => {
     await tx.insert(aiAuditEvents).values({
       orgId: ctx.orgId,
       userId: ctx.userId,
+      sessionId: ctx.sessionId ?? null,
       eventType: event.eventType,
       taskKey: event.taskKey,
       model: event.model,
@@ -107,7 +82,7 @@ async function writeAudit(
 
 /** 蘇格拉底助教核心：權限在 route 層先行檢查，這裡只處理狀態、安全與模型路由。 */
 export async function tutorChat(deps: TutorDeps, input: TutorInput): Promise<AiTutorResponse> {
-  const ctx = { orgId: input.orgId, userId: input.userId };
+  const ctx = { orgId: input.orgId, userId: input.userId, sessionId: input.sessionId };
   const inputHash = sha16(input.message);
 
   // 讀 session（含新欄）與 lesson（學段、課綱碼）
