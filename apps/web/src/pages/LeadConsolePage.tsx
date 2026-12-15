@@ -267,10 +267,25 @@ export function LeadConsoleView({
   const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
   /** 課堂視訊的版面模式；切換只換畫面位置，不會重連視訊房間。 */
   const [mediaLayout, setMediaLayout] = useState<MediaLayout>('side-by-side');
+  /**
+   * 一般教室的課堂視訊區塊是否顯示。
+   * - 未加入視訊且不在「課堂視訊」分頁 → 不顯示，避免壓住右下角「遠距 N 人」氣泡。
+   * - 已加入視訊或正在視訊分頁 → 顯示；掛載點不卸載，切換分區不會中斷視訊連線。
+   */
+  const generalVideoVisible = mediaStage !== 'idle' || activeTab === 'media';
   const isOnline = state.deliveryMode === 'online';
   const [classLinkOpen, setClassLinkOpen] = useState(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  /**
+   * 線上教室右側抽屜的開關。
+   * - 桌面（>= 1024px）預設展開，抽屜是右側固定欄。
+   * - < 1024px 預設收合，讓手機／直立平板首眼看到視訊舞台。
+   * SSR 或測試環境沒有 matchMedia 時一律收合（避免誤判成桌面寬度）。
+   */
+  const [drawerOpen, setDrawerOpen] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(min-width: 1024px)').matches;
+  });
   const [flipOpen, setFlipOpen] = useState(false);
   const mediaControlsRef = useRef<MediaRoomControls | null>(null);
   const [storedAuditCode, setStoredAuditCode] = useState<string | null>(null);
@@ -502,7 +517,18 @@ export function LeadConsoleView({
         <div className="grid gap-3">
           {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
 
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]">
+          {/*
+            一般教室：兩個區塊左右並排（>= 1024px 才雙欄）。
+            線上教室：同一份內容放在 320–360px 的右側抽屜裡，改為單欄垂直堆疊，
+            避免「教學時間軸」被擠成直排斷字。
+          */}
+          <div
+            className={
+              isOnline
+                ? 'grid gap-3'
+                : 'grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]'
+            }
+          >
             <GlassPanel className="rounded-2xl p-3">
               <h2 className="text-lg font-bold">教學時間軸</h2>
               {readOnly ? (
@@ -661,7 +687,18 @@ export function LeadConsoleView({
             </div>
           </GlassPanel>
 
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]">
+          {/*
+            一般教室：兩個區塊左右並排（>= 1024px 才雙欄）。
+            線上教室：同一份內容放在 320–360px 的右側抽屜裡，改為單欄垂直堆疊，
+            避免「教學時間軸」被擠成直排斷字。
+          */}
+          <div
+            className={
+              isOnline
+                ? 'grid gap-3'
+                : 'grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]'
+            }
+          >
             <GlassPanel className="rounded-2xl p-4">
               <h2 className="text-lg font-bold">待協助學生</h2>
               <div className="mt-2 grid gap-2">
@@ -717,6 +754,37 @@ export function LeadConsoleView({
               <p className="mt-1 text-sm text-text-secondary">
                 視訊房間已有 {mediaStatus.participantCount} 人參與。
               </p>
+            ) : null}
+            {/*
+              一般教室沒有底部 Dock，視訊控制放在這個分頁；
+              線上教室由底部 Meet Dock 接手，不重複顯示。
+            */}
+            {!isOnline && mediaStatus?.stage === 'joined' ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  aria-pressed={mediaStatus.micEnabled}
+                  onClick={() => void mediaControlsRef.current?.toggleMic()}
+                >
+                  {mediaStatus.micEnabled ? '關閉麥克風' : '開啟麥克風'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  aria-pressed={mediaStatus.cameraEnabled}
+                  onClick={() => void mediaControlsRef.current?.toggleCamera()}
+                >
+                  {mediaStatus.cameraEnabled ? '關閉攝影機' : '開啟攝影機'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="min-h-12"
+                  onClick={() => mediaControlsRef.current?.leave()}
+                >
+                  離開視訊
+                </Button>
+              </div>
             ) : null}
           </GlassPanel>
         </div>
@@ -916,8 +984,11 @@ export function LeadConsoleView({
           onBackToWorkspace={onBackToWorkspace}
           backLabel="返回教師工作台"
           headerActions={
+            /*
+              抽屜按鈕放在【班班相聯】左側，讓兩類教室頂部右側最後三顆按鈕
+              順序完全一致：【班班相聯】【返回教師工作台】【下課】。
+            */
             <>
-              <ClassLinkButton onClick={() => setClassLinkOpen(true)} />
               <AppButton
                 variant="ghost"
                 icon={<AppIcon icon={PanelRight} className="h-5 w-5" />}
@@ -927,6 +998,7 @@ export function LeadConsoleView({
               >
                 抽屜
               </AppButton>
+              <ClassLinkButton onClick={() => setClassLinkOpen(true)} />
             </>
           }
           onLeaveSession={onEndSession ? () => onEndSession() : undefined}
@@ -1018,6 +1090,7 @@ export function LeadConsoleView({
           }
         />
         <OnlineClassroomDock
+          drawerOpen={drawerOpen}
           primaryActions={dockPrimary}
           secondaryActions={dockSecondary}
           hangupAction={{
@@ -1052,6 +1125,11 @@ export function LeadConsoleView({
         leaveDisabled={readOnly}
         primary={
           <div className="grid gap-3 pb-24">
+            {/*
+              遠距參與氣泡：>= 640px 浮動在視窗右下角；
+              < 640px 為主區內的靜態列，避免浮動氣泡壓住授課操作按鈕。
+            */}
+            <RemoteAttendanceBubble state={state} sessionToken={sessionToken} />
             {lmsControls}
             <ProjectorStatusPanel
               state={state}
@@ -1060,14 +1138,15 @@ export function LeadConsoleView({
               whiteboards={whiteboards}
               onSetView={(view) => onSendCommand('control.set_view', { view })}
             />
-            <SessionTabs
-              panels={panels}
-              activeTabId={activeTab}
-              onTabChange={changeTab}
-              label="授課畫面分區"
-            />
+            {/*
+              課堂視訊掛載點：一般教室唯一的視訊掛載位置。
+              - 未加入視訊且不在「課堂視訊」分頁時不顯示，避免壓住右下角「遠距 N 人」氣泡。
+              - 區塊本身不卸載（只用 hidden 隱藏），切換分區不會中斷進行中的視訊連線。
+              - 視訊進行中時以輕量狀態列提示；實際畫面走浮動小窗，避開右下角氣泡。
+            */}
             <section
               aria-label="課堂視訊精簡列"
+              hidden={!generalVideoVisible}
               className="rounded-card border border-border-subtle bg-surface-elevated p-3"
             >
               {mediaStage !== 'idle' && activeTab !== 'media' ? (
@@ -1088,12 +1167,19 @@ export function LeadConsoleView({
                 onStatusChange={setMediaStatus}
                 recording={recordingStatus}
                 onOpenRecording={() => setActiveTab('recording')}
+                hideControlBar
+                controlsRef={mediaControlsRef}
               />
             </section>
+            <SessionTabs
+              panels={panels}
+              activeTabId={activeTab}
+              onTabChange={changeTab}
+              label="授課畫面分區"
+            />
           </div>
         }
       />
-      <RemoteAttendanceBubble state={state} sessionToken={sessionToken} />
       {sharedDialogs}
     </>
   );

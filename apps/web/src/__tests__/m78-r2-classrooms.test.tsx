@@ -60,6 +60,32 @@ function withAuth(role: UserRole | null, node: ReactNode, initialEntries = ['/']
   );
 }
 
+/** 模擬 matchMedia：讓抽屜的預設開關可測。 */
+function stubMatchMedia(minWidth1024Matches: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width: 1024px') ? minWidth1024Matches : false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
+/** 頁首右側動作列的按鈕順序（用短名稱表示）。 */
+function headerActionNames(): string[] {
+  const header = screen.getByRole('banner');
+  return Array.from(header.querySelectorAll('button')).map((button) => {
+    const label = button.getAttribute('aria-label') ?? '';
+    if (label.startsWith('班班相聯')) return '班班相聯';
+    if (label.startsWith('返回')) return '返回';
+    if (label === '切換側邊抽屜') return '抽屜';
+    return button.textContent?.trim() ?? '';
+  });
+}
+
 function makeState(overrides: Partial<ProjectedRoomState> = {}): ProjectedRoomState {
   return {
     sessionId: 's1',
@@ -228,7 +254,76 @@ describe('M7.8 R2 雙教室、開課串接、白板多頁與旁聽', () => {
     expect(container.querySelector('[data-theme="online"]')).not.toBeNull();
     expect(screen.getAllByRole('button', { name: /班班相聯/ })).toHaveLength(1);
     expect(screen.getByRole('toolbar', { name: '線上教室控制列' })).toBeInTheDocument();
+    // 小螢幕（< 1024px）預設收合抽屜，首眼看到視訊舞台
+    expect(screen.queryByLabelText('線上教室側邊抽屜')).not.toBeInTheDocument();
+    // 按【抽屜】才展開右側抽屜
+    fireEvent.click(screen.getByRole('button', { name: '切換側邊抽屜' }));
     expect(screen.getByLabelText('線上教室側邊抽屜')).toBeInTheDocument();
+  });
+
+  it('線上教室抽屜：< 1024px 預設收合、>= 1024px 預設展開', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(null)));
+
+    stubMatchMedia(false);
+    const { unmount } = render(
+      withAuth(
+        'teacher',
+        <LeadConsoleView
+          state={makeState({ deliveryMode: 'online', auditPolicy: 'public' })}
+          onSendCommand={vi.fn()}
+        />,
+      ),
+    );
+    expect(screen.queryByLabelText('線上教室側邊抽屜')).not.toBeInTheDocument();
+    unmount();
+
+    stubMatchMedia(true);
+    render(
+      withAuth(
+        'teacher',
+        <LeadConsoleView
+          state={makeState({ deliveryMode: 'online', auditPolicy: 'public' })}
+          onSendCommand={vi.fn()}
+        />,
+      ),
+    );
+    expect(screen.getByLabelText('線上教室側邊抽屜')).toBeInTheDocument();
+  });
+
+  it('兩類教室頂部右側按鈕順序一致：班班相聯 → 返回教師工作台 → 下課', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(null)));
+
+    const { unmount } = render(
+      withAuth(
+        'teacher',
+        <LeadConsoleView
+          state={makeState()}
+          onSendCommand={vi.fn()}
+          onEndSession={vi.fn()}
+          onBackToWorkspace={vi.fn()}
+        />,
+      ),
+    );
+    const generalOrder = headerActionNames();
+    unmount();
+
+    render(
+      withAuth(
+        'teacher',
+        <LeadConsoleView
+          state={makeState({ deliveryMode: 'online', auditPolicy: 'public' })}
+          onSendCommand={vi.fn()}
+          onEndSession={vi.fn()}
+          onBackToWorkspace={vi.fn()}
+        />,
+      ),
+    );
+    const onlineOrder = headerActionNames();
+
+    // 線上教室多一顆【抽屜】，但放在【班班相聯】左側，最後三顆順序完全一致
+    expect(onlineOrder).toEqual(['抽屜', '班班相聯', '返回', '下課']);
+    expect(generalOrder).toEqual(['班班相聯', '返回', '下課']);
+    expect(onlineOrder.slice(-3)).toEqual(generalOrder.slice(-3));
   });
 
   it('旁聽教室：隱藏全部互動控制，僅保留唯讀內容與看白板', () => {

@@ -9,6 +9,10 @@ import { AppIcon } from '../AppIcon.js';
 /**
  * 一般教室右下角的輕量「遠距 N 人」氣泡（R2 視覺規格 §3.1）。
  * 收合時不佔版面；展開後才顯示遠距名冊、等候室、發言權，並可按需開啟課堂視訊（不拉全員視訊格）。
+ *
+ * 版位：
+ * - >= 640px：浮動在視窗右下角（`fixed`），收合時只佔一小塊。
+ * - < 640px：改為主區內的靜態列（`relative`），避免浮動氣泡壓住授課操作按鈕。
  */
 export function RemoteAttendanceBubble({
   state,
@@ -39,7 +43,7 @@ export function RemoteAttendanceBubble({
   }, [open]);
 
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col items-stretch gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:items-end">
+    <div className="pointer-events-none relative z-40 flex flex-col items-stretch gap-2 sm:fixed sm:inset-x-auto sm:bottom-4 sm:right-4 sm:items-end">
       {open ? (
         <div
           ref={panelRef}

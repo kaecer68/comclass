@@ -47,10 +47,16 @@ export function OnlineClassroomDock({
   primaryActions,
   secondaryActions,
   hangupAction,
+  drawerOpen = false,
 }: {
   primaryActions: DockAction[];
   secondaryActions: DockAction[];
   hangupAction?: DockAction;
+  /**
+   * 右側抽屜是否展開。
+   * 展開時（>= 1024px）Dock 置中於左側主視訊舞台，不會橫跨壓在抽屜上。
+   */
+  drawerOpen?: boolean;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -67,7 +73,11 @@ export function OnlineClassroomDock({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none fixed inset-x-2 bottom-2 z-50 flex flex-col items-center gap-2 sm:bottom-3"
+      className={cx(
+        'pointer-events-none fixed bottom-2 z-50 flex flex-col items-center gap-2 sm:bottom-3',
+        // 抽屜展開時讓出右側抽屜寬度（lg:w-80 / xl:w-[360px]），Dock 置中於主視訊舞台。
+        drawerOpen ? 'left-2 right-2 lg:right-[21rem] xl:right-[376px]' : 'inset-x-2',
+      )}
     >
       {moreOpen ? (
         <div

@@ -4,6 +4,7 @@
 > **對應規格**：[2026-12-15-r2-visual-spec.md](./2026-12-15-r2-visual-spec.md)｜[UI/UX SSOT](./2026-12-15-ui-ux-ssot.md)
 > **後端基準**：`bbc5b65`（`feat/m7.8-r2-classrooms` 合入契約與唯讀附件放行）
 > **執行者**：R2 前端實作 worker（`kimi-coding/kimi-for-coding`）
+> **本輪追加**：版面收口修補（3 P1＋1 P2）於分支 `fix/m7.8-r2-polish`（worktree `/Users/kaecer/workspace-2/.comclass-m7.8-r2-polish`，base `332864d`），詳見 [§9](#9-版面收口修補3-p1＋1-p2)。
 
 ---
 
@@ -169,3 +170,54 @@
 - **隱私邊界裁示**：旁聽者不開放 LiveKit 訂閱（維持 403）。若直接發放整個 Room 的 subscribe token，外網旁聽者將可看到班內學生鏡頭；未來若需開放講師視訊旁聽，須先具備講師單人 track 白名單／隱私隔離設計，再另行評估。
 
 > **CI 複驗修補（2026-12-15）**：首輪 PR CI「生產依賴漏洞掃描」攔截 `jspdf@3.0.4` 已知漏洞（2 critical／6 high／2 moderate）；已升級至 **`jspdf@^4.2.1`**，`pnpm audit --prod --audit-level=moderate` 回報 **No known vulnerabilities found**，`check:licenses`（942 套件）、web 156 項測試與 production build 複驗通過。
+
+---
+
+## 9. 版面收口修補（3 P1＋1 P2）
+
+> **分支**：`fix/m7.8-r2-polish`（worktree `/Users/kaecer/workspace-2/.comclass-m7.8-r2-polish`，base `332864d`）
+> **範圍**：僅前端版面；未修改後端、未動 `ComClass_PRD_v3.md`、未引入 `tldraw`。
+> **狀態**：本節數字為本輪 worker 實測；**待 M4 視覺複核**確認新截圖。
+
+### 9.1 修補項目與作法
+
+| # | 等級 | 問題（主控實拍） | 作法 | 影響檔案 |
+| --- | --- | --- | --- | --- |
+| 1 | P1 | 一般教室底部重複的「課堂視訊精簡列」外框，右下角「遠距 N 人」氣泡壓住「加入視訊」按鈕；手機版氣泡壓住「1 板書導入」按鈕右半邊 | ①一般教室底部重複視訊列**移除**；視訊掛載點改置於分頁列上方，未加入視訊且不在「課堂視訊」分頁時以 `hidden` 隱藏（**不卸載**，切換分區不中斷連線），視訊進行中改以輕量狀態列＋浮動小窗呈現。②「遠距 N 人」氣泡於 `< 640px` 改為主區內靜態列（不再浮動壓住授課按鈕），`>= 640px` 維持右下角浮動。 | `LeadConsolePage.tsx`、`RemoteAttendanceBubble.tsx` |
+| 2 | P1 | 線上教室右側抽屜內「教學時間軸」被雙欄網格擠成直排斷字；`< 1024px` 抽屜預設展開遮住視訊舞台；Dock 橫跨壓在抽屜上 | ①抽屜情境的 `teaching`／`students` 面板改**單欄垂直堆疊**（教學時間軸在上、目前內容在下），一般教室寬版雙欄不變。②`drawerOpen` 預設值改為 `< 1024px` 收合（`matchMedia`＋SSR／測試環境防護）。③抽屜遮罩 `z-[55]`、抽屜本體 `z-[60]`，高於 Dock 的 `z-50`，展開時不被覆蓋。④Dock 接收 `drawerOpen`，`lg` 以上抽屜展開時置中於左側主視訊舞台（讓出 `lg:w-80`／`xl:w-[360px]`）。 | `LeadConsolePage.tsx`、`OnlineClassroomDrawer.tsx`、`OnlineClassroomDock.tsx` |
+| 3 | P1 | 兩類教室頂部右側按鈕順序不一致 | 線上教室「抽屜」按鈕移到 `<ClassLinkButton />` **左側**，兩類教室頂部右側最後三顆按鈕完全一致：`[班班相聯] [返回教師工作台] [下課]`。 | `LeadConsolePage.tsx` |
+| 4 | P2 | `StudentSessionPage.tsx` 兩分支重複貼上約 260 行活動作答 JSX | 抽成共用變數 `activityContent`（兩個分支共用），縮排修正；行為、欄位與測試斷言不變。檔案由 942 行降到 688 行。 | `StudentSessionPage.tsx` |
+
+### 9.2 驗證結果（本輪實測）
+
+| 項目 | 指令 | 結果 |
+| --- | --- | --- |
+| 授權白名單 | `pnpm check:licenses` | **PASS**（942 套件） |
+| 繁體中文 | `pnpm check:zh-hant` | **PASS**（0 簡體字） |
+| 部署環境契約 | `pnpm check:env-contract` | **PASS** |
+| 型別檢查 | `pnpm --filter @comclass/web typecheck` | **PASS**（0 error） |
+| ESLint（含視覺紅線） | `pnpm lint` | **PASS**（0 硬編碼色碼、0 linear 緩動） |
+| 單元測試 | `pnpm --filter @comclass/web test` | **PASS**（21 檔 / **159 項全數通過**；含新增 3 項：頂部按鈕順序、`<1024px` 抽屜預設收合、一般教室視訊精簡列顯示切換） |
+| Production Build | `pnpm --filter @comclass/web build` | **PASS**；主入口 `index-CGN9Zj_Z.js` **701.35 KB**（< 800 KB），最大單一 chunk `cynefin-*.js` **690.87 KB**（< 1 MiB），全部 chunk < 1 MiB |
+| Playwright E2E | `pnpm exec playwright test tests/e2e/m7.8-r2-classrooms.spec.ts --project=chromium` | **4/4 PASS**；`R2_VISUAL_METRICS` **25/25** 組合 `scrollWidth === clientWidth`（0 水平溢位）且 `contrastViolations: []`；`docs/design/r2-screenshots/` 重新產出 **25 張**截圖 |
+
+> 本機無 S3（`:3900`）時 E2E 自動 stub `PUT :3900`，與前輪一致。
+
+### 9.3 新增／更新單元測試
+
+- `lead-console-tabs.test.tsx`
+  - 「視訊區放在分區之外，切換分區不會卸載視訊連線」：視訊區塊隱藏時以 `hidden: true` 取得按鈕，仍驗證**同一個 DOM 節點**（未被卸載重建）。
+  - 新增「未加入視訊時不顯示底部視訊精簡列，切到課堂視訊分頁才出現」：預設 `hidden` 且 `not.toBeVisible()`，切到「課堂視訊」分頁後可見。
+- `m78-r2-classrooms.test.tsx`
+  - 新增「線上教室抽屜：`< 1024px` 預設收合、`>= 1024px` 預設展開」（以 `matchMedia` stub 驗證）。
+  - 新增「兩類教室頂部右側按鈕順序一致」：一般教室 `[班班相聯][返回][下課]`；線上教室 `[抽屜][班班相聯][返回][下課]`，最後三顆完全一致。
+  - 更新「線上教室…右側單一抽屜」：小螢幕預設收合，按【抽屜】才展開。
+
+### 9.4 取捨與待複核事項
+
+1. **一般教室視訊掛載點改為「隱藏而非卸載」**：切換分區時連線中斷的風險降為零（`MediaRoomPanel` 卸載會 `disconnect()` LiveKit 房間），代價是未加入視訊時 DOM 內仍有一個隱藏的視訊掛載點。
+2. **一般教室不再顯示內建視訊控制列**（改由「課堂視訊」分頁的麥克風／攝影機／離開視訊鈕接手）：避免固定在視窗底部的控制列蓋住右下角「遠距 N 人」氣泡；線上教室仍由 Meet Dock 接手，未重複顯示。
+3. **「遠距 N 人」氣泡於 `< 640px` 改為主區內靜態列**：解決手機版浮動氣泡壓住授課操作按鈕；`>= 640px` 版面與行為不變。
+4. **線上教室 390px 頁首高度**：因頂部右側多一顆【抽屜】按鈕，`< 480px` 時頁首動作列會多佔一列（標題與狀態徽章仍完整顯示，不會被擠成直排）。已嘗試將抽屜鈕改為僅圖示，但會讓頁首左側狀態徽章被壓成直排，故維持文字標籤。
+5. **待 M4 視覺複核**：請以 `docs/design/r2-screenshots/` 新截圖複核一般教室（氣泡不再壓住按鈕、底部不再有重複視訊列）、線上教室（`< 1024px` 首屏為視訊舞台、`>= 1024px` Dock 置中於左側主舞台、抽屜單欄）與兩類教室頂部右側按鈕順序。
+

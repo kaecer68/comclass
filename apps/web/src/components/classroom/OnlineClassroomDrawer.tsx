@@ -95,15 +95,16 @@ export function OnlineClassroomDrawer({
 
   return (
     <>
+      {/* 遮罩與抽屜的層級都高於底部 Dock（z-50），展開時不會被 Dock 覆蓋。 */}
       <button
         type="button"
         aria-label="關閉側邊抽屜"
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-overlay-scrim lg:hidden"
+        className="fixed inset-0 z-[55] bg-overlay-scrim lg:hidden"
       />
       <aside
         aria-label={label}
-        className="fixed inset-y-0 right-0 z-50 w-[min(360px,92vw)] border-l border-border-subtle shadow-overlay lg:static lg:z-auto lg:h-[calc(100dvh-64px)] lg:w-80 lg:shrink-0 lg:shadow-none xl:w-[360px]"
+        className="fixed inset-y-0 right-0 z-[60] w-[min(360px,92vw)] border-l border-border-subtle shadow-overlay lg:static lg:z-auto lg:h-[calc(100dvh-64px)] lg:w-80 lg:shrink-0 lg:shadow-none xl:w-[360px]"
       >
         {body}
       </aside>
