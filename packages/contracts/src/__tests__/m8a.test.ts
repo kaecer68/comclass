@@ -114,4 +114,34 @@ describe('M8A 契約', () => {
       expect(Object.keys(dto.data)).not.toContain('model');
     }
   });
+
+  it('規準評量的 evidence 也擋下評價性詞彙', () => {
+    const valid = parseArtifactContent('rubric_assessment', {
+      version: 1,
+      criteria: [
+        {
+          code: 'Je-Ⅳ-1',
+          label: '磁場觀察',
+          evidence: '完成反思紀錄',
+          descriptiveLevel: 'developing',
+        },
+      ],
+      summary: '完成一項觀察整理。',
+    });
+    expect(valid.ok).toBe(true);
+
+    const bad = parseArtifactContent('rubric_assessment', {
+      version: 1,
+      criteria: [
+        {
+          code: 'Je-Ⅳ-1',
+          label: '磁場觀察',
+          evidence: '上課非常依賴 AI',
+          descriptiveLevel: 'developing',
+        },
+      ],
+      summary: '完成一項觀察整理。',
+    });
+    expect(bad.ok).toBe(false);
+  });
 });

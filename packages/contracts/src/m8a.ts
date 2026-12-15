@@ -135,9 +135,10 @@ export const RubricAssessmentContentSchema = z
   })
   .superRefine((value, ctx) => {
     generatedTextRefine(value.summary, ctx, 'summary');
-    value.criteria.forEach((item, index) =>
-      generatedTextRefine(item.label, ctx, `criteria.${index}.label`),
-    );
+    value.criteria.forEach((item, index) => {
+      generatedTextRefine(item.label, ctx, `criteria.${index}.label`);
+      generatedTextRefine(item.evidence, ctx, `criteria.${index}.evidence`);
+    });
   });
 export type RubricAssessmentContent = z.infer<typeof RubricAssessmentContentSchema>;
 
