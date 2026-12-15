@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import {
+  communityAttachments,
   communityGroupMembers,
   communityGroups,
   courseEnrollments,
@@ -144,6 +145,74 @@ describe('M8.2 Realtime 社群 DB authorizer／persister', () => {
       content: '   ',
     });
     expect(empty.ok).toBe(false);
+
+    // 附件不可重複綁定；failed 附件不可發送
+    const attachmentId = randomUUID();
+    const failedAttachmentId = randomUUID();
+    await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+      await tx.insert(communityAttachments).values([
+        {
+          id: attachmentId,
+          orgId,
+          groupId,
+          uploaderUserId: studentId,
+          kind: 'file',
+          fileName: 'note.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 100,
+          originalKey: 'quarantine/test/note.pdf',
+          s3Key: `community/${orgId}/${attachmentId}`,
+          status: 'ready',
+        },
+        {
+          id: failedAttachmentId,
+          orgId,
+          groupId,
+          uploaderUserId: studentId,
+          kind: 'file',
+          fileName: 'bad.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 100,
+          originalKey: 'quarantine/test/bad.pdf',
+          status: 'failed',
+        },
+      ]);
+    });
+    const bound = await persist({
+      orgId,
+      groupId,
+      senderUserId: studentId,
+      senderDisplayName: '王同學',
+      senderRole: 'student',
+      clientMutationId: 'rt-mut-attach-1',
+      content: '附件訊息',
+      attachmentIds: [attachmentId],
+    });
+    expect(bound.ok).toBe(true);
+    const rebound = await persist({
+      orgId,
+      groupId,
+      senderUserId: studentId,
+      senderDisplayName: '王同學',
+      senderRole: 'student',
+      clientMutationId: 'rt-mut-attach-2',
+      content: '重複綁定',
+      attachmentIds: [attachmentId],
+    });
+    expect(rebound.ok).toBe(false);
+    if (!rebound.ok) expect(rebound.code).toBe('CONFLICT');
+    const failedSend = await persist({
+      orgId,
+      groupId,
+      senderUserId: studentId,
+      senderDisplayName: '王同學',
+      senderRole: 'student',
+      clientMutationId: 'rt-mut-attach-3',
+      content: '失敗附件',
+      attachmentIds: [failedAttachmentId],
+    });
+    expect(failedSend.ok).toBe(false);
+    if (!failedSend.ok) expect(failedSend.code).toBe('CONFLICT');
 
     const groupRows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
       tx.select().from(communityGroups).where(eq(communityGroups.id, groupId)),

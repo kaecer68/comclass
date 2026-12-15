@@ -187,6 +187,10 @@ describe('M8.2 社群附件 Worker：ClamAV 掃描、圖片去 EXIF、保留期�
     const virus = rows.find((row) => row.id === virusId)!;
     expect(virus.status).toBe('quarantined');
     expect(virus.scanResult).toBe('Eicar-Test-Signature');
+    // 原始檔（可能含 EXIF／病毒）在 ready／quarantined 後刪除
+    expect(deletedKeys).toContain('quarantine/community/img');
+    expect(deletedKeys).toContain('quarantine/community/voice');
+    expect(deletedKeys).toContain('quarantine/community/virus');
   });
 
   it('到期附件清理標記 deleted 並刪除 S3 物件', async () => {
@@ -199,6 +203,7 @@ describe('M8.2 社群附件 Worker：ClamAV 掃描、圖片去 EXIF、保留期�
     const deleted = await cleanupExpiredCommunityAttachments(db, store);
     expect(deleted).toBeGreaterThanOrEqual(1);
     expect(deletedKeys).toContain(`community/${orgId}/${imageId}`);
+    expect(deletedKeys).toContain('quarantine/community/img');
     const rows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
       tx.select().from(communityAttachments).where(eq(communityAttachments.id, imageId)),
     );

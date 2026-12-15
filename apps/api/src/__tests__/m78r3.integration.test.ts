@@ -256,6 +256,46 @@ describe('M7.8 R3：週課表、行事曆管理、.ics feed、個人課表偏好
     });
     expect(forbiddenCourse.statusCode).toBe(403);
 
+    // 行政排課時仍以「目標班級實際授課教師」檢查同教師撞堂（非操作者本人）
+    const courseDRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/courses',
+      headers: teacherA.headers,
+      payload: { name: '高一丁', subject: '物理', gradeBand: '高中', academicTerm: '115上' },
+    });
+    expect(courseDRes.statusCode).toBe(201);
+    const courseD = courseDRes.json();
+    const adminTeacherConflict = await app.inject({
+      method: 'POST',
+      url: `/api/v1/courses/${courseD.id}/schedules`,
+      headers: orgA.headers,
+      payload: {
+        weekday: 1,
+        periodNo: 1,
+        startTime: '08:00',
+        endTime: '08:50',
+        roomLabel: '一般教室D',
+        sessionType: 'general',
+      },
+    });
+    expect(adminTeacherConflict.statusCode).toBe(409);
+    expect(adminTeacherConflict.json().error.details?.conflictType).toBe('teacher');
+    const adminTeacherAllowed = await app.inject({
+      method: 'POST',
+      url: `/api/v1/courses/${courseD.id}/schedules`,
+      headers: orgA.headers,
+      payload: {
+        weekday: 1,
+        periodNo: 1,
+        startTime: '08:00',
+        endTime: '08:50',
+        roomLabel: '一般教室D',
+        sessionType: 'general',
+        allowConflict: true,
+      },
+    });
+    expect(adminTeacherAllowed.statusCode).toBe(201);
+
     const deleteSchedule = await app.inject({
       method: 'DELETE',
       url: `/api/v1/courses/${courseA.id}/schedules/${schedule.id}`,

@@ -222,23 +222,49 @@ async function assertScheduleNoConflict(
   },
 ): Promise<void> {
   if (input.allowConflict) return;
-  const created = await tx
-    .select({ id: courses.id })
+  const targetCourseRows = await tx
+    .select({ id: courses.id, createdBy: courses.createdBy })
     .from(courses)
-    .where(and(eq(courses.orgId, auth.orgId), eq(courses.createdBy, auth.sub)));
-  const enrolled = await tx
-    .select({ courseId: courseEnrollments.courseId })
+    .where(and(eq(courses.orgId, auth.orgId), eq(courses.id, input.courseId)));
+  const targetCourse = targetCourseRows[0];
+  const targetTeacherRows = await tx
+    .select({ userId: courseEnrollments.userId })
     .from(courseEnrollments)
     .where(
       and(
-        eq(courseEnrollments.userId, auth.sub),
+        eq(courseEnrollments.courseId, input.courseId),
         inArray(courseEnrollments.courseRole, ['teacher', 'co_teacher']),
       ),
     );
+  const teacherIds = new Set(targetTeacherRows.map((row) => row.userId));
+  if (teacherIds.size === 0 && targetCourse?.createdBy) {
+    teacherIds.add(targetCourse.createdBy);
+  }
   const teacherCourseIds = new Set<string>();
-  for (const row of created) teacherCourseIds.add(row.id);
-  for (const row of enrolled) teacherCourseIds.add(row.courseId);
-  teacherCourseIds.delete(input.courseId);
+  if (teacherIds.size > 0) {
+    const teacherIdList = [...teacherIds];
+    const orgCourses = await tx
+      .select({ id: courses.id, createdBy: courses.createdBy })
+      .from(courses)
+      .where(eq(courses.orgId, auth.orgId));
+    for (const course of orgCourses) {
+      if (course.id !== input.courseId && teacherIds.has(course.createdBy)) {
+        teacherCourseIds.add(course.id);
+      }
+    }
+    const taughtRows = await tx
+      .select({ courseId: courseEnrollments.courseId })
+      .from(courseEnrollments)
+      .where(
+        and(
+          inArray(courseEnrollments.userId, teacherIdList),
+          inArray(courseEnrollments.courseRole, ['teacher', 'co_teacher']),
+        ),
+      );
+    for (const row of taughtRows) {
+      if (row.courseId !== input.courseId) teacherCourseIds.add(row.courseId);
+    }
+  }
 
   if (teacherCourseIds.size > 0) {
     const conditions: SQL[] = [

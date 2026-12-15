@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
   communityAttachments,
+  communityGroupMembers,
   communityGroups,
   communityMessages,
   createDb,
@@ -806,6 +807,199 @@ describe('M8.2 學習交流社群 API', () => {
         .where(eq(communityGroups.sessionId, noCourseSession.json().sessionId)),
     );
     expect(sessionGroups).toHaveLength(0);
+  });
+
+  it('公告模式禁止學生上傳／finalize、附件不可重複綁定、建立群組可帶 autoCloseAt、lazy 補建建立者正確', async () => {
+    const orgA = await registerOrg('GUARD');
+    const teacherA = await createUser(orgA.orgId, 'teacher', '林老師');
+    const studentA = await createUser(orgA.orgId, 'student', '王同學');
+    const studentB = await createUser(orgA.orgId, 'student', '李同學');
+    const course = await setupCourse(orgA.orgId, teacherA, studentA);
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/courses/${course.id}/members`,
+      headers: teacherA.headers,
+      payload: { userId: studentB.id, courseRole: 'student' },
+    });
+    const flagRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/module-flags',
+      headers: orgA.headers,
+      payload: { defaultModuleFlags: { student_group_start: true } },
+    });
+    expect(flagRes.statusCode).toBe(200);
+
+    // lazy 補建：刪除課程群組後由學生 GET groups 觸發，createdBy 應為課程建立者（教師）並補齊教師成員
+    const initialGroups = await app.inject({
+      method: 'GET',
+      url: '/api/v1/community/groups',
+      headers: studentA.headers,
+    });
+    const initialGroup = initialGroups.json().groups.find((g: { courseId: string | null }) => g.courseId === course.id);
+    expect(initialGroup).toBeTruthy();
+    await withTenantContext(db, { orgId: orgA.orgId, userId: null }, async (tx) => {
+      await tx.delete(communityGroups).where(eq(communityGroups.id, initialGroup.id));
+    });
+    const lazyGroups = await app.inject({
+      method: 'GET',
+      url: '/api/v1/community/groups',
+      headers: studentA.headers,
+    });
+    expect(lazyGroups.statusCode).toBe(200);
+    const lazyGroup = lazyGroups.json().groups.find((g: { courseId: string | null }) => g.courseId === course.id);
+    expect(lazyGroup).toBeTruthy();
+    const lazyRows = await withTenantContext(db, { orgId: orgA.orgId, userId: null }, (tx) =>
+      tx.select().from(communityGroups).where(eq(communityGroups.id, lazyGroup.id)),
+    );
+    expect(lazyRows[0]?.createdBy).toBe(teacherA.id);
+    const lazyMembers = await withTenantContext(db, { orgId: orgA.orgId, userId: null }, (tx) =>
+      tx.select().from(communityGroupMembers).where(eq(communityGroupMembers.groupId, lazyGroup.id)),
+    );
+    expect(lazyMembers.some((m) => m.userId === teacherA.id && m.memberRole === 'teacher')).toBe(true);
+
+    // 建立群組可直接帶 autoCloseAt（學生與教師皆可）
+    const futureClose = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const studentGroupRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/community/groups',
+      headers: studentA.headers,
+      payload: {
+        courseId: course.id,
+        name: '定時討論小組',
+        memberIds: [studentB.id],
+        autoCloseAt: futureClose,
+      },
+    });
+    expect(studentGroupRes.statusCode).toBe(201);
+    expect(studentGroupRes.json().autoCloseAt).toBe(futureClose);
+    const teacherGroupRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/community/groups',
+      headers: teacherA.headers,
+      payload: {
+        name: '教研小組',
+        memberIds: [studentA.id],
+        autoCloseAt: futureClose,
+      },
+    });
+    expect(teacherGroupRes.statusCode).toBe(201);
+    expect(teacherGroupRes.json().autoCloseAt).toBe(futureClose);
+
+    // 公告模式：學生上傳新附件與 finalize 既有附件皆 403
+    const groupId = lazyGroup.id;
+    const uploadPending = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/attachments`,
+      headers: studentA.headers,
+      payload: {
+        fileName: '討論稿.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1200,
+      },
+    });
+    expect(uploadPending.statusCode).toBe(201);
+    const pendingId = uploadPending.json().attachment.id;
+    const toAnnouncement = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/community/groups/${groupId}`,
+      headers: teacherA.headers,
+      payload: { mode: 'announcement' },
+    });
+    expect(toAnnouncement.statusCode).toBe(200);
+    const uploadInAnnouncement = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/attachments`,
+      headers: studentA.headers,
+      payload: {
+        fileName: '公告模式不可上傳.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1200,
+      },
+    });
+    expect(uploadInAnnouncement.statusCode).toBe(403);
+    const finalizeInAnnouncement = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/attachments/${pendingId}/finalize`,
+      headers: studentA.headers,
+    });
+    expect(finalizeInAnnouncement.statusCode).toBe(403);
+    const backToDiscussion = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/community/groups/${groupId}`,
+      headers: teacherA.headers,
+      payload: { mode: 'discussion' },
+    });
+    expect(backToDiscussion.statusCode).toBe(200);
+
+    // 恢復討論模式後 finalize → ready → 第一次綁定成功，第二次綁定同附件 409
+    const finalizeOk = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/attachments/${pendingId}/finalize`,
+      headers: studentA.headers,
+    });
+    expect(finalizeOk.statusCode).toBe(202);
+    await withTenantContext(db, { orgId: orgA.orgId, userId: null }, async (tx) => {
+      await tx
+        .update(communityAttachments)
+        .set({
+          status: 'ready',
+          s3Key: `community/${orgA.orgId}/${pendingId}`,
+          scanResult: 'clamav',
+        })
+        .where(eq(communityAttachments.id, pendingId));
+    });
+    const firstBind = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/messages`,
+      headers: studentA.headers,
+      payload: {
+        clientMutationId: `bind-${randomUUID()}`,
+        attachmentIds: [pendingId],
+      },
+    });
+    expect(firstBind.statusCode).toBe(201);
+    const secondBind = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/messages`,
+      headers: studentA.headers,
+      payload: {
+        clientMutationId: `bind-${randomUUID()}`,
+        content: '重複綁定',
+        attachmentIds: [pendingId],
+      },
+    });
+    expect(secondBind.statusCode).toBe(409);
+
+    // failed 附件不可發送（409）
+    const failedUpload = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/attachments`,
+      headers: studentA.headers,
+      payload: {
+        fileName: '壞檔.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1200,
+      },
+    });
+    expect(failedUpload.statusCode).toBe(201);
+    const failedId = failedUpload.json().attachment.id;
+    await withTenantContext(db, { orgId: orgA.orgId, userId: null }, async (tx) => {
+      await tx
+        .update(communityAttachments)
+        .set({ status: 'failed', scanResult: 'error' })
+        .where(eq(communityAttachments.id, failedId));
+    });
+    const sendFailed = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${groupId}/messages`,
+      headers: studentA.headers,
+      payload: {
+        clientMutationId: `failed-${randomUUID()}`,
+        content: '失敗附件',
+        attachmentIds: [failedId],
+      },
+    });
+    expect(sendFailed.statusCode).toBe(409);
   });
 
   it('learning_community 關閉時隱藏／拒存取，恢復後可用', async () => {

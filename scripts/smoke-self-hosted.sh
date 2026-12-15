@@ -25,6 +25,8 @@ S3_BUCKET=comclass
 S3_ACCESS_KEY_ID=test-access-key
 S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)
 CORS_ORIGIN=http://127.0.0.1:${HTTP_PORT}
+CLAMAV_HOST=clamav
+CLAMAV_PORT=3310
 EOF
 fi
 
@@ -33,7 +35,7 @@ export CADDY_HTTPS_PORT="$HTTPS_PORT"
 export DOMAIN="${DOMAIN:-:80}"
 
 compose() {
-  docker compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker compose --project-name "$PROJECT_NAME" --profile scan --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 cleanup() {

@@ -235,6 +235,12 @@ export function createCommunityMessagePersister(db: Database) {
           if (attachment.uploaderUserId !== input.senderUserId) {
             return { ok: false as const, code: 'FORBIDDEN', message: '不可引用他人的附件' };
           }
+          if (attachment.messageId !== null) {
+            return { ok: false as const, code: 'CONFLICT', message: '附件已綁定其他訊息' };
+          }
+          if (attachment.status === 'failed') {
+            return { ok: false as const, code: 'CONFLICT', message: '附件掃描失敗，不可發送' };
+          }
           if (attachment.status === 'deleted' || attachment.status === 'quarantined') {
             return { ok: false as const, code: 'CONFLICT', message: '附件狀態不可使用' };
           }

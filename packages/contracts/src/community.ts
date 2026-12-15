@@ -272,6 +272,7 @@ export const CreateCommunityGroupSchema = z.object({
   memberIds: z.array(z.string().uuid()).max(100).optional(),
   sessionId: z.string().uuid().optional(),
   courseId: z.string().uuid().optional(),
+  autoCloseAt: z.string().datetime().nullable().optional(),
 });
 export type CreateCommunityGroupInput = z.infer<typeof CreateCommunityGroupSchema>;
 

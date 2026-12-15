@@ -58,6 +58,7 @@ export async function processCommunityAttachment(
           })
           .where(eq(communityAttachments.id, input.attachmentId));
       });
+      await store.deleteObject(attachment.originalKey).catch(() => undefined);
       return 'quarantined';
     }
 
@@ -99,6 +100,7 @@ export async function processCommunityAttachment(
           ),
         );
     });
+    await store.deleteObject(attachment.originalKey).catch(() => undefined);
     return 'ready';
   } catch (error) {
     await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
@@ -133,7 +135,11 @@ export async function cleanupExpiredCommunityAttachments(
       { orgId: org.id, userId: null },
       async (tx) =>
         tx
-          .select({ id: communityAttachments.id, s3Key: communityAttachments.s3Key })
+          .select({
+            id: communityAttachments.id,
+            s3Key: communityAttachments.s3Key,
+            originalKey: communityAttachments.originalKey,
+          })
           .from(communityAttachments)
           .where(
             and(
@@ -150,8 +156,13 @@ export async function cleanupExpiredCommunityAttachments(
           .set({ status: 'deleted', updatedAt: new Date() })
           .where(eq(communityAttachments.id, attachment.id));
       });
-      if (attachment.s3Key) {
-        await store.deleteObject(attachment.s3Key).catch(() => undefined);
+      const keys = new Set(
+        [attachment.s3Key, attachment.originalKey].filter(
+          (key): key is string => Boolean(key),
+        ),
+      );
+      for (const key of keys) {
+        await store.deleteObject(key).catch(() => undefined);
       }
       deleted += 1;
     }

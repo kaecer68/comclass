@@ -222,13 +222,24 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
             if (!(await isSessionCourseTeacher(tx, auth, session))) {
               throw new AppError('FORBIDDEN', '僅授課教師可建立課堂交流群組', 403);
             }
-            const group = await ensureCommunityGroupForSession(tx, {
+            let group = await ensureCommunityGroupForSession(tx, {
               orgId: auth.orgId,
               sessionId: session.id,
               name: body.name,
               createdBy: auth.sub,
             });
             if (!group) throw new AppError('INTERNAL_ERROR', '建立群組失敗', 500);
+            if (body.autoCloseAt !== undefined) {
+              const updatedRows = await tx
+                .update(communityGroups)
+                .set({
+                  autoCloseAt: body.autoCloseAt ? new Date(body.autoCloseAt) : null,
+                  updatedAt: new Date(),
+                })
+                .where(eq(communityGroups.id, group.id))
+                .returning();
+              group = updatedRows[0] ?? group;
+            }
             const member = await getMemberOrThrow(tx, group.id, auth.sub);
             await writeCommunityAudit(tx, auth, 'community.group.created', 'community_group', group.id, {
               source: 'session',
@@ -285,6 +296,7 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
                 orgId: auth.orgId,
                 kind: 'class',
                 name: body.name?.trim() || `${course.name} 討論群組`,
+                autoCloseAt: body.autoCloseAt ? new Date(body.autoCloseAt) : null,
                 createdBy: auth.sub,
               })
               .returning();
@@ -346,6 +358,7 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
               orgId: auth.orgId,
               kind: body.kind ?? 'custom',
               name: body.name?.trim() || '交流群組',
+              autoCloseAt: body.autoCloseAt ? new Date(body.autoCloseAt) : null,
               createdBy: auth.sub,
             })
             .returning();
@@ -570,6 +583,12 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
             for (const attachment of attachmentRows) {
               if (attachment.uploaderUserId !== auth.sub) {
                 throw new AppError('FORBIDDEN', '不可引用他人的附件', 403);
+              }
+              if (attachment.messageId !== null) {
+                throw new AppError('CONFLICT', '附件已綁定其他訊息', 409);
+              }
+              if (attachment.status === 'failed') {
+                throw new AppError('CONFLICT', '附件掃描失敗，不可發送', 409);
               }
               if (attachment.status === 'deleted' || attachment.status === 'quarantined') {
                 throw new AppError('CONFLICT', '附件狀態不可使用', 409);
@@ -984,7 +1003,7 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
         { orgId: auth.orgId, userId: auth.sub },
         async (tx) => {
           const resolved = await resolveGroupAccess(tx, auth, params.data.id);
-          assertGroupWritable(resolved.group);
+          assertCanPost(resolved.group, resolved.isTeacher);
           return resolved;
         },
       );
@@ -1046,7 +1065,7 @@ export function registerCommunityRoutes(app: FastifyInstance, deps: CommunityRou
         { orgId: auth.orgId, userId: auth.sub },
         async (tx) => {
           const access = await resolveGroupAccess(tx, auth, params.data.id);
-          assertGroupWritable(access.group);
+          assertCanPost(access.group, access.isTeacher);
           const rows = await tx
             .select()
             .from(communityAttachments)

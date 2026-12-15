@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   communityGroupMembers,
   communityGroups,
@@ -159,11 +159,22 @@ export async function ensureCourseCommunityGroupForUserEnrollments(
     .from(courses)
     .where(and(eq(courses.orgId, input.orgId), eq(courses.createdBy, input.userId)));
   for (const course of createdCourses) courseIds.add(course.id);
+  if (courseIds.size === 0) return;
+  const courseRows = await tx
+    .select({ id: courses.id, createdBy: courses.createdBy })
+    .from(courses)
+    .where(
+      and(
+        eq(courses.orgId, input.orgId),
+        inArray(courses.id, [...courseIds]),
+      ),
+    );
+  const creatorByCourse = new Map(courseRows.map((row) => [row.id, row.createdBy]));
   for (const courseId of courseIds) {
     await ensureCourseCommunityGroup(tx, {
       orgId: input.orgId,
       courseId,
-      createdBy: input.userId,
+      createdBy: creatorByCourse.get(courseId) ?? null,
     });
   }
 }

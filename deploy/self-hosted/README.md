@@ -96,14 +96,14 @@ The `worker` service consumes `comclass-media` jobs from Redis. It downloads the
 
 The browser reaches Garage through Caddy at `/$S3_BUCKET/*`; `S3_PUBLIC_ENDPOINT` must be the public origin (for example `https://comclass.goluck.uk`) while the worker keeps the internal `S3_ENDPOINT=http://garage:3900`.
 
-Media assets are uploaded to the `quarantine/` prefix. The worker scans them before processing; set `CLAMAV_HOST=clamav` and start the optional scanner profile when ClamAV is enabled:
+Media and community attachments are uploaded to the `quarantine/` prefix. The worker scans them with ClamAV before processing; set `CLAMAV_HOST=clamav` and start the `scan` profile:
 
 ```bash
 docker compose --env-file deploy/self-hosted/.env \
-  -f deploy/self-hosted/docker-compose.yml --profile scan up -d clamav
+  -f deploy/self-hosted/docker-compose.yml --profile scan up -d
 ```
 
-Without `CLAMAV_HOST`, the scanner is disabled and the asset is marked with `scan_result=disabled`. Ready assets expire after `MEDIA_RETENTION_DAYS` (default 30); the worker removes expired and orphaned objects hourly.
+Community attachments and voice messages require ClamAV; in production the worker fails fast when `CLAMAV_HOST` is unset. The self-hosted env example sets `COMPOSE_PROFILES=scan` and `CLAMAV_HOST=clamav`. Ready media assets expire after `MEDIA_RETENTION_DAYS` (default 30); community attachments expire after 365 days; the worker removes expired and orphaned objects hourly.
 
 Set `MEDIA_REQUIRE_REVIEW=true` to keep processed assets in `moderation_status=pending` until a teacher calls `POST /api/v1/media/:id/moderation` with `{"decision":"approved"}` or `{"decision":"rejected","reason":"..."}`. Pending and rejected assets do not expose a download URL.
 

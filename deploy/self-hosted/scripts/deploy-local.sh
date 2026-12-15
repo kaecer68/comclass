@@ -35,7 +35,7 @@ docker build -f deploy/docker/worker.Dockerfile -t "$WORKER_IMAGE" .
 docker build -f deploy/docker/web.Dockerfile -t "$WEB_IMAGE" .
 
 REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
+docker compose --profile scan --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
   --scale realtime="$REALTIME_REPLICAS"
 # Caddy 只在啟動時讀 Caddyfile；部署時明確 reload，讓路由變更立即生效。
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy \
