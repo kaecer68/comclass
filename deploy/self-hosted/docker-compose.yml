@@ -163,6 +163,8 @@ services:
 
   clamav:
     image: clamav/clamav:stable
+    # 官方 ClamAV image 僅提供 linux/amd64；Apple Silicon（arm64）以 OrbStack/Rosetta 模擬執行。
+    platform: ${CLAMAV_PLATFORM:-linux/amd64}
     profiles: ["scan"]
     restart: unless-stopped
     volumes:
