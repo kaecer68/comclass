@@ -154,3 +154,16 @@
 3. **課中「一鍵翻轉組長」**：後端 WS 協議尚無 `set_group_leader`／課中晉升 `co_teacher` 指令。線上教室 Dock 的「翻轉」按鈕提供「開放學生發言（翻轉展示）」與匿名投影分享引導，不偽造角色變更。
 4. **白板匯出渲染範圍**：自有 Canvas 匯出器支援手繪、矩形、橢圓、菱形、直線、箭頭、文字與已載入貼圖（白底）；Excalidraw 特殊筆觸（roughness 抖動）以平滑路徑近似，雷射筆軌跡不會匯出（符合預期）。
 5. **WebKit FCP 餘裕**：Chromium FCP 穩定在 130–580ms；WebKit 在高負載並行測試時曾測得 1974ms（門檻 2000ms），單獨重跑為 177ms–964ms，建議持續觀察 CI WebKit 效能波動。
+
+---
+
+## 8. 主控獨立複驗紀錄（2026-12-15，整合至 `feat/m7.8-r2-classrooms`）
+
+- **整合方式**：`feat/m7.8-r2-classrooms`（`bbc5b65`）fast-forward 合入 `feat/m7.8-r2-frontend`（`4e354ea`），無衝突。
+- **主控親自重跑**（非沿用 worker 回報數字）：
+  - `pnpm install`＋`check:licenses`（942 套件）＋`check:zh-hant`＋`check:env-contract`＋`typecheck`＋`lint`：**全數 PASS**。
+  - `pnpm test --force`：**16/16 tasks PASS**（web 156、api 129、worker 36、realtime 33+2 skip、contracts 41、db 9、whiteboard-sync 8 等）。
+  - `pnpm --filter @comclass/web build`：**PASS**；主入口 `110.76 KB`（< 800 KB），最大單一 chunk `701.35 KB`（< 1 MiB），與 §2.2 一致。
+  - `pnpm test:e2e`（本機啟動 Garage `:3900` 走真實 S3 上傳）：**20/20 PASS**；WebKit 冷啟動 FCP **182ms**；`R2_VISUAL_METRICS` 25/25 組合 `scrollWidth === clientWidth` 且 `contrastViolations: []`。
+  - **視覺抽查**：主控以影像檢視 `general-1440`、`online-1440`、`whiteboard-1440`、`audit-1440`、`recommended-1440`、`online-390`、`whiteboard-390`，確認一般教室淺色 LMS、線上教室唯一深色 Dark Focus、白板覆蓋層 `data-theme` 跟隨所在教室、兩類教室頂部右側唯一【班班相聯】位置一致、推薦公開課「需旁聽碼／公開直入」分流正確。
+- **隱私邊界裁示**：旁聽者不開放 LiveKit 訂閱（維持 403）。若直接發放整個 Room 的 subscribe token，外網旁聽者將可看到班內學生鏡頭；未來若需開放講師視訊旁聽，須先具備講師單人 track 白名單／隱私隔離設計，再另行評估。
