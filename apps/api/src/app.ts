@@ -34,6 +34,7 @@ import type { OidcService } from './modules/auth/oidc.js';
 import { registerVideoRoutes } from './modules/video/routes.js';
 import { registerM78Routes } from './modules/m7-8/routes.js';
 import { registerArtifactRoutes } from './modules/artifacts/routes.js';
+import { registerCommunityRoutes } from './modules/community/routes.js';
 import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
@@ -58,6 +59,8 @@ export interface ApiDeps {
   enqueueImpact?: (orgId: string, attestationId: string) => Promise<void>;
   enqueueArtifacts?: (input: { orgId: string; sessionId: string }) => Promise<void>;
   enqueueArtifactExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
+  enqueueCommunityAttachment?: (input: { orgId: string; attachmentId: string }) => Promise<void>;
+  publishCommunityEvent?: (groupId: string, event: import('@comclass/contracts').CommunityServerMessage) => Promise<void>;
   logger?: boolean;
 }
 
@@ -99,6 +102,13 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     media: deps.media,
     enqueueArtifacts: deps.enqueueArtifacts,
     enqueueArtifactExport: deps.enqueueArtifactExport,
+  });
+  registerCommunityRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: deps.media,
+    enqueueCommunityAttachment: deps.enqueueCommunityAttachment,
+    publishCommunityEvent: deps.publishCommunityEvent,
   });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）

@@ -7,6 +7,8 @@ import {
 } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import { RedisEventBus } from './pubsub.js';
+import { RedisCommunityEventBus } from './community-pubsub.js';
+import { createCommunityAuthorizer, createCommunityMessagePersister } from './community-store.js';
 import { RedisRoomLease } from './room-lease.js';
 import {
   createEventPersister,
@@ -20,6 +22,7 @@ import { buildRealtimeApp } from './ws-gateway.js';
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
 const eventBus = new RedisEventBus(env.REDIS_URL);
+const communityEventBus = new RedisCommunityEventBus(env.REDIS_URL);
 const roomLease = new RedisRoomLease(env.REDIS_URL);
 const app = buildRealtimeApp({
   jwtSecret: env.JWT_SECRET,
@@ -53,6 +56,12 @@ const app = buildRealtimeApp({
       },
       documentName,
     ),
+  community: {
+    jwtSecret: env.JWT_SECRET,
+    eventBus: communityEventBus,
+    authorize: createCommunityAuthorizer(db),
+    persistMessage: createCommunityMessagePersister(db),
+  },
   logger: env.NODE_ENV === 'production',
 });
 

@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   closeOpenAttendanceIntervals,
+  ensureCommunityGroupForEndedSession,
   quizSubmissions,
   sessionParticipants,
   sessions,
@@ -259,6 +260,10 @@ export function createEventPersister(
             sessionId: input.sessionId,
             at: endedAt,
           });
+          await ensureCommunityGroupForEndedSession(tx, {
+            orgId: input.orgId,
+            sessionId: input.sessionId,
+          });
         }
 
         if (input.event.verb === 'session_status_changed') {
@@ -287,6 +292,10 @@ export function createEventPersister(
               await closeOpenAttendanceIntervals(tx, {
                 sessionId: input.sessionId,
                 at: set.endedAt ?? new Date(),
+              });
+              await ensureCommunityGroupForEndedSession(tx, {
+                orgId: input.orgId,
+                sessionId: input.sessionId,
               });
             }
           }

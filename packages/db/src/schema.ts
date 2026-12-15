@@ -219,6 +219,11 @@ export const courseSchedules = pgTable(
     startTime: time('start_time').notNull(),
     endTime: time('end_time').notNull(),
     roomLabel: text('room_label'),
+    sessionType: text('session_type')
+      .$type<'general' | 'online' | 'class_link' | 'other'>()
+      .notNull()
+      .default('general'),
+    sessionTypeLabel: text('session_type_label'),
     createdBy: uuid('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -901,5 +906,173 @@ export const aiArtifactExports = pgTable(
   },
   (table) => [
     index('ai_artifact_exports_artifact_idx').on(table.artifactId, table.createdAt),
+  ],
+);
+
+export const userCourseVisualPrefs = pgTable(
+  'user_course_visual_prefs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    colorKey: text('color_key')
+      .$type<'emerald' | 'sky' | 'amber' | 'rose' | 'violet' | 'slate'>()
+      .notNull()
+      .default('emerald'),
+    memoLabel: text('memo_label'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('user_course_visual_prefs_user_course_uq').on(table.userId, table.courseId),
+    index('user_course_visual_prefs_org_user_idx').on(table.orgId, table.userId),
+  ],
+);
+
+export const communityGroups = pgTable(
+  'community_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    courseId: uuid('course_id'),
+    sessionId: uuid('session_id'),
+    kind: text('kind').$type<'course' | 'class' | 'custom'>().notNull().default('course'),
+    name: text('name').notNull(),
+    mode: text('mode').$type<'discussion' | 'announcement'>().notNull().default('discussion'),
+    autoCloseAt: timestamp('auto_close_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_groups_course_uq')
+      .on(table.orgId, table.courseId)
+      .where(sql`course_id IS NOT NULL`),
+    index('community_groups_org_session_idx').on(table.orgId, table.sessionId),
+    index('community_groups_org_updated_idx').on(table.orgId, table.updatedAt),
+  ],
+);
+
+export const communityGroupMembers = pgTable(
+  'community_group_members',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    memberRole: text('member_role').$type<'teacher' | 'student'>().notNull(),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_group_members_group_user_uq').on(table.groupId, table.userId),
+    index('community_group_members_org_user_idx').on(table.orgId, table.userId),
+    index('community_group_members_group_role_idx').on(table.groupId, table.memberRole),
+  ],
+);
+
+export const communityMessages = pgTable(
+  'community_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    senderUserId: uuid('sender_user_id'),
+    kind: text('kind').$type<'message' | 'announcement' | 'system'>().notNull().default('message'),
+    content: text('content').notNull(),
+    clientMutationId: text('client_mutation_id'),
+    metaJson: jsonb('meta_json').$type<Record<string, unknown>>().notNull().default({}),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: uuid('deleted_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_messages_idempotency_uq')
+      .on(table.groupId, table.senderUserId, table.clientMutationId)
+      .where(sql`client_mutation_id IS NOT NULL`),
+    index('community_messages_group_time_idx').on(table.groupId, table.createdAt),
+  ],
+);
+
+export const communityAttachments = pgTable(
+  'community_attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    messageId: uuid('message_id'),
+    uploaderUserId: uuid('uploader_user_id').notNull(),
+    kind: text('kind').$type<'file' | 'voice'>().notNull().default('file'),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
+    durationMs: integer('duration_ms'),
+    originalKey: text('original_key').notNull(),
+    s3Key: text('s3_key'),
+    status: text('status')
+      .$type<'pending' | 'scanning' | 'ready' | 'failed' | 'quarantined' | 'deleted'>()
+      .notNull()
+      .default('pending'),
+    scanResult: text('scan_result'),
+    exifStripped: boolean('exif_stripped').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('community_attachments_group_time_idx').on(table.groupId, table.createdAt),
+    index('community_attachments_group_status_idx').on(table.groupId, table.status),
+    index('community_attachments_expires_idx').on(table.expiresAt),
+  ],
+);
+
+export const communityPins = pgTable(
+  'community_pins',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    targetType: text('target_type').$type<'message' | 'attachment'>().notNull(),
+    targetMessageId: uuid('target_message_id'),
+    targetAttachmentId: uuid('target_attachment_id'),
+    pinnedByUserId: uuid('pinned_by_user_id').notNull(),
+    pinnedByRole: text('pinned_by_role').$type<'teacher' | 'student'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_pins_group_message_uq')
+      .on(table.groupId, table.targetMessageId)
+      .where(sql`target_message_id IS NOT NULL`),
+    uniqueIndex('community_pins_group_attachment_uq')
+      .on(table.groupId, table.targetAttachmentId)
+      .where(sql`target_attachment_id IS NOT NULL`),
+    index('community_pins_group_idx').on(table.groupId, table.createdAt),
+  ],
+);
+
+export const communityGroupUserPrefs = pgTable(
+  'community_group_user_prefs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    stickyNoteText: text('sticky_note_text'),
+    stickyNoteColor: text('sticky_note_color').$type<
+      'emerald' | 'sky' | 'amber' | 'rose' | 'violet' | 'slate'
+    >(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('community_group_user_prefs_group_user_uq').on(table.groupId, table.userId),
+    index('community_group_user_prefs_org_user_idx').on(
+      table.orgId,
+      table.userId,
+      table.sortOrder,
+    ),
   ],
 );

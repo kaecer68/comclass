@@ -23,6 +23,7 @@ import type {
 import {
   courseEnrollments,
   courses,
+  ensureCourseCommunityGroup,
   users,
   withTenantContext,
 } from '@comclass/db';
@@ -116,6 +117,12 @@ export function registerCourseRoutes(
                 courseId: row.id,
                 userId: auth.sub,
                 courseRole: 'teacher',
+              });
+              await ensureCourseCommunityGroup(tx, {
+                orgId: auth.orgId,
+                courseId: row.id,
+                courseName: row.name,
+                createdBy: auth.sub,
               });
               return courseDto(row, 1, true);
             },
@@ -335,6 +342,12 @@ export function registerCourseRoutes(
               })
               .onConflictDoNothing();
           }
+          await ensureCourseCommunityGroup(tx, {
+            orgId: auth.orgId,
+            courseId: course.id,
+            courseName: course.name,
+            createdBy: course.createdBy,
+          });
           const members = await tx
             .select({ id: courseEnrollments.id })
             .from(courseEnrollments)
@@ -463,6 +476,12 @@ export function registerCourseRoutes(
             enrollment = insertedRows[0];
           }
           if (!enrollment) throw new AppError('INTERNAL_ERROR', '更新名冊失敗', 500);
+          await ensureCourseCommunityGroup(tx, {
+            orgId: auth.orgId,
+            courseId: course.id,
+            courseName: course.name,
+            createdBy: course.createdBy,
+          });
           return toMemberDto(enrollment, user.displayName, user.email);
         },
       );

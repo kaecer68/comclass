@@ -14,11 +14,13 @@ import { processImportJob } from './import.js';
 import { processAttestation } from './impact.js';
 import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js';
 import { runArtifactExport } from './artifact-exports.js';
+import { cleanupExpiredCommunityAttachments, processCommunityAttachment } from './community.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
 export const IMPACT_QUEUE = 'comclass-impact';
 export const ARTIFACTS_QUEUE = 'comclass-artifacts';
+export const COMMUNITY_QUEUE = 'comclass-community';
 
 export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
@@ -224,6 +226,62 @@ export async function startArtifactsWorker(deps: { db: ReturnType<typeof createD
     async close() {
       clearInterval(reconcileTimer);
       await queue.close();
+      await worker.close();
+    },
+  };
+}
+
+export async function startCommunityWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  if (env.NODE_ENV === 'production' && !env.CLAMAV_HOST) {
+    throw new Error('社群附件強制需要 ClamAV：production 請設定 CLAMAV_HOST');
+  }
+  const scanner = env.CLAMAV_HOST
+    ? createClamAvScanner({ host: env.CLAMAV_HOST, port: env.CLAMAV_PORT })
+    : createAllowAllScanner();
+  const worker = new Worker(
+    COMMUNITY_QUEUE,
+    async (job) => {
+      const data = job.data as { orgId?: unknown; attachmentId?: unknown };
+      if (typeof data.orgId !== 'string' || typeof data.attachmentId !== 'string') {
+        throw new Error('社群附件工作參數錯誤');
+      }
+      await processCommunityAttachment(
+        db,
+        store,
+        { orgId: data.orgId, attachmentId: data.attachmentId },
+        scanner,
+      );
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('community attachment job failed', job?.id, error);
+  });
+  async function runMaintenance() {
+    const expired = await cleanupExpiredCommunityAttachments(db, store);
+    if (expired > 0) console.log(`community maintenance: expiredAttachments=${expired}`);
+  }
+  const maintenanceTimer = setInterval(() => {
+    void runMaintenance().catch((error) => {
+      console.error('community maintenance failed', error);
+    });
+  }, 60 * 60 * 1000);
+  void runMaintenance().catch((error) => {
+    console.error('community maintenance failed', error);
+  });
+  return {
+    worker,
+    async close() {
+      clearInterval(maintenanceTimer);
       await worker.close();
     },
   };

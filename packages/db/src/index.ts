@@ -5,3 +5,4 @@ export * from './whiteboard.js';
 export * from './session-metrics.js';
 export * from './session-attendance.js';
 export * from './ai-registry.js';
+export * from './community.js';

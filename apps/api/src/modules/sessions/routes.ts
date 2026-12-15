@@ -5,6 +5,7 @@ import {
   closeOpenAttendanceIntervals,
   courseEnrollments,
   courses,
+  ensureCommunityGroupForEndedSession,
   lessons,
   quizSubmissions,
   sessionParticipants,
@@ -806,6 +807,10 @@ export function registerSessionRoutes(
             at: updated[0].endedAt ?? new Date(),
           });
           await computeSessionMetrics(tx, updated[0]);
+          await ensureCommunityGroupForEndedSession(tx, {
+            orgId: auth.orgId,
+            sessionId: updated[0].id,
+          });
         }
         if (updated[0]) return updated;
         // 已結束課堂不得覆寫 endedAt（防重呼延長時長）；直接回現有結果

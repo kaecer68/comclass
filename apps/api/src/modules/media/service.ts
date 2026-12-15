@@ -21,6 +21,12 @@ export interface MediaService {
     assetId: string;
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
+  createCommunityUpload?(input: {
+    orgId: string;
+    groupId: string;
+    attachmentId: string;
+    mimeType: string;
+  }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
   createDownload(key: string): Promise<string>;
   putTempObject(input: { key: string; body: Buffer }): Promise<void>;
   getTempObject(key: string): Promise<Buffer>;
@@ -63,6 +69,20 @@ export function createMediaService(input: {
     },
     async createUpload({ orgId, sessionId, assetId, mimeType }) {
       const key = `quarantine/${orgId}/${sessionId}/${assetId}`;
+      const expiresInSeconds = 300;
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ContentType: mimeType,
+        }),
+        { expiresIn: expiresInSeconds },
+      );
+      return { key, uploadUrl, expiresInSeconds };
+    },
+    async createCommunityUpload({ orgId, groupId, attachmentId, mimeType }) {
+      const key = `quarantine/community/${orgId}/${groupId}/${attachmentId}`;
       const expiresInSeconds = 300;
       const uploadUrl = await getSignedUrl(
         client,
