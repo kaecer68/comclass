@@ -1,6 +1,26 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Images, Lock, LockOpen, Map as MapIcon, Presentation, Share2 } from 'lucide-react';
+import {
+  Circle,
+  Images,
+  LayoutGrid,
+  Lock,
+  LockOpen,
+  Map as MapIcon,
+  MonitorUp,
+  PanelRight,
+  Pause,
+  Play,
+  Presentation,
+  Share2,
+  Square,
+  Timer,
+  Users,
+  Video,
+  VideoOff,
+  Mic,
+  MicOff,
+} from 'lucide-react';
 import { Button, GlassPanel } from '@comclass/ui';
 import type {
   AiTutorSettings,
@@ -23,6 +43,14 @@ import {
   type MediaRoomStatus,
   type MediaStage,
 } from '../components/LazyMediaRoomPanel.js';
+import type { MediaRoomControls } from '../components/MediaRoomPanel.js';
+import { ClassLinkButton, ClassLinkDialog } from '../components/classroom/ClassLinkDialog.js';
+import { RemoteAttendanceBubble } from '../components/classroom/RemoteAttendanceBubble.js';
+import { OnlineClassroomDock, type DockAction } from '../components/classroom/OnlineClassroomDock.js';
+import { OnlineClassroomDrawer } from '../components/classroom/OnlineClassroomDrawer.js';
+import { WhiteboardOverlay } from '../components/classroom/WhiteboardOverlay.js';
+import { Modal } from '../components/ui/Modal.js';
+import { AppButton } from '../components/ui/AppButton.js';
 import {
   MEDIA_LAYOUT_HINTS,
   MEDIA_LAYOUT_LABELS,
@@ -239,6 +267,22 @@ export function LeadConsoleView({
   const [mediaStage, setMediaStage] = useState<MediaStage>('idle');
   /** 課堂視訊的版面模式；切換只換畫面位置，不會重連視訊房間。 */
   const [mediaLayout, setMediaLayout] = useState<MediaLayout>('side-by-side');
+  const isOnline = state.deliveryMode === 'online';
+  const [classLinkOpen, setClassLinkOpen] = useState(false);
+  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [flipOpen, setFlipOpen] = useState(false);
+  const mediaControlsRef = useRef<MediaRoomControls | null>(null);
+  const [storedAuditCode, setStoredAuditCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(`comclass.lead.${state.sessionId}`);
+      if (raw) setStoredAuditCode((JSON.parse(raw) as StoredLeadSession).auditCode ?? null);
+    } catch {
+      setStoredAuditCode(null);
+    }
+  }, [state.sessionId]);
   /** 視訊狀態由 MediaRoomPanel 回報，讓分區控制與錄影快捷看得到真實狀態。 */
   const [mediaStatus, setMediaStatus] = useState<MediaRoomStatus | null>(null);
   /** 錄影狀態由錄影面板回報（不自行猜測後端狀態）。 */
@@ -343,13 +387,7 @@ export function LeadConsoleView({
   const students = state.participants.filter((participant) => participant.role === 'student');
   const studentCount = students.length;
 
-  const panels: SessionTabPanel[] = [
-    {
-      id: 'teaching',
-      label: '授課',
-      hint: '授課控制：目前內容、白板、鎖定學生畫面、匿名與計時。',
-      content: (
-        <div className="grid gap-3">
+  const lmsControls = (
           <GlassPanel className="rounded-2xl p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -393,6 +431,13 @@ export function LeadConsoleView({
                   onClick={() => onSendCommand('control.set_timer', { endsAtMs: null, running: false })}
                 >
                   停止計時
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={readOnly}
+                  onClick={() => setWhiteboardOpen(true)}
+                >
+                  開白板
                 </Button>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
@@ -446,7 +491,15 @@ export function LeadConsoleView({
               </div>
             </div>
           </GlassPanel>
+  );
 
+  const panels: SessionTabPanel[] = [
+    {
+      id: 'teaching',
+      label: '授課',
+      hint: '廣播主畫布：目前內容、白板、測驗統計、作答投影與教學活動時間軸。',
+      content: (
+        <div className="grid gap-3">
           {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]">
@@ -565,6 +618,7 @@ export function LeadConsoleView({
               </p>
             </GlassPanel>
           </div>
+
         </div>
       ),
     },
@@ -698,72 +752,353 @@ export function LeadConsoleView({
     },
   ];
 
-  return (
-    <SessionShell
-      courseName={sessionTitle}
-      roleLabel="教師"
-      connectionStatus={connectionStatus}
-      studentCount={studentCount}
-      onBackToWorkspace={onBackToWorkspace}
-      backLabel="返回教師工作台"
-      onLeaveSession={onEndSession ? () => onEndSession() : undefined}
-      leaveLabel={readOnly ? '已下課' : '下課'}
-      leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
-      leaveDisabled={readOnly}
-      mediaLayout="split"
-      media={
-        <div className="grid gap-2">
-          {mediaStage !== 'idle' && activeTab !== 'media' ? (
-            <GlassPanel className="rounded-2xl p-3">
-              <div
-                className="flex flex-wrap items-center justify-between gap-2"
-                role="status"
-                aria-live="polite"
-              >
-                <p className="font-semibold">視訊進行中</p>
-                <Button
-                  variant="secondary"
-                  className="min-h-12"
-                  onClick={() => setMediaLayout('side-by-side')}
-                >
-                  回到視訊
-                </Button>
-              </div>
-            </GlassPanel>
-          ) : null}
-          <MediaRoomPanel
-            sessionId={state.sessionId}
-            sessionStatus={state.status}
-            sessionToken={sessionToken}
-            layout={mediaLayout}
-            onLayoutChange={setMediaLayout}
-            onStageChange={setMediaStage}
-            onStatusChange={setMediaStatus}
-            recording={recordingStatus}
-            onOpenRecording={() => setActiveTab('recording')}
-          />
-        </div>
-      }
-      primary={
+
+  const sharedDialogs = (
+    <>
+      <ClassLinkDialog
+        open={classLinkOpen}
+        onClose={() => setClassLinkOpen(false)}
+        state={state}
+        auditCode={storedAuditCode}
+      />
+      <WhiteboardOverlay
+        open={whiteboardOpen}
+        onClose={() => setWhiteboardOpen(false)}
+        whiteboards={whiteboards}
+        activeBlockId={state.activeBlockId}
+        token={whiteboardToken}
+        userName="教師"
+      />
+      <Modal
+        open={flipOpen}
+        onClose={() => setFlipOpen(false)}
+        title="翻轉組長與小老師展示"
+        description="讓學生上台展示作品或發言，課堂主控權仍由教師保留。"
+      >
         <div className="grid gap-3">
-          <ProjectorStatusPanel
-            state={state}
-            disabled={readOnly}
-            whiteboardToken={whiteboardToken}
-            whiteboards={whiteboards}
-            onSetView={(view) => onSendCommand('control.set_view', { view })}
-          />
-          <SessionTabs
-            panels={panels}
-            activeTabId={activeTab}
-            onTabChange={changeTab}
-            label="授課畫面分區"
-          />
+          <p className="text-body text-text-secondary">
+            選擇一位學生開啟發言權，或到「授課」分區將學生作品匿名投影分享；若要讓學生協同備課，可在班級名冊設為協同教師。
+          </p>
+          <ul className="grid max-h-72 gap-2 overflow-y-auto">
+            {students.map((student) => (
+              <li key={student.participantId}>
+                <AppButton
+                  variant={student.speakingAllowed ? 'secondary' : 'outline'}
+                  className="w-full justify-between"
+                  disabled={readOnly}
+                  onClick={() =>
+                    onSendCommand('control.set_speaking', {
+                      participantId: student.participantId,
+                      allowed: !student.speakingAllowed,
+                    })
+                  }
+                >
+                  <span>{student.displayName}</span>
+                  <span className="text-meta">
+                    {student.speakingAllowed ? '收回發言權' : '開放發言（翻轉展示）'}
+                  </span>
+                </AppButton>
+              </li>
+            ))}
+          </ul>
         </div>
-      }
-    />
+      </Modal>
+    </>
+  );
+
+  if (isOnline) {
+    const dockPrimary: DockAction[] = [
+      {
+        id: 'mic',
+        label: '麥克風',
+        ariaLabel: mediaStatus?.micEnabled ? '關閉麥克風' : '開啟麥克風',
+        icon: mediaStatus?.micEnabled ? Mic : MicOff,
+        active: mediaStatus?.micEnabled ?? false,
+        disabled: !mediaStatus?.canPublish,
+        onClick: () => void mediaControlsRef.current?.toggleMic(),
+      },
+      {
+        id: 'camera',
+        label: '攝影機',
+        ariaLabel: mediaStatus?.cameraEnabled ? '關閉攝影機' : '開啟攝影機',
+        icon: mediaStatus?.cameraEnabled ? Video : VideoOff,
+        active: mediaStatus?.cameraEnabled ?? false,
+        disabled: !mediaStatus?.canPublish,
+        onClick: () => void mediaControlsRef.current?.toggleCamera(),
+      },
+      {
+        id: 'share',
+        label: '分享',
+        ariaLabel: mediaStatus?.screenSharing ? '停止分享螢幕' : '分享螢幕畫面',
+        icon: MonitorUp,
+        active: mediaStatus?.screenSharing ?? false,
+        disabled: !mediaStatus?.canPublish,
+        onClick: () => void mediaControlsRef.current?.toggleScreenShare(),
+      },
+      {
+        id: 'whiteboard',
+        label: '白板',
+        ariaLabel: '開啟共用電子白板',
+        icon: Presentation,
+        onClick: () => setWhiteboardOpen(true),
+      },
+    ];
+    const dockSecondary: DockAction[] = [
+      {
+        id: 'flip',
+        label: '翻轉',
+        ariaLabel: '翻轉組長與小老師展示',
+        icon: Users,
+        disabled: readOnly,
+        onClick: () => setFlipOpen(true),
+      },
+      {
+        id: 'lock',
+        label: '鎖定',
+        ariaLabel: state.screenLocked ? '解除鎖定學生畫面' : '鎖定學生畫面',
+        icon: state.screenLocked ? LockOpen : Lock,
+        active: state.screenLocked,
+        disabled: readOnly,
+        onClick: () => onSendCommand('control.set_lock', { locked: !state.screenLocked }),
+      },
+      {
+        id: 'blank',
+        label: '投影',
+        ariaLabel: state.projectorView === 'blank' ? '開始投影' : '暫停投影畫面',
+        icon: state.projectorView === 'blank' ? Play : Pause,
+        active: state.projectorView === 'blank',
+        disabled: readOnly,
+        onClick: () =>
+          onSendCommand('control.set_view', {
+            view: state.projectorView === 'blank' ? 'block' : 'blank',
+          }),
+      },
+      {
+        id: 'timer',
+        label: '計時',
+        ariaLabel: '開始 3 分鐘計時',
+        icon: Timer,
+        disabled: readOnly,
+        onClick: () =>
+          onSendCommand('control.set_timer', { durationSeconds: 180, running: true }),
+      },
+      {
+        id: 'recording',
+        label: '錄影',
+        ariaLabel: '開啟錄影管理',
+        icon: Circle,
+        active: recordingStatus.active,
+        onClick: () => {
+          setActiveTab('recording');
+          setDrawerOpen(true);
+        },
+      },
+      {
+        id: 'grid',
+        label: '版面',
+        ariaLabel: '切換視訊版面',
+        icon: LayoutGrid,
+        onClick: () =>
+          setMediaLayout((current) =>
+            current === 'side-by-side' ? 'pip' : current === 'pip' ? 'fullscreen' : 'side-by-side',
+          ),
+      },
+    ];
+
+    return (
+      <>
+        <SessionShell
+          theme="online"
+          courseName={sessionTitle}
+          roleLabel="教師"
+          connectionStatus={connectionStatus}
+          studentCount={studentCount}
+          onBackToWorkspace={onBackToWorkspace}
+          backLabel="返回教師工作台"
+          headerActions={
+            <>
+              <ClassLinkButton onClick={() => setClassLinkOpen(true)} />
+              <AppButton
+                variant="ghost"
+                icon={<AppIcon icon={PanelRight} className="h-5 w-5" />}
+                aria-label="切換側邊抽屜"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((value) => !value)}
+              >
+                抽屜
+              </AppButton>
+            </>
+          }
+          onLeaveSession={onEndSession ? () => onEndSession() : undefined}
+          leaveLabel={readOnly ? '已下課' : '下課'}
+          leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
+          leaveDisabled={readOnly}
+          primary={
+            <div className="flex min-h-[calc(100dvh-148px)] items-stretch gap-3 pb-20">
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="min-h-[420px] flex-1 rounded-hero border border-border-subtle bg-surface-elevated p-3">
+                  <MediaRoomPanel
+                    sessionId={state.sessionId}
+                    sessionStatus={state.status}
+                    sessionToken={sessionToken}
+                    layout={mediaLayout}
+                    onLayoutChange={setMediaLayout}
+                    onStageChange={setMediaStage}
+                    onStatusChange={setMediaStatus}
+                    recording={recordingStatus}
+                    onOpenRecording={() => {
+                      setActiveTab('recording');
+                      setDrawerOpen(true);
+                    }}
+                    hideControlBar
+                    controlsRef={mediaControlsRef}
+                  />
+                </div>
+                <ProjectorStatusPanel
+                  state={state}
+                  disabled={readOnly}
+                  whiteboardToken={whiteboardToken}
+                  whiteboards={whiteboards}
+                  onSetView={(view) => onSendCommand('control.set_view', { view })}
+                />
+              </div>
+              <OnlineClassroomDrawer
+                open={drawerOpen}
+                onClose={() => setDrawerOpen(false)}
+                tabs={[
+                  {
+                    id: 'rollcall',
+                    label: '點名催叫',
+                    content: (
+                      <div className="grid gap-3">
+                        <div className="rounded-tile bg-surface-panel p-3 text-body">
+                          目前進班學生 <strong>{studentCount}</strong> 人
+                          {raisedHands.length > 0 ? `・${raisedHands.length} 人舉手` : ''}
+                        </div>
+                        <SessionTabs
+                          panels={panels.filter((panel) => panel.id === 'students' || panel.id === 'media')}
+                          activeTabId={activeTab === 'media' ? 'media' : 'students'}
+                          onTabChange={changeTab}
+                          label="點名與視訊分區"
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'flow',
+                    label: '流程與 AI',
+                    content: (
+                      <div className="grid gap-3">
+                        {lmsControls}
+                        <SessionTabs
+                          panels={panels.filter((panel) =>
+                            panel.id === 'teaching' || panel.id === 'recording' || panel.id === 'field',
+                          )}
+                          activeTabId={activeTab === 'recording' ? 'recording' : activeTab === 'field' ? 'field' : 'teaching'}
+                          onTabChange={changeTab}
+                          label="教學流程分區"
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'community',
+                    label: '班與人聯',
+                    content: (
+                      <div className="grid gap-3 text-body text-text-secondary">
+                        <p>課堂代碼：<strong className="text-text-primary">{state.joinCode}</strong></p>
+                        <p>投影配對碼：<strong className="text-text-primary">{state.pairingCode}</strong></p>
+                        <p>跨班或跨校對聯請使用頂部列右側的【班班相聯】按鈕。</p>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          }
+        />
+        <OnlineClassroomDock
+          primaryActions={dockPrimary}
+          secondaryActions={dockSecondary}
+          hangupAction={{
+            id: 'hangup',
+            label: '掛斷',
+            ariaLabel: '結束課堂並掛斷',
+            icon: Square,
+            danger: true,
+            disabled: readOnly,
+            onClick: () => onEndSession?.(),
+          }}
+        />
+        {sharedDialogs}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <SessionShell
+        theme="general"
+        courseName={sessionTitle}
+        roleLabel="教師"
+        connectionStatus={connectionStatus}
+        studentCount={studentCount}
+        onBackToWorkspace={onBackToWorkspace}
+        backLabel="返回教師工作台"
+        headerActions={<ClassLinkButton onClick={() => setClassLinkOpen(true)} />}
+        onLeaveSession={onEndSession ? () => onEndSession() : undefined}
+        leaveLabel={readOnly ? '已下課' : '下課'}
+        leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
+        leaveDisabled={readOnly}
+        primary={
+          <div className="grid gap-3 pb-16">
+            {lmsControls}
+            <ProjectorStatusPanel
+              state={state}
+              disabled={readOnly}
+              whiteboardToken={whiteboardToken}
+              whiteboards={whiteboards}
+              onSetView={(view) => onSendCommand('control.set_view', { view })}
+            />
+            <SessionTabs
+              panels={panels}
+              activeTabId={activeTab}
+              onTabChange={changeTab}
+              label="授課畫面分區"
+            />
+            <section
+              aria-label="課堂視訊精簡列"
+              className="rounded-card border border-border-subtle bg-surface-elevated p-3"
+            >
+              {mediaStage !== 'idle' && activeTab !== 'media' ? (
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2" role="status">
+                  <p className="text-body font-semibold text-text-primary">視訊進行中（小窗顯示，不佔用廣播主畫布）</p>
+                  <Button variant="secondary" className="min-h-12" onClick={() => setActiveTab('media')}>
+                    視訊設定
+                  </Button>
+                </div>
+              ) : null}
+              <MediaRoomPanel
+                sessionId={state.sessionId}
+                sessionStatus={state.status}
+                sessionToken={sessionToken}
+                layout={mediaStage === 'joined' ? 'pip' : mediaLayout}
+                onLayoutChange={setMediaLayout}
+                onStageChange={setMediaStage}
+                onStatusChange={setMediaStatus}
+                recording={recordingStatus}
+                onOpenRecording={() => setActiveTab('recording')}
+              />
+            </section>
+          </div>
+        }
+      />
+      <RemoteAttendanceBubble state={state} sessionToken={sessionToken} />
+      {sharedDialogs}
+    </>
   );
 }
+
 
 function LeadWhiteboard({
   state,
@@ -914,6 +1249,7 @@ interface StoredLeadSession {
   token: string;
   joinCode: string;
   pairingCode: string;
+  auditCode?: string | null;
 }
 
 export function LeadConsolePage() {

@@ -20,6 +20,9 @@ const StudentSessionPage = lazy(() =>
 const FieldPage = lazy(() =>
   import('./pages/FieldPage.js').then((m) => ({ default: m.FieldPage })),
 );
+const AuditSessionPage = lazy(() =>
+  import('./pages/AuditSessionPage.js').then((m) => ({ default: m.AuditSessionPage })),
+);
 const RemoteJoinPage = lazy(() =>
   import('./pages/RemoteJoinPage.js').then((m) => ({ default: m.RemoteJoinPage })),
 );
@@ -352,6 +355,7 @@ export function App() {
       <Route path="/projector" element={<ProjectorPage />} />
       <Route path="/join" element={<StudentSessionPage />} />
       <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
+      <Route path="/sessions/:id/audit" element={<AuditSessionPage />} />
       <Route path="/field/:id" element={<FieldPage />} />
       <Route path="/remote/join" element={<RemoteJoinPage />} />
 

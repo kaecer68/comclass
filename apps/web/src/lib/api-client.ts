@@ -67,6 +67,8 @@ import type {
   TodayScheduleResponse,
   ModuleFlagsResponse,
   AuditSessionResponse,
+  RecommendedLessonsResponse,
+  WhiteboardExportsResponse,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -647,8 +649,10 @@ export const apiClient = {
     input: {
       sessionId: string;
       fileName: string;
-      mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
       sizeBytes: number;
+      purpose?: 'attachment' | 'whiteboard_export';
+      caption?: string;
     },
     authToken?: string | null,
   ) {
@@ -990,6 +994,24 @@ export const apiClient = {
   getEffectiveModuleFlags(courseId?: string, authToken?: string | null) {
     const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
     return request<ModuleFlagsResponse>(`/module-flags/effective${query}`, {}, authToken);
+  },
+
+  /** 學生推薦公開課（GET /api/v1/me/recommended-lessons） */
+  listRecommendedLessons(limit = 6, authToken?: string | null) {
+    return request<RecommendedLessonsResponse>(
+      `/me/recommended-lessons?limit=${encodeURIComponent(String(limit))}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 課堂白板匯出紀錄（GET /api/v1/sessions/:id/whiteboard-exports） */
+  listWhiteboardExports(sessionId: string, authToken?: string | null) {
+    return request<WhiteboardExportsResponse>(
+      `/sessions/${sessionId}/whiteboard-exports`,
+      {},
+      authToken,
+    );
   },
 
   /** 受限線上課旁聽（POST /api/v1/sessions/:id/audit） */

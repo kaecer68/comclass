@@ -7,7 +7,8 @@ import type {
   WhiteboardDocumentsResponse,
 } from '@comclass/contracts';
 import { apiClient, getToken } from '../lib/api-client.js';
-import { findWhiteboardDocument } from '../lib/use-whiteboards.js';
+import { findWhiteboardDocument, useWhiteboardOverlaySignal } from '../lib/use-whiteboards.js';
+import { resolveClassWhiteboardDocument } from './classroom/WhiteboardOverlay.js';
 import { WhiteboardGrid } from './WhiteboardGrid.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 import { useCountdown } from '../lib/use-countdown.js';
@@ -41,6 +42,8 @@ export function ProjectorView({
   const reducedMotion = useReducedMotion();
   const block = state.activeBlock;
   const isPreview = variant === 'preview';
+  const sharedDoc = resolveClassWhiteboardDocument(whiteboards, state.activeBlockId);
+  const overlayOpen = useWhiteboardOverlaySignal(sharedDoc?.documentName, whiteboardToken);
   const rootClass = isPreview
     ? 'h-full w-full bg-surface-canvas text-text-primary'
     : 'min-h-screen bg-surface-canvas text-text-primary';
@@ -99,7 +102,19 @@ export function ProjectorView({
             className="grid w-full place-items-center gap-6"
             data-testid="projector-slide"
           >
-            {state.projectorView === 'field_stream' ? (
+            {overlayOpen && sharedDoc && whiteboardToken && block?.type !== 'whiteboard' ? (
+              <div className="h-[76vh] w-full text-left" data-testid="projector-shared-whiteboard">
+                <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
+                  <WhiteboardPanel
+                    documentName={sharedDoc.documentName}
+                    token={whiteboardToken}
+                    readOnly
+                    compact
+                    userName="投影畫面"
+                  />
+                </Suspense>
+              </div>
+            ) : state.projectorView === 'field_stream' ? (
               <FieldStreamView state={state} />
             ) : state.projectorView === 'field_map' ? (
               <FieldMapView state={state} />

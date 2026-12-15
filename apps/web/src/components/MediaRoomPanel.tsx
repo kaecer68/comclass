@@ -72,6 +72,18 @@ export interface MediaRoomPanelProps {
   recording?: { active: boolean; startedAt: number | null } | null;
   /** 點擊錄影快捷鈕時切到錄影分頁。 */
   onOpenRecording?: () => void;
+  /** 隱藏內建底部控制列（由線上教室 Meet Dock 接手） */
+  hideControlBar?: boolean;
+  /** 暴露視訊控制給外部 Dock 使用 */
+  controlsRef?: { current: MediaRoomControls | null };
+}
+
+export interface MediaRoomControls {
+  openLobby: () => Promise<void>;
+  toggleMic: () => Promise<void>;
+  toggleCamera: () => Promise<void>;
+  toggleScreenShare: () => Promise<void>;
+  leave: () => void;
 }
 
 interface TrackBundle {
@@ -138,6 +150,8 @@ export function MediaRoomPanel({
   onSpeakingAllowedChange,
   recording = null,
   onOpenRecording,
+  hideControlBar = false,
+  controlsRef,
 }: MediaRoomPanelProps) {
   const toast = useToast();
   const roomRef = useRef<Room | null>(null);
@@ -551,6 +565,20 @@ export function MediaRoomPanel({
     resetRoomState();
   }
 
+  useEffect(() => {
+    if (!controlsRef) return;
+    controlsRef.current = {
+      openLobby,
+      toggleMic: toggleMicrophone,
+      toggleCamera: toggleCamera,
+      toggleScreenShare: toggleScreenShare,
+      leave,
+    };
+    return () => {
+      controlsRef.current = null;
+    };
+  });
+
   async function toggleMicrophone() {
     const room = roomRef.current;
     if (!room || !canPublish) return;
@@ -702,6 +730,7 @@ export function MediaRoomPanel({
             participants={participants}
             onExpand={() => onLayoutChange?.('fullscreen')}
           />
+          {hideControlBar ? null : (
           <MediaControlBar
             micEnabled={micEnabled}
             cameraEnabled={cameraEnabled}
@@ -725,6 +754,7 @@ export function MediaRoomPanel({
             onOpenRecording={onOpenRecording}
             onHeightChange={setControlBarHeight}
           />
+          )}
         </>
       ) : null}
     </div>

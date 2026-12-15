@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import type { MediaRoomPanelProps } from './MediaRoomPanel.js';
 
 export type {
+  MediaRoomControls,
   MediaRoomPanelProps,
   MediaRoomStatus,
   MediaStage,

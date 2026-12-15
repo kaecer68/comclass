@@ -533,8 +533,9 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       expect(screen.getByRole('heading', { name: '學校行政登入' })).toBeInTheDocument();
     });
 
-    it('旁聽驗證成功後有說明、登入與關閉按鈕', async () => {
+    it('旁聽驗證成功後存入獨立旁聽憑證並直入旁聽教室，不覆蓋登入 token', async () => {
       const user = userEvent.setup();
+      setToken('existing-login-token');
       vi.stubGlobal(
         'fetch',
         vi.fn(async (input: unknown) => {
@@ -555,18 +556,23 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
             return json({
               sessionId: 'session-1',
               participantId: 'participant-1',
-              nodeRole: 'student',
-              wsToken: 'ws-token',
-              status: 'live',
-              activeBlockId: null,
-              anonAlias: 'S-01',
-              displayName: '旁聽者',
+              nodeRole: 'observer',
+              wsToken: 'audit-ws-token',
+              anonAlias: '觀課-01',
             });
           }
           return json([]);
         }),
       );
-      render(withAuth(null, <LandingPage />));
+      render(
+        withAuth(
+          null,
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/sessions/:id/audit" element={<p>旁聽教室已載入</p>} />
+          </Routes>,
+        ),
+      );
 
       await user.click(await screen.findByRole('button', { name: '申請旁聽' }));
 
@@ -575,15 +581,15 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       await user.click(screen.getByRole('button', { name: '驗證並進入旁聽' }));
 
       await waitFor(() => {
-        expect(screen.getByText(/旁聽憑證已就緒/)).toBeInTheDocument();
+        expect(screen.getByText('旁聽教室已載入')).toBeInTheDocument();
       });
-      expect(screen.getByText(/完整線上旁聽教室將於下一階段開放/)).toBeInTheDocument();
-
-      const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('link', { name: '登入' })).toHaveAttribute('href', '/login');
-      const closeButton = within(dialog).getByText('關閉');
-      expect(closeButton).toBeInTheDocument();
-      expect(closeButton.className).toContain('min-h-12');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(JSON.parse(sessionStorage.getItem('comclass.audit.session-1') ?? '{}')).toEqual({
+        sessionId: 'session-1',
+        token: 'audit-ws-token',
+        anonAlias: '觀課-01',
+      });
+      expect(sessionStorage.getItem('comclass.token')).toBe('existing-login-token');
     });
   });
 

@@ -1,18 +1,28 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MonitorPlay, Presentation, Users } from 'lucide-react';
+import { ArrowLeft, MonitorPlay, Presentation, Users } from 'lucide-react';
+import type {
+  Course,
+  Lesson,
+  SessionAuditPolicy,
+  SessionDeliveryMode,
+} from '@comclass/contracts';
+import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { useModuleFlags } from '../ui/ModuleGate.js';
 import { Modal } from '../ui/Modal.js';
 import { Row } from '../ui/Card.js';
 import { AppIcon } from '../AppIcon.js';
 import { AppButton } from '../ui/AppButton.js';
 
+type StartMode = 'live' | 'pre_class' | 'scheduled';
+
 /**
- * 【立即開課】彈窗（R1 視覺規格 §5.2）。
+ * 【立即開課】彈窗（R2 視覺規格 §2）。
  *
  * 權限裁切（SSOT §4）：
- * - 教師：一般教室／線上教室（remote_video 關閉時不渲染）／制定教課計畫・選教案
- * - 學生：只有小組教室投影展示／發起同學線上討論室，且不得出現「制定教課計畫」
- * - 學生端後端尚未支援開課，顯示降級說明卡，不假造功能
+ * - 教師：選一般／線上教室後進入開課設定（教案、班級、開課方式、旁聽政策），直接建立並進入教室；
+ *   也可前往「制定教課計畫・選教案」。
+ * - 學生：嚴格屏蔽「制定教課計畫／選教案」，僅見翻轉小老師兩種形式與降級說明。
  */
 export function StartClassDialog({
   open,
@@ -25,52 +35,291 @@ export function StartClassDialog({
 }) {
   const navigate = useNavigate();
   const flags = useModuleFlags();
+  const [step, setStep] = useState<'choose' | 'configure'>('choose');
+  const [deliveryMode, setDeliveryMode] = useState<SessionDeliveryMode>('general');
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [lessonId, setLessonId] = useState('');
+  const [courseId, setCourseId] = useState('');
+  const [startMode, setStartMode] = useState<StartMode>('live');
+  const [auditPolicy, setAuditPolicy] = useState<SessionAuditPolicy>('enrolled_only');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setStep('choose');
+      setError('');
+      setBusy(false);
+      return;
+    }
+    if (role !== 'teacher') return;
+    const token = getToken();
+    if (!token) return;
+    let cancelled = false;
+    setLoadingOptions(true);
+    void Promise.all([apiClient.listLessons(token), apiClient.listCourses(token)])
+      .then(([lessonRows, courseRows]) => {
+        if (cancelled) return;
+        setLessons(Array.isArray(lessonRows) ? lessonRows : []);
+        setCourses(Array.isArray(courseRows) ? courseRows : []);
+      })
+      .catch((cause) => {
+        if (!cancelled) setError(getErrorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingOptions(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, role]);
 
   function go(path: string) {
     onClose();
     navigate(path);
   }
 
+  function chooseMode(mode: SessionDeliveryMode) {
+    setDeliveryMode(mode);
+    if (mode === 'general') setAuditPolicy('enrolled_only');
+    setError('');
+    setStep('configure');
+  }
+
+  async function submitCreate() {
+    const token = getToken();
+    if (!token || !lessonId || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const created = await apiClient.createSession({
+        lessonId,
+        ...(courseId ? { courseId } : {}),
+        startMode,
+        deliveryMode,
+        auditPolicy: deliveryMode === 'online' ? auditPolicy : 'enrolled_only',
+      });
+      sessionStorage.setItem(
+        `comclass.lead.${created.sessionId}`,
+        JSON.stringify({
+          sessionId: created.sessionId,
+          participantId: created.participantId,
+          token: created.wsToken,
+          joinCode: created.joinCode,
+          pairingCode: created.pairingCode,
+          deliveryMode: created.deliveryMode ?? deliveryMode,
+          auditPolicy: created.auditPolicy ?? auditPolicy,
+          ...(created.auditCode ? { auditCode: created.auditCode } : {}),
+        }),
+      );
+      onClose();
+      navigate(`/sessions/${created.sessionId}/lead`);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title =
+    role === 'teacher' && step === 'configure'
+      ? deliveryMode === 'online'
+        ? '線上教室開課設定'
+        : '一般教室開課設定'
+      : '立即開課';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="立即開課"
+      title={title}
       description={
         role === 'teacher'
-          ? '選擇這一堂課要用哪一種教室。'
+          ? step === 'choose'
+            ? '選擇這一堂課要用哪一種教室。'
+            : '選好教案與開課方式後，立即進入教室。'
           : '翻轉小老師可以選擇這兩種形式。'
       }
     >
       {role === 'teacher' ? (
-        <ul className="grid gap-2">
-          <li>
-            <Row
-              title="一般教室（軟體廣播＋LMS）"
-              meta="教室現場授課、廣播投影與線上測驗"
-              onClick={() => go('/teacher/sessions')}
-              trailing={<AppIcon icon={MonitorPlay} className="h-6 w-6 text-text-secondary" />}
-            />
-          </li>
-          {flags.remoteVideo ? (
+        step === 'choose' ? (
+          <ul className="grid gap-2">
             <li>
               <Row
-                title="線上教室（多方視訊會議）"
-                meta="線上同步授課與遠距同學"
-                onClick={() => go('/teacher/sessions')}
-                trailing={<AppIcon icon={Users} className="h-6 w-6 text-text-secondary" />}
+                title="一般教室（軟體廣播＋LMS）"
+                meta="教室現場授課、廣播投影與線上測驗"
+                onClick={() => chooseMode('general')}
+                trailing={<AppIcon icon={MonitorPlay} className="h-6 w-6 text-text-secondary" />}
               />
             </li>
-          ) : null}
-          <li>
-            <Row
-              title="制定教課計畫・選教案"
-              meta="先準備教案再開課"
-              onClick={() => go('/teacher/lessons')}
-              trailing={<AppIcon icon={Presentation} className="h-6 w-6 text-text-secondary" />}
-            />
-          </li>
-        </ul>
+            {flags.remoteVideo ? (
+              <li>
+                <Row
+                  title="線上教室（多方視訊會議）"
+                  meta="線上同步授課、深色視訊舞台與公開旁聽"
+                  onClick={() => chooseMode('online')}
+                  trailing={<AppIcon icon={Users} className="h-6 w-6 text-text-secondary" />}
+                />
+              </li>
+            ) : null}
+            <li>
+              <Row
+                title="制定教課計畫・選教案"
+                meta="先準備教案再開課"
+                onClick={() => go('/teacher/lessons')}
+                trailing={<AppIcon icon={Presentation} className="h-6 w-6 text-text-secondary" />}
+              />
+            </li>
+          </ul>
+        ) : (
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitCreate();
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <AppButton
+                variant="ghost"
+                iconOnly
+                aria-label="返回選擇教室類型"
+                icon={<AppIcon icon={ArrowLeft} />}
+                onClick={() => setStep('choose')}
+              />
+              <span className="text-body font-semibold text-text-secondary">
+                {deliveryMode === 'online' ? '多方視訊會議・深色教室' : '軟體廣播＋LMS・淺色教室'}
+              </span>
+            </div>
+
+            <label className="grid gap-1 text-body font-semibold text-text-primary">
+              選擇教案
+              <select
+                aria-label="選擇教案"
+                required
+                className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-canvas px-3 text-title"
+                value={lessonId}
+                onChange={(event) => setLessonId(event.target.value)}
+              >
+                <option value="">
+                  {loadingOptions ? '教案載入中…' : '請選擇教案'}
+                </option>
+                {lessons.map((lesson) => (
+                  <option key={lesson.id} value={lesson.id}>
+                    {lesson.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {lessons.length === 0 && !loadingOptions ? (
+              <div className="rounded-tile bg-surface-panel p-3 text-body text-text-secondary">
+                目前還沒有教案，請先建立教案再開課。
+                <div className="mt-2">
+                  <AppButton variant="outline" onClick={() => go('/teacher/lessons/new')}>
+                    前往建立教案
+                  </AppButton>
+                </div>
+              </div>
+            ) : null}
+
+            <label className="grid gap-1 text-body font-semibold text-text-primary">
+              選擇班級（選填）
+              <select
+                aria-label="選擇班級"
+                className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-canvas px-3 text-title"
+                value={courseId}
+                onChange={(event) => setCourseId(event.target.value)}
+              >
+                <option value="">不綁定班級</option>
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <fieldset className="grid gap-2">
+              <legend className="text-body font-semibold text-text-primary">開課方式</legend>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ['live', '立即上課'],
+                    ['pre_class', '課前預習'],
+                    ['scheduled', '排定課堂'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label
+                    key={value}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-control border border-border-control px-3 text-body"
+                  >
+                    <input
+                      type="radio"
+                      name="startMode"
+                      value={value}
+                      checked={startMode === value}
+                      onChange={() => setStartMode(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            {deliveryMode === 'online' ? (
+              <fieldset className="grid gap-2">
+                <legend className="text-body font-semibold text-text-primary">旁聽設定</legend>
+                <div className="grid gap-2">
+                  {(
+                    [
+                      ['enrolled_only', '僅已修課學生', '不開放旁聽'],
+                      ['public', '公開旁聽', '任何人從公開課卡直接進入'],
+                      ['code_required', '需旁聽碼', '系統產生 6 位數旁聽碼，驗證後才能旁聽'],
+                    ] as const
+                  ).map(([value, label, hint]) => (
+                    <label
+                      key={value}
+                      className="flex min-h-12 items-center gap-3 rounded-control border border-border-control px-3 py-2"
+                    >
+                      <input
+                        type="radio"
+                        name="auditPolicy"
+                        value={value}
+                        checked={auditPolicy === value}
+                        onChange={() => setAuditPolicy(value)}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-body font-semibold text-text-primary">{label}</span>
+                        <span className="block text-meta text-text-secondary">{hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            {error ? (
+              <p role="alert" className="text-body text-accent-warn">
+                {error}
+              </p>
+            ) : null}
+
+            <AppButton
+              type="submit"
+              variant="primary"
+              role="teacher"
+              size="lg"
+              loading={busy}
+              disabled={!lessonId}
+              className="w-full"
+            >
+              建立並進入教室
+            </AppButton>
+          </form>
+        )
       ) : (
         <div className="grid gap-3">
           <ul className="grid gap-2">
