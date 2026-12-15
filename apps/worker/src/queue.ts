@@ -13,6 +13,7 @@ import { cleanupExpiredGuests } from './retention.js';
 import { processImportJob } from './import.js';
 import { processAttestation } from './impact.js';
 import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js';
+import { runArtifactExport } from './artifact-exports.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
@@ -169,15 +170,34 @@ export async function startArtifactsWorker(deps: { db: ReturnType<typeof createD
     apiKey: env.AI_API_KEY,
     model: env.LLM_MODEL,
   });
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
   const worker = new Worker(
     ARTIFACTS_QUEUE,
     async (job) => {
-      const data = job.data as { action?: unknown; orgId?: unknown; sessionId?: unknown };
-      if (typeof data.orgId !== 'string' || typeof data.sessionId !== 'string') {
+      const data = job.data as {
+        action?: unknown;
+        orgId?: unknown;
+        sessionId?: unknown;
+        exportId?: unknown;
+      };
+      if (typeof data.orgId !== 'string') {
         throw new Error('歷程工作參數錯誤');
       }
       if (data.action === 'export') {
-        throw new Error('匯出管線尚未啟用');
+        if (typeof data.exportId !== 'string') {
+          throw new Error('歷程匯出參數錯誤');
+        }
+        await runArtifactExport({ db, store }, { orgId: data.orgId, exportId: data.exportId });
+        return;
+      }
+      if (typeof data.sessionId !== 'string') {
+        throw new Error('歷程工作參數錯誤');
       }
       await runArtifactGeneration({ db, llm }, { orgId: data.orgId, sessionId: data.sessionId });
     },

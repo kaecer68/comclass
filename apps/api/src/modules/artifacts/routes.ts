@@ -851,6 +851,10 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
             requestedBy: auth.sub,
           })
           .returning();
+        await writeAudit(tx, auth, 'artifact.export_requested', artifact.id, {
+          exportId: inserted[0]!.id,
+          format: body.data.format,
+        });
         return inserted[0]!;
       },
     );
