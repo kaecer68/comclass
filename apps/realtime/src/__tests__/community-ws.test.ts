@@ -199,8 +199,8 @@ describe('M8.2 社群 WebSocket：短效 token、即時訊息與冪等', () => {
       }),
     );
     const [studentEvent, teacherEvent] = await Promise.all([studentReceived, teacherReceived]);
-    expect(studentEvent.message.content).toBe('即時訊息測試');
-    expect(teacherEvent.message.senderDisplayName).toBe('王同學');
+    expect(studentEvent.message?.content).toBe('即時訊息測試');
+    expect(teacherEvent.message?.senderDisplayName).toBe('王同學');
 
     // 重送相同 clientMutationId：只回給寄件者 deduplicated，不再廣播
     let teacherExtra = false;
@@ -220,7 +220,7 @@ describe('M8.2 社群 WebSocket：短效 token、即時訊息與冪等', () => {
       }),
     );
     const dedup = await dupEvent;
-    expect(dedup.message.id).toBe(studentEvent.message.id);
+    expect(dedup.message?.id).toBe(studentEvent.message?.id);
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(teacherExtra).toBe(false);
 

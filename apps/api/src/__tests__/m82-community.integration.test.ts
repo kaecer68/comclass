@@ -140,7 +140,7 @@ describe('M8.2 學習交流社群 API', () => {
     return { id, token, headers: { authorization: `Bearer ${token}` } };
   }
 
-  async function setupCourse(orgId: string, teacher: { headers: Record<string, string> }, student: { headers: Record<string, string> }, name = '高一甲') {
+  async function setupCourse(_orgId: string, teacher: { headers: Record<string, string> }, student: { headers: Record<string, string> }, name = '高一甲') {
     const courseRes = await app.inject({
       method: 'POST',
       url: '/api/v1/courses',
