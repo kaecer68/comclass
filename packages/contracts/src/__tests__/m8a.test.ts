@@ -3,7 +3,6 @@ import {
   EVALUATIVE_TERMS,
   ParentReportContentSchema,
   ParentReportDtoSchema,
-  PortfolioDraftContentSchema,
   TransparencyMetricsSchema,
   findEvaluativeTerm,
   parseArtifactContent,
