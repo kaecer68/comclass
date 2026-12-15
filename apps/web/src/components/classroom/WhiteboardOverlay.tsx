@@ -41,6 +41,7 @@ export function WhiteboardOverlay({
   token,
   userName,
   readOnly = false,
+  theme = 'general',
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,6 +50,7 @@ export function WhiteboardOverlay({
   token?: string;
   userName: string;
   readOnly?: boolean;
+  theme?: 'general' | 'online';
 }) {
   useEffect(() => {
     if (!open) return;
@@ -73,6 +75,7 @@ export function WhiteboardOverlay({
 
   return createPortal(
     <div
+      data-theme={theme === 'online' ? 'online' : undefined}
       role="dialog"
       aria-modal="true"
       aria-label={readOnly ? '共用電子白板（唯讀）' : '共用電子白板'}

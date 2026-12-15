@@ -135,11 +135,17 @@ export function SessionShell({
               {headerExtra}
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {headerActions}
             {onBackToWorkspace ? (
-              <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
-                {backLabel}
+              <Button
+                variant="ghost"
+                className="min-h-12"
+                aria-label={backLabel}
+                onClick={onBackToWorkspace}
+              >
+                <span className="min-[480px]:hidden">返回</span>
+                <span className="hidden min-[480px]:inline">{backLabel}</span>
               </Button>
             ) : null}
             {onLeaveSession ? (

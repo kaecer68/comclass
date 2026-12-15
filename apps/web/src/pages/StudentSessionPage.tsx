@@ -165,9 +165,8 @@ export function StudentSessionView({
   ];
 
   return (
-    <>
+    <div data-theme={isOnline ? 'online' : undefined} className="min-h-screen bg-surface-canvas text-text-primary">
       <SessionShell
-        theme={isOnline ? 'online' : 'general'}
         courseName={sessionTitle}
         roleLabel="學生"
         connectionStatus={connectionStatus}
@@ -781,8 +780,9 @@ export function StudentSessionView({
         token={whiteboardToken}
         userName={selfAnon}
         readOnly={state.screenLocked || readOnly}
+        theme={isOnline ? 'online' : 'general'}
       />
-    </>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WhiteboardDocument, WhiteboardDocumentsResponse } from '@comclass/contracts';
+import { buildWhiteboardSocketPath, type WhiteboardDocument, type WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient } from './api-client.js';
 
 export function useWhiteboardDocuments(
@@ -68,8 +68,8 @@ export function useWhiteboardOverlaySignal(
     }
     let cancelled = false;
     let cleanup = () => {};
-    void Promise.all([import('yjs'), import('@hocuspocus/provider'), import('@comclass/contracts')]).then(
-      ([Y, { HocuspocusProvider }, { buildWhiteboardSocketPath }]) => {
+    void Promise.all([import('yjs'), import('@hocuspocus/provider')]).then(
+      ([Y, { HocuspocusProvider }]) => {
         if (cancelled) return;
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const doc = new Y.Doc();

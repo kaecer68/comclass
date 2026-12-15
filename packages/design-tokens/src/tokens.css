@@ -61,6 +61,8 @@
   --wb-pen-green: #2f9e44;
   --wb-pen-amber: #f08c00;
   --wb-pen-orange: #e8590c;
+  /* 白板畫布本體恆為白底，內部輔助文字固定使用淺色高對比次文字（6.37:1） */
+  --wb-ui-text-secondary: #4c6272;
 
   /* ── R1 圓角 ── */
   --radius-card: 20px;

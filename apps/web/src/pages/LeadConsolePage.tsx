@@ -768,6 +768,7 @@ export function LeadConsoleView({
         activeBlockId={state.activeBlockId}
         token={whiteboardToken}
         userName="教師"
+        theme={isOnline ? 'online' : 'general'}
       />
       <Modal
         open={flipOpen}
@@ -906,9 +907,8 @@ export function LeadConsoleView({
     ];
 
     return (
-      <>
+      <div data-theme="online" className="min-h-screen bg-surface-canvas text-text-primary">
         <SessionShell
-          theme="online"
           courseName={sessionTitle}
           roleLabel="教師"
           connectionStatus={connectionStatus}
@@ -935,7 +935,14 @@ export function LeadConsoleView({
           leaveDisabled={readOnly}
           primary={
             <div className="flex min-h-[calc(100dvh-148px)] items-stretch gap-3 pb-20">
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-3 pb-24">
+                <ProjectorStatusPanel
+                  state={state}
+                  disabled={readOnly}
+                  whiteboardToken={whiteboardToken}
+                  whiteboards={whiteboards}
+                  onSetView={(view) => onSendCommand('control.set_view', { view })}
+                />
                 <div className="min-h-[420px] flex-1 rounded-hero border border-border-subtle bg-surface-elevated p-3">
                   <MediaRoomPanel
                     sessionId={state.sessionId}
@@ -954,18 +961,28 @@ export function LeadConsoleView({
                     controlsRef={mediaControlsRef}
                   />
                 </div>
-                <ProjectorStatusPanel
-                  state={state}
-                  disabled={readOnly}
-                  whiteboardToken={whiteboardToken}
-                  whiteboards={whiteboards}
-                  onSetView={(view) => onSendCommand('control.set_view', { view })}
-                />
               </div>
               <OnlineClassroomDrawer
                 open={drawerOpen}
                 onClose={() => setDrawerOpen(false)}
                 tabs={[
+                  {
+                    id: 'flow',
+                    label: '流程與 AI',
+                    content: (
+                      <div className="grid gap-3">
+                        {lmsControls}
+                        <SessionTabs
+                          panels={panels.filter((panel) =>
+                            panel.id === 'teaching' || panel.id === 'recording' || panel.id === 'field',
+                          )}
+                          activeTabId={activeTab === 'recording' ? 'recording' : activeTab === 'field' ? 'field' : 'teaching'}
+                          onTabChange={changeTab}
+                          label="教學流程分區"
+                        />
+                      </div>
+                    ),
+                  },
                   {
                     id: 'rollcall',
                     label: '點名催叫',
@@ -980,23 +997,6 @@ export function LeadConsoleView({
                           activeTabId={activeTab === 'media' ? 'media' : 'students'}
                           onTabChange={changeTab}
                           label="點名與視訊分區"
-                        />
-                      </div>
-                    ),
-                  },
-                  {
-                    id: 'flow',
-                    label: '流程與 AI',
-                    content: (
-                      <div className="grid gap-3">
-                        {lmsControls}
-                        <SessionTabs
-                          panels={panels.filter((panel) =>
-                            panel.id === 'teaching' || panel.id === 'recording' || panel.id === 'field',
-                          )}
-                          activeTabId={activeTab === 'recording' ? 'recording' : activeTab === 'field' ? 'field' : 'teaching'}
-                          onTabChange={changeTab}
-                          label="教學流程分區"
                         />
                       </div>
                     ),
@@ -1031,7 +1031,7 @@ export function LeadConsoleView({
           }}
         />
         {sharedDialogs}
-      </>
+      </div>
     );
   }
 
@@ -1051,7 +1051,7 @@ export function LeadConsoleView({
         leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
         leaveDisabled={readOnly}
         primary={
-          <div className="grid gap-3 pb-16">
+          <div className="grid gap-3 pb-24">
             {lmsControls}
             <ProjectorStatusPanel
               state={state}
