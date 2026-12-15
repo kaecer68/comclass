@@ -87,13 +87,14 @@ interface AuditEvent {
 /** 稽核事件獨立交易寫入：即使後續拋錯（如 503）也不遺失紀錄；不寫任何全文。 */
 async function writeAudit(
   db: Database,
-  ctx: { orgId: string; userId: string },
+  ctx: { orgId: string; userId: string; sessionId?: string },
   event: AuditEvent,
 ): Promise<void> {
   await withTenantContext(db, ctx, async (tx) => {
     await tx.insert(aiAuditEvents).values({
       orgId: ctx.orgId,
       userId: ctx.userId,
+      sessionId: ctx.sessionId ?? null,
       eventType: event.eventType,
       taskKey: event.taskKey,
       model: event.model,
@@ -107,7 +108,7 @@ async function writeAudit(
 
 /** 蘇格拉底助教核心：權限在 route 層先行檢查，這裡只處理狀態、安全與模型路由。 */
 export async function tutorChat(deps: TutorDeps, input: TutorInput): Promise<AiTutorResponse> {
-  const ctx = { orgId: input.orgId, userId: input.userId };
+  const ctx = { orgId: input.orgId, userId: input.userId, sessionId: input.sessionId };
   const inputHash = sha16(input.message);
 
   // 讀 session（含新欄）與 lesson（學段、課綱碼）

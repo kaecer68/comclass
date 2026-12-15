@@ -352,3 +352,12 @@ export function parseArtifactContent(
   }
   return { ok: true, data: parsed.data };
 }
+
+export function postcheckArtifactContent(
+  artifactType: AiArtifactType,
+  content: unknown,
+): { ok: true; data: unknown } | { ok: false; reason: string } {
+  const parsed = parseArtifactContent(artifactType, content);
+  if (!parsed.ok) return { ok: false, reason: parsed.error };
+  return { ok: true, data: parsed.data };
+}
