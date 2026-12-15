@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
   communityAttachments,
+  communityGroups,
   communityMessages,
   createDb,
   organizations,
@@ -501,6 +502,13 @@ describe('M8.2 學習交流社群 API', () => {
       headers: teacherA.headers,
       payload: { userId: studentB.id, courseRole: 'student' },
     });
+    const studentBGroups = await app.inject({
+      method: 'GET',
+      url: '/api/v1/community/groups',
+      headers: studentB.headers,
+    });
+    expect(studentBGroups.statusCode).toBe(200);
+    expect(studentBGroups.json().groups.length).toBeGreaterThanOrEqual(1);
     const groups = await app.inject({
       method: 'GET',
       url: '/api/v1/community/groups',
@@ -589,6 +597,21 @@ describe('M8.2 學習交流社群 API', () => {
     });
     expect(sendWithAttachment.statusCode).toBe(201);
     expect(sendWithAttachment.json().attachments).toHaveLength(1);
+    const teacherPinAttachment = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${group.id}/pins`,
+      headers: teacherA.headers,
+      payload: { targetType: 'attachment', targetId: upload.attachment.id },
+    });
+    expect(teacherPinAttachment.statusCode).toBe(201);
+    expect(teacherPinAttachment.json().pin.targetAttachmentId).toBe(upload.attachment.id);
+    const studentPinAttachment = await app.inject({
+      method: 'POST',
+      url: `/api/v1/community/groups/${group.id}/pins`,
+      headers: studentA.headers,
+      payload: { targetType: 'attachment', targetId: upload.attachment.id },
+    });
+    expect(studentPinAttachment.statusCode).toBe(403);
 
     // 通訊錄無 email/phone，學生 403
     const contacts = await app.inject({
@@ -708,6 +731,81 @@ describe('M8.2 學習交流社群 API', () => {
     });
     expect(oneClickGroup.statusCode).toBe(201);
     expect(oneClickGroup.json().kind).toBe('class');
+  });
+
+  it('課堂結束補建課程群組（補償），且無 courseId 課不自動建群', async () => {
+    const orgA = await registerOrg('END');
+    const teacherA = await createUser(orgA.orgId, 'teacher', '林老師');
+    const studentA = await createUser(orgA.orgId, 'student', '王同學');
+    const course = await setupCourse(orgA.orgId, teacherA, studentA, '補償班');
+    const lessonRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lessons',
+      headers: teacherA.headers,
+      payload: {
+        title: '補償測試課',
+        subject: '自然',
+        gradeBand: '高中',
+        visibility: 'private',
+        contentLicense: 'all_rights_reserved',
+        ast: lessonAst(),
+      },
+    });
+    expect(lessonRes.statusCode).toBe(201);
+    // 刪除課程群組模擬漏建／舊資料，再由課堂結束補建
+    const groupRows = await withTenantContext(db, { orgId: orgA.orgId, userId: null }, async (tx) => {
+      const rows = await tx.select().from(communityGroups).where(eq(communityGroups.courseId, course.id));
+      if (rows[0]) {
+        await tx.delete(communityGroups).where(eq(communityGroups.id, rows[0].id));
+      }
+      return rows;
+    });
+    expect(groupRows).toHaveLength(1);
+    const sessionRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: teacherA.headers,
+      payload: {
+        lessonId: lessonRes.json().id,
+        courseId: course.id,
+        startMode: 'live',
+        deliveryMode: 'general',
+      },
+    });
+    expect(sessionRes.statusCode).toBe(201);
+    const endRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${sessionRes.json().sessionId}/end`,
+      headers: teacherA.headers,
+    });
+    expect(endRes.statusCode).toBe(200);
+    const recreated = await withTenantContext(db, { orgId: orgA.orgId, userId: null }, (tx) =>
+      tx.select().from(communityGroups).where(eq(communityGroups.courseId, course.id)),
+    );
+    expect(recreated).toHaveLength(1);
+    expect(recreated[0]?.kind).toBe('course');
+
+    // 無 courseId 課堂不自動建群
+    const noCourseSession = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sessions',
+      headers: teacherA.headers,
+      payload: { lessonId: lessonRes.json().id, startMode: 'live', deliveryMode: 'general' },
+    });
+    expect(noCourseSession.statusCode).toBe(201);
+    const noCourseEnd = await app.inject({
+      method: 'POST',
+      url: `/api/v1/sessions/${noCourseSession.json().sessionId}/end`,
+      headers: teacherA.headers,
+    });
+    expect(noCourseEnd.statusCode).toBe(200);
+    const sessionGroups = await withTenantContext(db, { orgId: orgA.orgId, userId: null }, (tx) =>
+      tx
+        .select()
+        .from(communityGroups)
+        .where(eq(communityGroups.sessionId, noCourseSession.json().sessionId)),
+    );
+    expect(sessionGroups).toHaveLength(0);
   });
 
   it('learning_community 關閉時隱藏／拒存取，恢復後可用', async () => {

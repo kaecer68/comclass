@@ -259,6 +259,7 @@ async function assertScheduleNoConflict(
         'CONFLICT',
         '同一教師在這個時段已有其他課表；如需合班，請勾選允許衝突',
         409,
+        { conflictType: 'teacher' },
       );
     }
   }
@@ -284,6 +285,7 @@ async function assertScheduleNoConflict(
         'CONFLICT',
         '這個專科教室在該時段已有其他課表；如需合班，請勾選允許衝突',
         409,
+        { conflictType: 'room' },
       );
     }
   }
@@ -950,7 +952,7 @@ export function registerM78Routes(
       });
       return reply.status(201).send(scheduleDto(created));
     } catch (error) {
-      if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409);
+      if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409, { conflictType: 'course' });
       throw error;
     }
   });
@@ -1042,7 +1044,7 @@ export function registerM78Routes(
         );
         return reply.send(scheduleDto(updated));
       } catch (error) {
-        if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409);
+        if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409, { conflictType: 'course' });
         throw error;
       }
     },
