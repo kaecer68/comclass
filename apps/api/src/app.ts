@@ -55,6 +55,7 @@ export interface ApiDeps {
   llm?: LlmClient | null;
   enqueueImport?: (orgId: string, jobId: string) => Promise<void>;
   enqueueImpact?: (orgId: string, attestationId: string) => Promise<void>;
+  enqueueArtifacts?: (input: { orgId: string; sessionId: string }) => Promise<void>;
   logger?: boolean;
 }
 
