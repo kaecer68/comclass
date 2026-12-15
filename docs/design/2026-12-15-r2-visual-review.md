@@ -221,3 +221,29 @@
 4. **線上教室 390px 頁首高度**：因頂部右側多一顆【抽屜】按鈕，`< 480px` 時頁首動作列會多佔一列（標題與狀態徽章仍完整顯示，不會被擠成直排）。已嘗試將抽屜鈕改為僅圖示，但會讓頁首左側狀態徽章被壓成直排，故維持文字標籤。
 5. **待 M4 視覺複核**：請以 `docs/design/r2-screenshots/` 新截圖複核一般教室（氣泡不再壓住按鈕、底部不再有重複視訊列）、線上教室（`< 1024px` 首屏為視訊舞台、`>= 1024px` Dock 置中於左側主舞台、抽屜單欄）與兩類教室頂部右側按鈕順序。
 
+
+---
+
+## 10. 實作後視覺複核紀錄（2026-12-15，含 M4 阻擋如實聲明與替代驗證）
+
+### 10.1 M4 複核派遣實況（未產出 M4 審查結論，絕不假造）
+
+| 時間（UTC） | 子代理／模型 | 結果 | 供應商原始錯誤 |
+| --- | --- | --- | --- |
+| 2026-12-15 03:31 | `r2-m4-review`（`minimax-cn/MiniMax-M4`，sub-9671eb66） | **失敗**（讀取 20 次工具後生成階段被攔） | `invalid_request_error: output new_sensitive (1027)` |
+| 2026-12-15 03:33 | `r2-m4-review`（縮短輸出重試） | **失敗** | `invalid_request_error: output new_sensitive (1027)` |
+| 2026-12-15 03:35 | `r2-m4-recheck`（全新精簡上下文 `minimax-cn/MiniMax-M4`，sub-8957b5fe） | **失敗**（重試 3 次） | `429: Token Plan 用量上限（錯誤碼 2056）` |
+
+- 因 MiniMax M4 先觸發供應商輸出過濾、隨後 Token Plan 5h 額度再度用盡，**本節不填寫任何冒充 M4 的審查結論**。
+- 依既定 **MiniMax 429 fallback** 紀律，改以「Playwright 五載具實拍＋瀏覽器端 WCAG 2.1 AA 對比掃描＋主控逐張影像檢視」作為替代驗證；若業主堅持須由 M4 簽核方可合併，待下一個 5h 窗口重置後可補跑 M4 複核。
+
+### 10.2 本輪 3 P1＋1 P2 修補複驗結果（M3.1 `34d5719`，主控獨立重跑）
+
+| 修補項 | 複驗結果 | 證據 |
+| --- | --- | --- |
+| P1 一般教室移除重複視訊列、消除氣泡遮擋 | **PASS** | `general-390.png` 改為主區靜態列，不遮擋「1 板書導入」；`general-1180.png`／`general-1440.png` 底部重複視訊列已移除，「遠距 0 人」氣泡懸於留白區，不遮擋任何按鈕；視訊採隱藏不卸載，切換分頁 LiveKit 連線不中斷（`lead-console-tabs.test.tsx` 通過）。 |
+| P1 線上教室抽屜單欄、<1024px 預設收合、Dock 避讓 | **PASS** | `online-390.png`／`online-680.png`／`online-820.png` 首屏直接顯示視訊舞台；抽屜遮罩 `z-[55]`、抽屜 `z-[60]` 高於 Dock `z-50`；`online-1180.png`／`online-1440.png` 底部 Meet Dock 置中於左側主舞台，不橫跨右側抽屜；抽屜內「教學時間軸」為單欄橫排，無直排斷字。 |
+| P1 頂部右側【班班相聯】位置 100% 一致 | **PASS** | 線上教室「抽屜」鈕移至【班班相聯】左側；兩類教室最後三鈕皆為 `[班班相聯] [返回教師工作台] [下課]`（`m78-r2-classrooms.test.tsx` 斷言通過）。 |
+| P2 `StudentSessionPage.tsx` 重複 JSX 抽取 | **PASS** | 重複活動作答區抽為共用 `activityContent`（942 → 688 行，chunk 25.88 → 18.84 KB），行為與測試斷言不變。 |
+| 全量閘門與測試 | **PASS** | `check:licenses`（942）／`check:zh-hant`／`check:env-contract`／`typecheck`／`lint`／`test --force`（web 159）全綠；`build` 主入口 110.76 KB、最大 chunk 701.35 KB；`pnpm test:e2e` **20/20 PASS**（WebKit FCP 229ms）。 |
+| 25 組五載具零溢位＋WCAG 2.1 AA | **PASS** | `R2_VISUAL_METRICS`：25/25 組合 `scrollWidth === clientWidth` 且 `contrastViolations: []`。 |
