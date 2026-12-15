@@ -36,7 +36,7 @@ function legacyNavLinks(role: string): NavItem[] {
       { to: '/school', label: '機構總覽', icon: LayoutDashboard },
       { to: '/school/courses', label: '班級管理', icon: GraduationCap },
       { to: '/school/users', label: '人員與角色', icon: Users },
-      { to: '/school/portfolios', label: '全校歷程', icon: NotebookPen },
+      { to: '/school/portfolios', label: '學習歷程治理', icon: NotebookPen },
       { to: '/school/video', label: '影音與錄影政策', icon: Video },
       { to: '/school/ai', label: 'AI 治理', icon: ShieldCheck },
     ];
