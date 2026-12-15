@@ -107,7 +107,7 @@ export function SchoolPortfoliosPage() {
                 <div className="grid min-w-0 gap-3">
                   {overview.sessions.map((session) => (
                     <Card key={session.sessionId}>
-                      <div className="grid min-w-0 gap-3 md:grid-cols-[1fr_auto] md:items-center">
+                      <div className="grid min-w-0 gap-3 lg:grid-cols-[1fr_auto] lg:items-center">
                         <div className="min-w-0">
                           <h3 className="break-words text-title font-bold text-text-primary">
                             {session.lessonTitle}
@@ -116,20 +116,20 @@ export function SchoolPortfoliosPage() {
                             {session.courseName ?? '未綁定班級'}・結束時間：{formatDateTime(session.endedAt)}
                           </p>
                         </div>
-                        <dl className="flex min-w-0 flex-wrap gap-2 text-meta text-text-primary">
-                          <div className="rounded-full bg-surface-panel px-3 py-1">
+                        <dl className="flex min-w-0 flex-wrap gap-2 text-meta text-text-primary lg:justify-end">
+                          <div className="rounded-full bg-surface-panel px-3 py-1 whitespace-nowrap">
                             <dt className="inline">草稿</dt>
                             <dd className="ml-1 inline font-bold tabular-nums">{session.draftCount}</dd>
                           </div>
-                          <div className="rounded-full bg-accent-lock-soft px-3 py-1">
+                          <div className="rounded-full bg-accent-lock-soft px-3 py-1 whitespace-nowrap">
                             <dt className="inline">已核准待發布</dt>
                             <dd className="ml-1 inline font-bold tabular-nums">{session.teacherApprovedCount}</dd>
                           </div>
-                          <div className="rounded-full bg-accent-live-soft px-3 py-1">
+                          <div className="rounded-full bg-accent-live-soft px-3 py-1 whitespace-nowrap">
                             <dt className="inline">已發布</dt>
                             <dd className="ml-1 inline font-bold tabular-nums">{session.publishedCount}</dd>
                           </div>
-                          <div className="rounded-full border border-border-subtle px-3 py-1">
+                          <div className="rounded-full border border-border-subtle px-3 py-1 whitespace-nowrap">
                             <dt className="inline">待審</dt>
                             <dd className="ml-1 inline font-bold tabular-nums">{session.pendingReviewCount} 件</dd>
                           </div>

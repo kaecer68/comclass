@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type {
   AiArtifactStatus,
   AiArtifactType,
@@ -10,6 +11,7 @@ import type {
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { SESSION_STATUS_LABELS } from '../../lib/status-labels.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { AppIcon } from '../../components/AppIcon.js';
 import { Card, PageTitleCard, SectionHeader } from '../../components/ui/Card.js';
 import { AppButton } from '../../components/ui/AppButton.js';
 import { StatusPill } from '../../components/ui/Chip.js';
@@ -497,19 +499,26 @@ export function TeacherPortfoliosPage() {
               <label htmlFor="teacher-portfolio-session" className="text-title font-semibold text-text-primary">
                 課堂
               </label>
-              <select
-                id="teacher-portfolio-session"
-                aria-label="選擇課堂"
-                className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-canvas px-3 text-title text-text-primary"
-                value={selectedSessionId}
-                onChange={(event) => setSelectedSessionId(event.target.value)}
-              >
-                {sessions.map((session) => (
-                  <option key={session.id} value={session.id}>
-                    {sessionOptionLabel(session)}
-                  </option>
-                ))}
-              </select>
+              <div className="relative min-w-0">
+                <select
+                  id="teacher-portfolio-session"
+                  aria-label="選擇課堂"
+                  title={selectedSession ? sessionOptionLabel(selectedSession) : undefined}
+                  className="min-h-12 w-full min-w-0 appearance-none truncate rounded-control border border-border-control bg-surface-canvas px-3 pr-10 text-title text-text-primary"
+                  value={selectedSessionId}
+                  onChange={(event) => setSelectedSessionId(event.target.value)}
+                >
+                  {sessions.map((session) => (
+                    <option key={session.id} value={session.id}>
+                      {sessionOptionLabel(session)}
+                    </option>
+                  ))}
+                </select>
+                <AppIcon
+                  icon={ChevronDown}
+                  className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
+                />
+              </div>
               {selectedSession ? (
                 <p className="text-body text-text-secondary">
                   狀態：{SESSION_STATUS_LABELS[selectedSession.status] ?? selectedSession.status}
@@ -833,7 +842,7 @@ export function TeacherPortfoliosPage() {
                               {EXPORT_FORMATS.map((format) => (
                                 <AppButton
                                   key={format.value}
-                                  variant="ghost"
+                                  variant="outline"
                                   disabled={exportBusy}
                                   onClick={() => void handleRequestExport(artifact.id, format.value)}
                                 >
@@ -841,7 +850,7 @@ export function TeacherPortfoliosPage() {
                                 </AppButton>
                               ))}
                               <AppButton
-                                variant="ghost"
+                                variant="outline"
                                 loading={exportsLoading}
                                 onClick={() => void loadExports(artifact.id)}
                               >

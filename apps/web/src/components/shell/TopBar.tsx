@@ -25,7 +25,7 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface-glass-strong backdrop-blur-[20px]">
       <div className="mx-auto flex h-topbar max-w-content items-center justify-between gap-3 px-4 md:px-6">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
           {onToggleLegacyMenu ? (
             <button
               type="button"
@@ -40,7 +40,7 @@ export function TopBar({
           <Link
             to={homePath}
             aria-label="班聯網首頁"
-            className="inline-flex min-h-12 items-center gap-2 rounded-control px-1 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+            className="inline-flex min-h-12 min-w-12 shrink-0 items-center gap-2 rounded-control px-1 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
           >
             <span
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent-primary text-title font-bold text-on-accent"
@@ -48,7 +48,9 @@ export function TopBar({
             >
               聯
             </span>
-            <span className="text-h2 font-bold text-text-primary">班聯網</span>
+            <span className="hidden whitespace-nowrap text-h2 font-bold text-text-primary sm:inline">
+              班聯網
+            </span>
           </Link>
         </div>
 

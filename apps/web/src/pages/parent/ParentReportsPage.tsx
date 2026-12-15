@@ -165,7 +165,7 @@ function ParentReportsContent() {
               description="教師完成審核並發布後，孩子的課堂報告會出現在這裡。"
             />
           ) : (
-            <div className="grid min-w-0 gap-4">
+            <div className="grid min-w-0 max-w-3xl gap-4">
               {selectedChild ? (
                 <h2 className="text-h2 font-bold text-text-primary">{selectedChild.displayName} 的報告</h2>
               ) : null}
