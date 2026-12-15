@@ -16,7 +16,7 @@ import {
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { isSessionScopedToken } from '../auth/guard.js';
+import { isCommunityScopedToken, isSessionScopedToken } from '../auth/guard.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken, verifyToken } from '../auth/jwt.js';
 import { observerAlias } from './codes.js';
@@ -58,7 +58,7 @@ async function optionalAuth(
   }
   try {
     const claims = await verifyToken(header.slice('Bearer '.length), jwtSecret);
-    return isSessionScopedToken(claims) ? null : claims;
+    return isSessionScopedToken(claims) || isCommunityScopedToken(claims) ? null : claims;
   } catch {
     throw new AppError('UNAUTHORIZED', '登入憑證無效或已過期', 401);
   }

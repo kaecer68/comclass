@@ -7,6 +7,10 @@ export function isSessionScopedToken(auth: AuthClaims): boolean {
   return Boolean(auth.sessionId) || auth.nodeRole === 'observer';
 }
 
+export function isCommunityScopedToken(auth: AuthClaims): boolean {
+  return auth.scope === 'community';
+}
+
 async function verifyBearer(
   request: FastifyRequest,
   jwtSecret: string,
@@ -27,6 +31,9 @@ export async function requireAuth(
   jwtSecret: string,
 ): Promise<AuthClaims> {
   const auth = await verifyBearer(request, jwtSecret);
+  if (isCommunityScopedToken(auth)) {
+    throw new AppError('FORBIDDEN', '社群即時憑證不可存取一般 API', 403);
+  }
   if (isSessionScopedToken(auth)) {
     throw new AppError('FORBIDDEN', '課堂憑證不可存取校內 API', 403);
   }
@@ -40,6 +47,9 @@ export async function requireSessionAuth(
   options: { allowUserToken?: boolean; allowObserver?: boolean } = {},
 ): Promise<AuthClaims> {
   const auth = await verifyBearer(request, jwtSecret);
+  if (isCommunityScopedToken(auth)) {
+    throw new AppError('FORBIDDEN', '社群即時憑證不可存取課堂 API', 403);
+  }
   if (auth.nodeRole === 'observer' && !options.allowObserver) {
     throw new AppError('FORBIDDEN', '旁聽憑證不可存取此課堂 API', 403);
   }

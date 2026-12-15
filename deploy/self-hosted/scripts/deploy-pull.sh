@@ -30,7 +30,7 @@ for variable in API_IMAGE REALTIME_IMAGE WORKER_IMAGE WEB_IMAGE; do
 done
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker compose --profile scan --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"

@@ -23,7 +23,7 @@ source "$ENV_FILE"
 set +a
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker compose --profile scan --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 compose stop api realtime worker web caddy

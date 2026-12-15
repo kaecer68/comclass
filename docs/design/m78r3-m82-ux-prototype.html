@@ -1,0 +1,2540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass — M7.8 R3 ＋ M8.2 互動原型 v2</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-canvas: #f4f7f9;
+      --surface-elevated: #ffffff;
+      --surface-panel: #e5edf3;
+      --surface-glass: rgba(255, 255, 255, 0.90);
+      --border-subtle: #c7d5e0;
+      --border-control: #6b8296;
+      --text-primary: #102331;
+      --text-secondary: #4c6272;
+      --on-accent: #ffffff;
+
+      --role-teacher: #0f766e;
+      --role-teacher-soft: rgba(15, 118, 110, 0.11);
+      --role-student: #0369a1;
+      --role-student-soft: rgba(3, 105, 161, 0.11);
+      --role-school: #334155;
+      --role-school-soft: rgba(51, 65, 85, 0.11);
+
+      --accent-primary: #0f766e;
+      --accent-live: #15803d;
+      --accent-live-soft: rgba(21, 128, 61, 0.12);
+      --accent-lock: #92400e;
+      --accent-lock-bg: #fef3c7;
+      --accent-warn: #b91c1c;
+      --accent-warn-soft: rgba(185, 28, 28, 0.12);
+
+      /* 個人自定義 6 組高對比無障礙色票 */
+      --tag-emerald-bg: #d1fae5; --tag-emerald-fg: #065f46; --tag-emerald-bd: #059669;
+      --tag-sky-bg: #e0f2fe; --tag-sky-fg: #075985; --tag-sky-bd: #0284c7;
+      --tag-amber-bg: #fef3c7; --tag-amber-fg: #92400e; --tag-amber-bd: #d97706;
+      --tag-rose-bg: #ffe4e6; --tag-rose-fg: #9f1239; --tag-rose-bd: #e11d48;
+      --tag-violet-bg: #ede9fe; --tag-violet-fg: #5b21b6; --tag-violet-bd: #7c3aed;
+      --tag-slate-bg: #e2e8f0; --tag-slate-fg: #334155; --tag-slate-bd: #475569;
+
+      --glass-blur: 20px;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --shadow-sm: 0 2px 8px rgba(16, 35, 49, 0.06);
+      --shadow-lg: 0 20px 48px rgba(16, 35, 49, 0.20);
+      --device-w: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: #17232d;
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    button, input, select, textarea { font-family: inherit; font-size: 16px; color: inherit; }
+    button {
+      cursor: pointer; border: none; background: transparent;
+      transition: transform 180ms var(--spring), background-color 180ms var(--spring), border-color 180ms var(--spring);
+    }
+    button:active { transform: scale(0.98); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #0f766e; outline-offset: 2px;
+    }
+
+    /* 評審控制列 */
+    .proto-bar {
+      position: sticky; top: 0; z-index: 900; background: #0d161d; color: #f1f5f9;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14); padding: 8px 14px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .proto-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .proto-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .proto-label { font-size: 12px; font-weight: 700; color: #94a3b8; margin-right: 2px; }
+    .proto-pill {
+      min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      color: #e2e8f0; background: rgba(255, 255, 255, 0.09); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .proto-pill.active { background: #0f766e; color: #ffffff; }
+    .proto-pill.dev-active { background: #0369a1; color: #ffffff; }
+    .proto-pill.role-teacher { background: #0f766e; color: #ffffff; }
+    .proto-pill.role-student { background: #0369a1; color: #ffffff; }
+    .proto-pill.role-school { background: #475569; color: #ffffff; border: 1px solid #94a3b8; }
+
+    /* 裝置視窗容器 */
+    .stage-wrapper { padding: 16px 12px 32px; display: flex; justify-content: center; min-height: calc(100vh - 96px); }
+    .device-viewport {
+      width: var(--device-w); max-width: 100%; min-height: 760px;
+      background: var(--surface-canvas); border-radius: 26px;
+      box-shadow: var(--shadow-lg), 0 0 0 8px #263440; position: relative;
+      container-type: inline-size; container-name: device;
+      transition: width 240ms var(--spring), border-radius 240ms var(--spring);
+      display: flex; flex-direction: column;
+    }
+    .device-viewport.is-desktop { border-radius: 12px; box-shadow: var(--shadow-lg); }
+
+    /* TopBar */
+    .app-topbar {
+      position: sticky; top: 0; z-index: 60; min-height: 64px; padding: 8px 18px;
+      background: var(--surface-glass); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+      border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-top-left-radius: 26px; border-top-right-radius: 26px;
+    }
+    .device-viewport.is-desktop .app-topbar { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 12px; background: var(--role-teacher); color: #ffffff;
+      font-weight: 900; font-size: 18px; display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand-text { font-weight: 900; font-size: 18px; color: var(--text-primary); white-space: nowrap; }
+    .user-badge {
+      min-height: 48px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--surface-elevated);
+      border: 2px solid var(--role-teacher); display: inline-flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 700; max-width: 100%;
+    }
+    .user-badge[data-role="student"] { border-color: var(--role-student); }
+    .user-badge[data-role="school"] { border-color: var(--role-school); }
+    .user-avatar {
+      width: 32px; height: 32px; border-radius: 999px; color: #ffffff; display: grid; place-items: center;
+      font-size: 14px; font-weight: 800; flex-shrink: 0; background: var(--role-teacher);
+    }
+    .user-badge[data-role="student"] .user-avatar { background: var(--role-student); }
+    .user-badge[data-role="school"] .user-avatar { background: var(--role-school); }
+    .role-tag {
+      padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      background: var(--role-teacher-soft); color: var(--role-teacher); white-space: nowrap;
+    }
+    .user-badge[data-role="student"] .role-tag { background: var(--role-student-soft); color: var(--role-student); }
+    .user-badge[data-role="school"] .role-tag { background: var(--role-school-soft); color: var(--role-school); }
+
+    /* Shell */
+    .app-shell { display: flex; flex: 1; min-height: 0; }
+    .nav-rail {
+      width: 78px; flex-shrink: 0; background: var(--surface-elevated); border-right: 1px solid var(--border-subtle);
+      padding: 12px 8px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .nav-rail.school-sidebar { width: 210px; padding: 14px 12px; }
+    .rail-item {
+      min-height: 54px; border-radius: 14px; padding: 6px 4px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700;
+      color: var(--text-secondary); text-align: center;
+    }
+    .nav-rail.school-sidebar .rail-item {
+      min-height: 48px; flex-direction: row; justify-content: flex-start; padding: 8px 12px; gap: 10px;
+      font-size: 14px; text-align: left;
+    }
+    .rail-item.active { background: var(--role-teacher-soft); color: var(--role-teacher); }
+    [data-current-role="student"] .rail-item.active { background: var(--role-student-soft); color: var(--role-student); }
+    [data-current-role="school"] .rail-item.active { background: var(--role-school-soft); color: var(--role-school); border: 1px solid var(--border-subtle); }
+    .rail-item:hover { background: var(--surface-panel); }
+    .app-main { flex: 1; min-width: 0; padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 16px; }
+
+    .bottom-tabbar {
+      display: none; z-index: 65; background: var(--surface-elevated); border-top: 1px solid var(--border-subtle);
+      padding: 6px 8px; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      border-bottom-left-radius: 26px; border-bottom-right-radius: 26px;
+    }
+    .tabbar-item {
+      min-height: 52px; border-radius: 12px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--text-secondary);
+    }
+    .tabbar-item.active { background: var(--role-teacher-soft); color: var(--role-teacher); }
+    [data-current-role="student"] .tabbar-item.active { background: var(--role-student-soft); color: var(--role-student); }
+    [data-current-role="school"] .tabbar-item.active { background: var(--role-school-soft); color: var(--role-school); }
+
+    /* 共用 UI */
+    .card {
+      background: var(--surface-elevated); border: 1px solid var(--border-subtle);
+      border-radius: 20px; box-shadow: var(--shadow-sm); padding: 16px;
+    }
+    .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .page-title-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .page-title { margin: 0; font-size: 22px; font-weight: 900; color: var(--text-primary); }
+    .page-subtitle { margin: 0; font-size: 14px; color: var(--text-secondary); }
+    .btn {
+      min-height: 48px; min-width: 48px; padding: 8px 14px; border-radius: 14px; font-size: 15px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .btn-primary { background: var(--role-teacher); color: #ffffff; }
+    [data-current-role="student"] .btn-primary { background: var(--role-student); }
+    [data-current-role="school"] .btn-primary { background: var(--role-school); }
+    .btn-outline { background: var(--surface-elevated); border-color: var(--border-control); color: var(--text-primary); }
+    .btn-soft { background: var(--surface-panel); color: var(--text-primary); }
+    .btn-warn { background: var(--accent-warn-soft); color: var(--accent-warn); border-color: rgba(185, 28, 28, 0.25); }
+    .btn-lock { background: var(--accent-lock-bg); color: var(--accent-lock); border-color: rgba(146, 64, 14, 0.30); }
+    .chip {
+      min-height: 48px; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700;
+      background: var(--surface-panel); color: var(--text-secondary); border: 1px solid transparent;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip.active { background: var(--surface-elevated); border-color: var(--role-teacher); color: var(--role-teacher); }
+    [data-current-role="student"] .chip.active { border-color: var(--role-student); color: var(--role-student); }
+    [data-current-role="school"] .chip.active { border-color: var(--role-school); color: var(--role-school); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; background: var(--surface-panel); color: var(--text-secondary);
+      white-space: nowrap; max-width: 100%;
+    }
+    .badge.wrap { white-space: normal; line-height: 1.4; }
+    .badge.live { background: var(--accent-live-soft); color: var(--accent-live); }
+    .badge.lock { background: var(--accent-lock-bg); color: var(--accent-lock); }
+    .badge.teacher { background: var(--role-teacher-soft); color: var(--role-teacher); }
+    .badge.student { background: var(--role-student-soft); color: var(--role-student); }
+    .badge.warn { background: var(--accent-warn-soft); color: var(--accent-warn); }
+
+    .input, .select, .textarea {
+      min-height: 48px; width: 100%; border-radius: 14px; border: 1px solid var(--border-control);
+      background: var(--surface-elevated); padding: 10px 14px; font-size: 16px; color: var(--text-primary);
+    }
+    .textarea { min-height: 92px; resize: vertical; }
+
+    /* ================= 畫面 1：學習交流社群 ================= */
+    .community-layout {
+      display: grid; grid-template-columns: 356px minmax(0, 1fr); gap: 16px; align-items: stretch; min-height: 640px;
+    }
+    .group-list-pane { display: flex; flex-direction: column; gap: 10px; padding: 14px; min-width: 0; }
+    .group-card {
+      width: 100%; min-width: 0; padding: 12px; border-radius: 16px; border: 1px solid var(--border-subtle);
+      background: var(--surface-canvas); display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    }
+    .group-card.active { background: var(--role-teacher-soft); border-color: var(--role-teacher); }
+    [data-current-role="student"] .group-card.active { background: var(--role-student-soft); border-color: var(--role-student); }
+    .group-main-btn {
+      width: 100%; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 5px; padding: 0;
+    }
+    .group-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
+    .group-name {
+      font-size: 15px; font-weight: 900; color: var(--text-primary);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .unread-dot {
+      min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--role-teacher);
+      color: #ffffff; font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; flex-shrink: 0;
+    }
+    [data-current-role="student"] .unread-dot { background: var(--role-student); }
+    .group-preview { font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+    .group-card-tools {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px;
+      border-top: 1px dashed var(--border-subtle); flex-wrap: wrap;
+    }
+    .mini-tool-btn {
+      min-height: 48px; min-width: 48px; padding: 4px 10px; border-radius: 12px;
+      background: var(--surface-elevated); border: 1px solid var(--border-subtle);
+      font-size: 13px; font-weight: 700; color: var(--text-primary);
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .mini-tool-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .chat-pane { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-height: 640px; min-width: 0; }
+    .chat-header {
+      padding: 14px 16px; border-bottom: 1px solid var(--border-subtle);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .chat-subtabs {
+      padding: 8px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-canvas);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .pinned-stack { padding: 10px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+    .pinned-banner {
+      padding: 10px 14px; border-radius: 16px; background: var(--accent-lock-bg);
+      border: 1px solid rgba(146, 64, 14, 0.25); display: flex; align-items: center;
+      justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .pinned-msg-bar {
+      padding: 10px 14px; border-radius: 16px; background: var(--tag-sky-bg);
+      border: 1px solid rgba(3, 105, 161, 0.25); display: flex; flex-direction: column; gap: 6px;
+    }
+    .pinned-msg-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      padding-top: 6px; border-top: 1px dashed rgba(3, 105, 161, 0.22);
+    }
+    .pinned-msg-item:first-of-type { padding-top: 0; border-top: none; }
+
+    .messages-scroll {
+      flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 430px;
+    }
+    .msg-item {
+      display: flex; align-items: flex-start; gap: 10px; max-width: 88%; align-self: flex-start;
+      user-select: none;
+    }
+    .msg-item.mine { flex-direction: row-reverse; align-self: flex-end; }
+    .msg-item.announcement { max-width: 100%; width: 100%; align-self: stretch; }
+    .msg-item.system-notice { max-width: 100%; align-self: center; }
+
+    .msg-avatar {
+      width: 38px; height: 38px; border-radius: 999px; color: #ffffff; font-size: 15px; font-weight: 900;
+      display: grid; place-items: center; flex-shrink: 0; box-shadow: var(--shadow-sm); margin-top: 2px;
+    }
+    .msg-content-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+    .msg-item.mine .msg-content-col { align-items: flex-end; }
+    .msg-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+    .msg-sender-name { font-size: 15px; font-weight: 900; color: var(--text-primary); }
+    .msg-bubble {
+      padding: 11px 14px; border-radius: 18px; background: var(--surface-panel); color: var(--text-primary);
+      font-size: 15px; line-height: 1.5; word-break: break-word; max-width: 100%;
+    }
+    .msg-item.mine .msg-bubble { background: var(--role-teacher); color: #ffffff; }
+    [data-current-role="student"] .msg-item.mine .msg-bubble { background: var(--role-student); }
+    .msg-item.announcement .msg-bubble {
+      background: #fef9c3; border: 1px solid rgba(146, 64, 14, 0.28); color: var(--text-primary);
+    }
+    .msg-bubble.deleted {
+      background: var(--surface-canvas); border: 1px dashed var(--border-subtle); color: var(--text-secondary); font-style: italic;
+    }
+    .msg-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .msg-action-btn {
+      min-height: 36px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      background: var(--surface-canvas); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .msg-action-btn:hover { background: var(--surface-panel); color: var(--text-primary); }
+    .msg-action-btn.pinned-active { background: var(--tag-sky-bg); border-color: var(--tag-sky-bd); color: var(--tag-sky-fg); }
+
+    .voice-player {
+      display: flex; align-items: center; gap: 10px; min-width: 230px; max-width: 100%;
+      padding: 6px 4px; flex-wrap: wrap;
+    }
+    .voice-play-btn {
+      width: 48px; height: 48px; border-radius: 999px; background: #ffffff; color: var(--text-primary);
+      font-size: 18px; font-weight: 900; display: grid; place-items: center; flex-shrink: 0;
+      border: 1px solid var(--border-subtle);
+    }
+    .voice-bars { display: flex; align-items: center; gap: 3px; height: 28px; }
+    .voice-bar { width: 4px; border-radius: 99px; background: currentColor; opacity: 0.75; }
+
+    .attachment-card {
+      margin-top: 6px; padding: 10px 12px; border-radius: 14px; background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle); color: var(--text-primary);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .chat-composer {
+      padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--surface-elevated);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .composer-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .composer-row .input { flex: 1; min-width: 180px; }
+    .recording-bar {
+      padding: 10px 14px; border-radius: 16px; background: var(--accent-warn-soft); border: 1px solid rgba(185, 28, 28, 0.30);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .back-to-list-btn { display: none; }
+
+    /* ================= 畫面 2：週課表 ================= */
+    .schedule-grid-wrap { overflow-x: auto; }
+    .schedule-table { width: 100%; border-collapse: separate; border-spacing: 6px; table-layout: fixed; }
+    .schedule-table th {
+      padding: 10px 6px; font-size: 14px; font-weight: 800; color: var(--text-secondary);
+      background: var(--surface-panel); border-radius: 12px; text-align: center;
+    }
+    .schedule-table th.period-col { width: 88px; }
+    .schedule-cell {
+      vertical-align: top; min-height: 82px; padding: 4px; background: var(--surface-canvas);
+      border-radius: 14px; border: 1px solid var(--border-subtle);
+    }
+    .slot-card {
+      width: 100%; min-height: 76px; padding: 8px; border-radius: 10px; background: var(--surface-elevated);
+      border-left: 5px solid var(--role-teacher); box-shadow: var(--shadow-sm); text-align: left;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .slot-card + .slot-card { margin-top: 6px; }
+    .slot-course { font-size: 13px; font-weight: 900; color: var(--text-primary); }
+    .slot-meta { font-size: 12px; color: var(--text-secondary); }
+    .schedule-mobile-list { display: none; flex-direction: column; gap: 10px; }
+
+    /* ================= 畫面 3：行事曆 & 畫面 4：模組 ================= */
+    .calendar-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+    .event-card { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .event-date-box { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .flag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+    .flag-row {
+      min-height: 68px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--border-subtle);
+      background: var(--surface-elevated); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .switch-btn {
+      min-width: 68px; min-height: 48px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800;
+      border: 1px solid var(--border-control); background: var(--surface-panel); color: var(--text-secondary); flex-shrink: 0;
+    }
+    .switch-btn.on { background: var(--role-teacher); border-color: var(--role-teacher); color: #ffffff; }
+    [data-current-role="school"] .switch-btn.on { background: var(--role-school); border-color: var(--role-school); }
+
+    /* 色票選擇器 */
+    .palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .palette-option {
+      min-height: 48px; padding: 8px 12px; border-radius: 14px; border: 2px solid transparent;
+      font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .palette-option.selected { border-color: var(--text-primary); box-shadow: var(--shadow-sm); }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 950; background: rgba(16, 35, 49, 0.58);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-panel {
+      width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto;
+      background: var(--surface-elevated); border-radius: 22px; box-shadow: var(--shadow-lg);
+      padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .modal-title { margin: 0; font-size: 20px; font-weight: 900; }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(16px); z-index: 999;
+      background: #102331; color: #ffffff; padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 700;
+      box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
+      transition: opacity 200ms var(--spring), transform 200ms var(--spring);
+      max-width: calc(100vw - 32px); text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Container Queries */
+    @container device (max-width: 939px) {
+      .nav-rail.school-sidebar { width: 78px; padding: 12px 8px; }
+      .nav-rail.school-sidebar .rail-item {
+        flex-direction: column; justify-content: center; padding: 6px 4px; gap: 3px; font-size: 12px; text-align: center;
+      }
+      .schedule-grid-wrap { display: none; }
+      .schedule-mobile-list { display: flex; }
+      .community-layout { grid-template-columns: minmax(0, 1fr); }
+      .community-layout[data-mobile-view="list"] .chat-pane { display: none; }
+      .community-layout[data-mobile-view="chat"] .group-list-pane { display: none; }
+      .back-to-list-btn { display: inline-flex; }
+    }
+    @container device (max-width: 639px) {
+      .app-topbar { padding: 8px 12px; }
+      .brand-text { font-size: 16px; }
+      .user-name-text { display: none; }
+      .nav-rail { display: none !important; }
+      .bottom-tabbar { display: grid; }
+      .app-main { padding: 12px 12px 18px; }
+      .page-title { font-size: 19px; }
+      .flag-grid, .calendar-list { grid-template-columns: 1fr; }
+      .msg-item { max-width: 96%; }
+      .composer-row .input { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="proto-bar" aria-label="原型評審控制列">
+    <div class="proto-row">
+      <div class="proto-group">
+        <span class="proto-label">M7.8 R3＋M8.2 互動原型 v2</span>
+        <button type="button" class="proto-pill active" data-screen-btn="community">1. 學習交流社群</button>
+        <button type="button" class="proto-pill" data-screen-btn="schedules">2. 週課表</button>
+        <button type="button" class="proto-pill" data-screen-btn="calendar">3. 校務行事曆</button>
+        <button type="button" class="proto-pill" data-screen-btn="flags">4. 學習模組開關</button>
+      </div>
+      <div class="proto-group">
+        <span class="proto-label">身分：</span>
+        <button type="button" class="proto-pill role-teacher" data-role-btn="teacher">教師（林老師）</button>
+        <button type="button" class="proto-pill" data-role-btn="student">學生（陳同學）</button>
+        <button type="button" class="proto-pill" data-role-btn="school">學校行政（教務處）</button>
+      </div>
+    </div>
+    <div class="proto-row">
+      <div class="proto-group">
+        <span class="proto-label">載具：</span>
+        <button type="button" class="proto-pill" data-width-btn="390">手機 390</button>
+        <button type="button" class="proto-pill" data-width-btn="680">摺疊機 680</button>
+        <button type="button" class="proto-pill" data-width-btn="820">平板直向 820</button>
+        <button type="button" class="proto-pill dev-active" data-width-btn="1180">平板橫向 1180</button>
+        <button type="button" class="proto-pill" data-width-btn="1440">電腦 1440</button>
+      </div>
+      <div class="proto-group">
+        <span id="viewport-metric" class="proto-label">寬度 1180px</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage-wrapper">
+    <div id="deviceViewport" class="device-viewport" data-current-role="teacher">
+      <div class="app-topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">聯</div>
+          <span class="brand-text">班聯網 ComClass</span>
+        </div>
+        <div id="userBadge" class="user-badge" data-role="teacher">
+          <span id="userAvatar" class="user-avatar" aria-hidden="true">林</span>
+          <span id="userNameText" class="user-name-text">林老師</span>
+          <span id="userRoleTag" class="role-tag">教師</span>
+        </div>
+      </div>
+
+      <div class="app-shell">
+        <nav id="sideNav" class="nav-rail" aria-label="主導覽"></nav>
+        <section id="appMain" class="app-main" aria-live="polite"></section>
+      </div>
+
+      <nav id="bottomTabBar" class="bottom-tabbar" aria-label="手機主導覽"></nav>
+    </div>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title">視窗</h2>
+        <button type="button" id="modalCloseBtn" class="btn btn-soft" aria-label="關閉視窗">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const BASE_TODAY = '2026-12-15';
+
+    const PALETTES = {
+      emerald: { id: 'emerald', name: '翡翠綠', bg: '#d1fae5', fg: '#065f46', bd: '#059669' },
+      sky: { id: 'sky', name: '天空藍', bg: '#e0f2fe', fg: '#075985', bd: '#0284c7' },
+      amber: { id: 'amber', name: '暖琥珀', bg: '#fef3c7', fg: '#92400e', bd: '#d97706' },
+      rose: { id: 'rose', name: '珊瑚紅', bg: '#ffe4e6', fg: '#9f1239', bd: '#e11d48' },
+      violet: { id: 'violet', name: '紫羅蘭', bg: '#ede9fe', fg: '#5b21b6', bd: '#7c3aed' },
+      slate: { id: 'slate', name: '石板灰', bg: '#e2e8f0', fg: '#334155', bd: '#475569' },
+    };
+
+    const SESSION_TYPE_META = {
+      general: { label: '一般教學', icon: '🏫', hint: '實體教室軟體廣播＋LMS' },
+      online: { label: '線上教學', icon: '💻', hint: '深色多方視訊會議室' },
+      class_link: { label: '班班相聯', icon: '🔗', hint: '跨班／跨校連線共學' },
+      other: { label: '其他（自定義）', icon: '✨', hint: '戶外採集／實驗實作等' },
+    };
+
+    const state = {
+      screen: 'community',
+      role: 'teacher',
+      width: 1180,
+      mobileCommunityView: 'list',
+      communitySubtab: 'chat',
+      communityFilter: 'all',
+      communitySearch: '',
+      activeGroupId: 'grp-bio',
+      recording: { active: false, seconds: 0, timerId: null },
+      playingVoiceId: null,
+      scheduleDay: 1,
+      showEveningPeriods: false,
+      scheduleCourseFilter: 'all',
+      calendarCategory: 'all',
+      selectedTeacherCourseId: 'c-bio',
+      // 每個使用者身分獨立儲存個人化設定：群組排序、群組便利貼標籤、週課表課程色票與備忘
+      userPrefs: {
+        teacher: {
+          groupOrder: ['grp-bio', 'grp-phy', 'grp-team3', 'grp-prep'],
+          groupTags: {
+            'grp-bio': { text: '段考追蹤', color: 'amber' },
+            'grp-prep': { text: '跨科共備', color: 'emerald' },
+          },
+          courseStyle: {
+            'c-bio': { color: 'emerald', note: '帶實驗紀錄本' },
+            'c-phy': { color: 'amber', note: '準備段考複習單' },
+            'c-info': { color: 'sky', note: '' },
+          },
+        },
+        student: {
+          groupOrder: ['grp-team3', 'grp-bio', 'grp-phy'],
+          groupTags: {
+            'grp-team3': { text: '急件・週五交', color: 'rose' },
+            'grp-bio': { text: '主科', color: 'sky' },
+          },
+          courseStyle: {
+            'c-bio': { color: 'violet', note: '要帶護目鏡' },
+            'c-phy': { color: 'sky', note: '' },
+            'c-info': { color: 'emerald', note: '記得存隨身碟' },
+          },
+        },
+        school: {
+          groupOrder: ['grp-bio', 'grp-phy', 'grp-team3', 'grp-prep'],
+          groupTags: {},
+          courseStyle: {
+            'c-bio': { color: 'emerald', note: '' },
+            'c-phy': { color: 'sky', note: '' },
+            'c-info': { color: 'violet', note: '' },
+          },
+        },
+      },
+      flags: {
+        remote_video: true,
+        recording_makeup: true,
+        ai_tutor: true,
+        field_capture: true,
+        learning_community: true,
+        content_market: true,
+        student_open_resources: true,
+        portfolio_draft: false,
+        parent_digest: false,
+        self_assessment_errorlog: false,
+        self_directed_plan: false,
+        peer_review: false,
+        hub_commerce: false,
+        student_group_start: true,
+      },
+      courseOverrides: {
+        'c-bio': { student_group_start: true, portfolio_draft: true },
+        'c-phy': {},
+      },
+      groups: [
+        {
+          id: 'grp-bio',
+          name: '高二忠班・自然探究',
+          type: 'class',
+          courseId: 'c-bio',
+          creatorRole: 'teacher',
+          memberCount: 34,
+          unread: 2,
+          announceOnly: false,
+          autoCloseAt: '2026-12-31',
+          pinned: {
+            title: '第二次定期評量探究報告繳交須知',
+            content: '請於 12/18（五）17:00 前將實驗紀錄與 30 秒說明影片上傳至「檔案庫」。',
+            author: '林老師',
+            time: '今天 08:30',
+          },
+          announcements: [
+            { title: '第二次定期評量探究報告繳交須知', content: '請於 12/18（五）17:00 前將實驗紀錄與說明影片上傳至「檔案庫」。', author: '林老師', time: '今天 08:30' },
+            { title: '週三第一節改至理化實驗室 A 上課', content: '請自備實驗紀錄本與護目鏡，準時抵達專科教室。', author: '林老師', time: '12/10 15:10' },
+          ],
+          messages: [
+            {
+              id: 'm1', senderName: '林老師', senderAvatar: '林', avatarBg: '#0f766e', senderRole: 'teacher',
+              kind: 'announcement',
+              content: '【公告】第二次定期評量探究報告繳交須知：請於 12/18（五）17:00 前將實驗紀錄與說明影片上傳至「檔案庫」。',
+              time: '08:30', deleted: false, edited: false, canRecall: true,
+              pinnedBy: null, attachment: null, voice: null,
+            },
+            {
+              id: 'm2', senderName: '林老師', senderAvatar: '林', avatarBg: '#0f766e', senderRole: 'teacher',
+              kind: 'text',
+              content: '這週實驗講義我已附上完整高清版，學期內 365 天不過期，大家可直接從「檔案庫」或下方卡片下載。',
+              time: '08:32', deleted: false, edited: false, canRecall: true,
+              pinnedBy: null,
+              attachment: {
+                id: 'a1', fileName: '高二自然探究_潮間帶採樣講義_v2.pdf', ext: 'PDF', sizeLabel: '8.4 MB',
+                status: 'ClamAV 已掃描・365 天有效',
+              },
+              voice: null,
+            },
+            {
+              id: 'm3', senderName: '陳同學', senderAvatar: '陳', avatarBg: '#0369a1', senderRole: 'student',
+              kind: 'text',
+              content: '老師好！我們第三組測了潮間帶水質數據，但第三組的氨氮數據偏高，想確認是否要重採樣？（已先置頂請老師檢視）',
+              time: '09:15', deleted: false, edited: false, canRecall: true,
+              pinnedBy: { name: '陳同學', role: 'student' },
+              attachment: {
+                id: 'a2', fileName: '第三組_潮間帶水質實驗.mp4', ext: 'MP4', sizeLabel: '34.2 MB',
+                status: 'ClamAV 已掃描・365 天有效',
+              },
+              voice: null,
+            },
+            {
+              id: 'm3b', senderName: '王小明', senderAvatar: '王', avatarBg: '#6d28d9', senderRole: 'student',
+              kind: 'voice',
+              content: '語音留言：補充口頭說明潮間帶採樣時間點與溫度差異',
+              time: '09:22', deleted: false, edited: false, canRecall: false,
+              pinnedBy: null,
+              attachment: null,
+              voice: { id: 'v1', durationSec: 18, fileName: '語音留言_王小明_0922.m4a', sizeLabel: '0.4 MB' },
+            },
+          ],
+        },
+        {
+          id: 'grp-phy',
+          name: '高一孝班・物理基礎',
+          type: 'class',
+          courseId: 'c-phy',
+          creatorRole: 'teacher',
+          memberCount: 36,
+          unread: 1,
+          announceOnly: true,
+          autoCloseAt: '2026-12-20',
+          pinned: {
+            title: '考前勿擾提醒：本群暫切換為僅教師公告',
+            content: '段考前夕為避免洗版影響複習，問題請使用明日第八節線上答疑。',
+            author: '林老師',
+            time: '昨天 20:40',
+          },
+          announcements: [
+            { title: '考前勿擾提醒：本群暫切換為僅教師公告', content: '段考前夕為避免洗版影響複習，問題請使用明日第八節線上答疑。', author: '林老師', time: '昨天 20:40' },
+          ],
+          messages: [
+            {
+              id: 'm4', senderName: '林老師', senderAvatar: '林', avatarBg: '#0f766e', senderRole: 'teacher',
+              kind: 'announcement',
+              content: '【公告】考前勿擾提醒：本群暫切換為僅教師公告，重點公式整理 PDF 已放入檔案庫。',
+              time: '昨天 20:40', deleted: false, edited: false, canRecall: true, pinnedBy: null,
+              attachment: { id: 'a3', fileName: '高一物理_牛頓運動定律複習單.pdf', ext: 'PDF', sizeLabel: '3.1 MB', status: 'ClamAV 已掃描・365 天有效' },
+              voice: null,
+            },
+          ],
+        },
+        {
+          id: 'grp-team3',
+          name: '高二忠班・科展第三組（學生討論）',
+          type: 'team',
+          courseId: 'c-bio',
+          creatorRole: 'student',
+          memberCount: 5,
+          unread: 0,
+          announceOnly: false,
+          autoCloseAt: '2026-12-18',
+          pinned: null,
+          announcements: [],
+          messages: [
+            {
+              id: 'm5', senderName: '王小明', senderAvatar: '王', avatarBg: '#6d28d9', senderRole: 'student',
+              kind: 'voice',
+              content: '語音留言：英文簡報 3 分鐘分段試講',
+              time: '12/14 19:20', deleted: false, edited: false, canRecall: false, pinnedBy: null,
+              attachment: null,
+              voice: { id: 'v2', durationSec: 26, fileName: '科展英文簡報練習.m4a', sizeLabel: '0.6 MB' },
+            },
+          ],
+        },
+        {
+          id: 'grp-prep',
+          name: '自然科跨班協同備課群',
+          type: 'teacher_only',
+          courseId: null,
+          creatorRole: 'teacher',
+          memberCount: 4,
+          unread: 0,
+          announceOnly: false,
+          autoCloseAt: null,
+          pinned: null,
+          announcements: [],
+          messages: [
+            {
+              id: 'm6', senderName: '張老師', senderAvatar: '張', avatarBg: '#047857', senderRole: 'teacher',
+              kind: 'text',
+              content: '週四第 5 節合班實驗的共用教案已經定稿，開課時直接選用即可。',
+              time: '12/13 14:10', deleted: false, edited: false, canRecall: false, pinnedBy: null,
+              attachment: null, voice: null,
+            },
+          ],
+        },
+      ],
+      schedules: [
+        { id: 's1', courseId: 'c-bio', courseName: '高二忠班・自然探究', teacher: '林老師', room: '理化實驗室 A', weekday: 1, period: 2, start: '09:10', end: '10:00', sessionType: 'general', customTypeLabel: '' },
+        { id: 's2', courseId: 'c-phy', courseName: '高一孝班・物理基礎', teacher: '林老師', room: '線上視訊室 1', weekday: 2, period: 3, start: '10:10', end: '11:00', sessionType: 'online', customTypeLabel: '' },
+        { id: 's3', courseId: 'c-bio', courseName: '高二忠班・自然探究', teacher: '林老師', room: '理化實驗室 A', weekday: 3, period: 1, start: '08:10', end: '09:00', sessionType: 'class_link', customTypeLabel: '' },
+        { id: 's4', courseId: 'c-info', courseName: '高二忠班・資訊科技', teacher: '李老師', room: '電腦教室 2', weekday: 4, period: 4, start: '11:10', end: '12:00', sessionType: 'general', customTypeLabel: '' },
+        { id: 's5', courseId: 'c-bio', courseName: '高二忠班・自然探究', teacher: '林老師', room: '校園生態池', weekday: 5, period: 8, start: '16:10', end: '17:00', sessionType: 'other', customTypeLabel: '校外實作採集' },
+      ],
+      calendarEvents: [
+        { id: 'e1', title: '115 學年度第一學期第二次定期評量', category: 'exam', weekLabel: '第 16 週', startDate: '2026-12-17', endDate: '2026-12-18', location: '各班原教室', visibility: 'public' },
+        { id: 'e2', title: '跨校自然科探究公開觀課週', category: 'lecture', weekLabel: '第 17 週', startDate: '2026-12-23', endDate: '2026-12-23', location: '理化實驗室 A / 線上教室', visibility: 'public' },
+        { id: 'e3', title: '期末教學研究會暨 108 課綱評量檢討', category: 'meeting', weekLabel: '第 18 週', startDate: '2026-12-30', endDate: '2026-12-30', location: '行政大樓三樓會議室', visibility: 'org' },
+        { id: 'e4', title: '元旦連假（依教育部行事曆放假一日）', category: 'holiday', weekLabel: '第 18 週', startDate: '2027-01-01', endDate: '2027-01-01', location: '全校', visibility: 'public' },
+      ],
+      contacts: [
+        { id: 'u1', name: '張老師', roleLabel: '教師', courseLabel: '高二自然科' },
+        { id: 'u2', name: '李老師', roleLabel: '教師', courseLabel: '高二資訊科技' },
+        { id: 'u3', name: '陳同學', roleLabel: '學生', courseLabel: '高二忠班' },
+        { id: 'u4', name: '王小明', roleLabel: '學生', courseLabel: '高二忠班' },
+        { id: 'u5', name: '林小美', roleLabel: '學生', courseLabel: '高一孝班' },
+      ],
+    };
+
+    const FLAG_META = [
+      { key: 'learning_community', title: '學習交流社群', desc: '課後即時對話、語音留言、雙層置頂與 365 天檔案庫。', group: '交流與協作' },
+      { key: 'student_group_start', title: '學生發起同班小組討論', desc: '允許學生自建同班討論群（任課教師強制具備治理與查看權）。', group: '交流與協作' },
+      { key: 'remote_video', title: '線上教室（多方視訊會議）', desc: '深色專注視訊教室與遠距參與。', group: '課堂與同步' },
+      { key: 'recording_makeup', title: '課後回放與缺席補課', desc: '錄影轉檔、HLS 校內播放器與補課完成追蹤。', group: '課堂與同步' },
+      { key: 'field_capture', title: '外景採集與離線同步', desc: '手機端拍照／短影音紀錄，支援離線續傳。', group: '課堂與同步' },
+      { key: 'content_market', title: '教案市集與公開衍生', desc: '教師跨校公開教案瀏覽、CC 授權與衍生共創。', group: '內容生態' },
+      { key: 'student_open_resources', title: '學生公開學習資源探索', desc: '學生瀏覽開放微課與自學資源包。', group: '內容生態' },
+      { key: 'ai_tutor', title: 'AI 學習推薦與蘇格拉底助教', desc: '推薦適合公開課與課中提示引導。', group: 'AI 與學習歷程' },
+      { key: 'portfolio_draft', title: '學習檔案草稿與中央資料庫匯出', desc: '課後 3 分鐘自動彙整歷程草稿。', group: 'AI 與學習歷程' },
+      { key: 'parent_digest', title: '家長白話成長報告', desc: '經教師核准發布的家長手機端白話報告。', group: 'AI 與學習歷程' },
+      { key: 'self_assessment_errorlog', title: '學習自我評測與個人錯題本', desc: 'M8.5 單元診斷與錯題收錄（預留插槽）。', group: '可插拔擴充積木' },
+      { key: 'self_directed_plan', title: '自主學習計畫追蹤', desc: 'M8.5 高中職彈性學習週檢核（國中小預設關）。', group: '可插拔擴充積木' },
+      { key: 'peer_review', title: '同儕互評（Peer Review）', desc: 'M8.5 探究與實作分組互評機制（預留插槽）。', group: '可插拔擴充積木' },
+      { key: 'hub_commerce', title: '內容市集商業授權', desc: 'Hub-Commerce 商業教案包與授權分潤（預留插槽）。', group: '可插拔擴充積木' },
+    ];
+
+    const CATEGORY_META = {
+      exam: { label: '定期評量', badgeClass: 'warn' },
+      holiday: { label: '放假補課', badgeClass: 'live' },
+      activity: { label: '校務活動', badgeClass: 'teacher' },
+      lecture: { label: '公開講座', badgeClass: 'student' },
+      meeting: { label: '校務會議', badgeClass: 'lock' },
+    };
+
+    const WEEKDAYS = ['週一', '週二', '週三', '週四', '週五'];
+    const PERIOD_TIMES = {
+      1: ['08:10', '09:00'], 2: ['09:10', '10:00'], 3: ['10:10', '11:00'], 4: ['11:10', '12:00'],
+      5: ['13:10', '14:00'], 6: ['14:10', '15:00'], 7: ['15:10', '16:00'], 8: ['16:10', '17:00'],
+      9: ['18:10', '19:00'], 10: ['19:10', '20:00'], 11: ['20:10', '21:00'], 12: ['21:10', '22:00'],
+    };
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+    }
+
+    function openModal(title, htmlContent) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = htmlContent;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    });
+
+    function daysUntil(dateStr) {
+      if (!dateStr) return null;
+      const base = new Date(BASE_TODAY + 'T00:00:00');
+      const target = new Date(dateStr + 'T00:00:00');
+      return Math.ceil((target - base) / (1000 * 60 * 60 * 24));
+    }
+
+    function closeStatusBadge(autoCloseAt) {
+      if (!autoCloseAt) {
+        return `<span class="badge live">∞ 永不關閉</span>`;
+      }
+      const d = daysUntil(autoCloseAt);
+      const shortDate = autoCloseAt.slice(5).replace('-', '/');
+      if (d <= 0) {
+        return `<span class="badge warn">🔒 已自動關閉（${shortDate}）</span>`;
+      }
+      if (d <= 5) {
+        return `<span class="badge warn">⏳ 剩 ${d} 天關閉（${shortDate}）</span>`;
+      }
+      return `<span class="badge lock">⏳ 剩 ${d} 天關閉（${shortDate}）</span>`;
+    }
+
+    function isGroupClosed(grp) {
+      if (!grp || !grp.autoCloseAt) return false;
+      return daysUntil(grp.autoCloseAt) <= 0;
+    }
+
+    function getCurrentPrefs() {
+      return state.userPrefs[state.role];
+    }
+
+    function effectiveCourseFlag(courseId, key) {
+      const override = state.courseOverrides[courseId];
+      if (override && typeof override[key] === 'boolean') return override[key];
+      return state.flags[key];
+    }
+
+    function visibleGroupsForRole() {
+      const prefs = getCurrentPrefs();
+      const orderMap = new Map(prefs.groupOrder.map((id, idx) => [id, idx]));
+      return state.groups
+        .filter((g) => {
+          if (state.role === 'student' && g.type === 'teacher_only') return false;
+          if (state.communityFilter === 'class' && g.type !== 'class') return false;
+          if (state.communityFilter === 'team' && g.type === 'class') return false;
+          if (state.communitySearch.trim()) {
+            const q = state.communitySearch.trim();
+            const tag = prefs.groupTags[g.id]?.text || '';
+            return g.name.includes(q) || tag.includes(q);
+          }
+          return true;
+        })
+        .sort((a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999));
+    }
+
+    function formatDuration(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function getSessionTypeBadge(slot) {
+      const meta = SESSION_TYPE_META[slot.sessionType] || SESSION_TYPE_META.general;
+      const label = slot.sessionType === 'other' && slot.customTypeLabel ? slot.customTypeLabel : meta.label;
+      return `${meta.icon} ${label}`;
+    }
+
+    function canModifyPin(msg, role) {
+      if (!msg.pinnedBy) return false;
+      if (role === 'teacher' || role === 'school') return true;
+      return msg.pinnedBy.role === 'student' && msg.pinnedBy.name === '陳同學';
+    }
+
+    function togglePinMessage(group, msg) {
+      if (!group || !msg || msg.deleted) return;
+      if (msg.pinnedBy) {
+        if (!canModifyPin(msg, state.role)) {
+          showToast('僅發起置頂者或教師可撤銷此置頂');
+          return;
+        }
+        const prevOwner = msg.pinnedBy.name;
+        msg.pinnedBy = null;
+        if (state.role === 'teacher' && prevOwner !== '林老師') {
+          group.messages.push({
+            id: 'sys-' + Date.now(), senderName: '系統紀錄', senderAvatar: '系', avatarBg: '#475569',
+            senderRole: 'system', kind: 'system',
+            content: `林老師已檢視並撤銷「${prevOwner}」的置頂留言（代表教師已看到並處理中）`,
+            time: '剛剛', deleted: false, edited: false, canRecall: false, pinnedBy: null, attachment: null, voice: null,
+          });
+          showToast(`已撤銷「${prevOwner}」的置頂，通知同學老師已處理中`);
+        } else {
+          showToast('已撤銷置頂');
+        }
+      } else {
+        const myPinCount = group.messages.filter((m) => !m.deleted && m.pinnedBy?.name === (state.role === 'student' ? '陳同學' : '林老師')).length;
+        if (state.role === 'student' && myPinCount >= 2) {
+          showToast('學生同一群組最多置頂 2 則留言，請先撤銷舊置頂後再試');
+          return;
+        }
+        msg.pinnedBy = {
+          name: state.role === 'student' ? '陳同學' : '林老師',
+          role: state.role === 'student' ? 'student' : 'teacher',
+        };
+        showToast(state.role === 'student' ? '已置頂此留言提醒教師與同學；待教師處理後將會撤銷置頂' : '已將此訊息設為置頂');
+      }
+      render();
+    }
+
+    function renderShellNav() {
+      const sideNav = document.getElementById('sideNav');
+      const bottomBar = document.getElementById('bottomTabBar');
+      const role = state.role;
+      const items =
+        role === 'school'
+          ? [
+              { id: 'schedules', icon: '📅', label: '週課表', target: 'schedules' },
+              { id: 'calendar', icon: '🗓️', label: '行事曆管理', target: 'calendar' },
+              { id: 'flags', icon: '🎛️', label: '學習模組開關', target: 'flags' },
+              { id: 'community', icon: '💬', label: '社群總覽', target: 'community' },
+            ]
+          : role === 'teacher'
+            ? [
+                { id: 'community', icon: '💬', label: '進班交流', target: 'community' },
+                { id: 'schedules', icon: '📅', label: '我的課表', target: 'schedules' },
+                { id: 'calendar', icon: '🗓️', label: '行事曆', target: 'calendar' },
+                { id: 'flags', icon: '🎛️', label: '班級模組', target: 'flags' },
+              ]
+            : [
+                { id: 'community', icon: '💬', label: '學習社群', target: 'community' },
+                { id: 'schedules', icon: '📅', label: '本班課表', target: 'schedules' },
+                { id: 'calendar', icon: '🗓️', label: '行事曆', target: 'calendar' },
+                { id: 'flags', icon: '🧩', label: '可用功能', target: 'flags' },
+              ];
+
+      sideNav.className = role === 'school' ? 'nav-rail school-sidebar' : 'nav-rail';
+      sideNav.innerHTML = items
+        .map((item) => `<button type="button" class="rail-item ${state.screen === item.target ? 'active' : ''}" data-nav-target="${item.target}"><span aria-hidden="true" style="font-size:20px;">${item.icon}</span><span>${item.label}</span></button>`)
+        .join('');
+      bottomBar.innerHTML = items
+        .map((item) => `<button type="button" class="tabbar-item ${state.screen === item.target ? 'active' : ''}" data-nav-target="${item.target}"><span aria-hidden="true" style="font-size:18px;">${item.icon}</span><span>${item.label}</span></button>`)
+        .join('');
+
+      document.querySelectorAll('[data-nav-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.screen = btn.getAttribute('data-nav-target');
+          render();
+        });
+      });
+    }
+
+    function renderCommunityScreen() {
+      if (!state.flags.learning_community) {
+        return `
+          <div class="page-header">
+            <div class="page-title-wrap">
+              <h1 class="page-title">學習交流社群</h1>
+              <p class="page-subtitle">課後不加私人 LINE，安全保留討論、語音與檔案。</p>
+            </div>
+          </div>
+          <div class="card" style="text-align:center;padding:42px 20px;">
+            <p style="font-size:18px;font-weight:800;margin:0 0 8px;">目前學校已關閉「學習交流社群」模組</p>
+            <p style="color:var(--text-secondary);margin:0 0 16px;">您可在「4. 學習模組開關」重新開啟後立即恢復。</p>
+            <button type="button" class="btn btn-primary" onclick="state.screen='flags';render();">前往學習模組開關</button>
+          </div>`;
+      }
+
+      const prefs = getCurrentPrefs();
+      const visibleGroups = visibleGroupsForRole();
+      let activeGroup = visibleGroups.find((g) => g.id === state.activeGroupId) || visibleGroups[0] || null;
+      if (activeGroup) state.activeGroupId = activeGroup.id;
+
+      const isTeacher = state.role === 'teacher' || state.role === 'school';
+      const canStudentCreateTeam =
+        state.role === 'student' &&
+        (state.flags.student_group_start || effectiveCourseFlag('c-bio', 'student_group_start'));
+
+      const files = activeGroup
+        ? activeGroup.messages
+            .filter((m) => !m.deleted && (m.attachment || m.voice))
+            .map((m) => ({
+              fileName: m.attachment ? m.attachment.fileName : m.voice.fileName,
+              ext: m.attachment ? m.attachment.ext : '語音 M4A',
+              sizeLabel: m.attachment ? m.attachment.sizeLabel : m.voice.sizeLabel,
+              status: m.attachment ? m.attachment.status : `ClamAV 已掃描・365 天有效（${formatDuration(m.voice.durationSec)}）`,
+              uploader: m.senderName,
+              time: m.time,
+            }))
+        : [];
+
+      const pinnedMessages = activeGroup ? activeGroup.messages.filter((m) => !m.deleted && m.pinnedBy) : [];
+      const groupClosed = isGroupClosed(activeGroup);
+      const canEditCloseTime = activeGroup && (isTeacher || (state.role === 'student' && activeGroup.creatorRole === 'student'));
+
+      return `
+        <div class="page-header">
+          <div class="page-title-wrap">
+            <h1 class="page-title">學習交流社群（人與人聯）</h1>
+            <p class="page-subtitle">清楚頭像辨識、語音留言、雙層置頂追進度、群組限時聚焦與個人彩色標籤。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isTeacher ? `<button type="button" class="btn btn-outline" id="openContactsBtn">👥 通訊錄選員建群</button>` : ''}
+            ${canStudentCreateTeam ? `<button type="button" class="btn btn-primary" id="studentCreateTeamBtn">+ 發起同班小組討論</button>` : ''}
+          </div>
+        </div>
+
+        <div class="community-layout" data-mobile-view="${state.mobileCommunityView}">
+          <aside class="card group-list-pane" aria-label="群組清單">
+            <input type="search" id="groupSearchInput" class="input" placeholder="搜尋班級、小組或個人標籤…" value="${state.communitySearch}" aria-label="搜尋群組" />
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="chip ${state.communityFilter === 'all' ? 'active' : ''}" data-gfilter="all">全部</button>
+              <button type="button" class="chip ${state.communityFilter === 'class' ? 'active' : ''}" data-gfilter="class">班級群</button>
+              <button type="button" class="chip ${state.communityFilter === 'team' ? 'active' : ''}" data-gfilter="team">小組與教研</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${
+                visibleGroups.length === 0
+                  ? `<p style="color:var(--text-secondary);font-size:14px;padding:12px;">沒有符合條件的群組。</p>`
+                  : visibleGroups
+                      .map((g, idx) => {
+                        const last = g.messages[g.messages.length - 1];
+                        const preview = last ? (last.deleted ? '一則訊息已撤回／移除' : last.content) : '尚未有訊息';
+                        const tag = prefs.groupTags[g.id];
+                        const pal = tag ? PALETTES[tag.color] || PALETTES.sky : null;
+                        return `
+                        <div class="group-card ${activeGroup && activeGroup.id === g.id ? 'active' : ''}">
+                          <button type="button" class="group-main-btn" data-select-group="${g.id}">
+                            <div class="group-item-top">
+                              <span class="group-name">${g.name}</span>
+                              ${g.unread > 0 ? `<span class="unread-dot" aria-label="未讀 ${g.unread} 則">${g.unread}</span>` : ''}
+                            </div>
+                            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                              ${closeStatusBadge(g.autoCloseAt)}
+                              ${g.announceOnly ? '<span class="badge lock">僅公告</span>' : ''}
+                              ${pal && tag?.text ? `<span class="badge" style="background:${pal.bg};color:${pal.fg};border:1px solid ${pal.bd};">🏷️ ${tag.text}</span>` : ''}
+                            </div>
+                            <span class="group-preview">${preview}</span>
+                          </button>
+                          <div class="group-card-tools">
+                            <span style="font-size:12px;color:var(--text-secondary);font-weight:700;">我的排序與標籤</span>
+                            <div style="display:flex;gap:4px;">
+                              <button type="button" class="mini-tool-btn" aria-label="將 ${g.name} 上移" data-move-group="${g.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                              <button type="button" class="mini-tool-btn" aria-label="將 ${g.name} 下移" data-move-group="${g.id}" data-dir="1" ${idx === visibleGroups.length - 1 ? 'disabled' : ''}>↓</button>
+                              <button type="button" class="mini-tool-btn" aria-label="設定 ${g.name} 個人標籤" data-tag-group="${g.id}">🏷️ 標籤</button>
+                            </div>
+                          </div>
+                        </div>`;
+                      })
+                      .join('')
+              }
+            </div>
+            <p style="margin:auto 0 0;font-size:12px;color:var(--text-secondary);">個人排序與彩色標籤僅自己可見；不提供已讀名單監視。</p>
+          </aside>
+
+          <section class="card chat-pane" aria-label="群組交流工作區">
+            ${
+              !activeGroup
+                ? `<div style="padding:40px;text-align:center;color:var(--text-secondary);">請從左側選擇一個課程或小組群組。</div>`
+                : `
+                <div class="chat-header">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-soft back-to-list-btn" id="backToListBtn">← 群組</button>
+                    <div style="min-width:0;">
+                      <div style="font-size:18px;font-weight:900;color:var(--text-primary);">${activeGroup.name}</div>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+                        <span class="badge">${activeGroup.memberCount} 位成員</span>
+                        ${closeStatusBadge(activeGroup.autoCloseAt)}
+                        <span class="badge ${activeGroup.announceOnly ? 'lock' : 'live'}">${activeGroup.announceOnly ? '公告模式（勿擾控場）' : '討論模式'}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${canEditCloseTime ? `<button type="button" class="btn btn-outline" id="editCloseTimeBtn">⏳ 延長／設定關閉時間</button>` : ''}
+                    ${
+                      isTeacher
+                        ? `<button type="button" class="btn btn-primary" id="startGroupClassBtn">🎥 群組立即開課</button>
+                           <button type="button" class="btn btn-outline" id="publishAnnBtn">📢 發布置頂公告</button>
+                           <button type="button" class="btn ${activeGroup.announceOnly ? 'btn-lock' : 'btn-soft'}" id="toggleAnnounceOnlyBtn">${activeGroup.announceOnly ? '🔓 恢復討論' : '🔕 公告模式'}</button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+
+                <div class="chat-subtabs">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;" role="tablist" aria-label="群組工作區分頁">
+                    <button type="button" class="chip ${state.communitySubtab === 'chat' ? 'active' : ''}" data-csubtab="chat">💬 即時對話</button>
+                    <button type="button" class="chip ${state.communitySubtab === 'files' ? 'active' : ''}" data-csubtab="files">📁 檔案庫（${files.length}）</button>
+                    <button type="button" class="chip ${state.communitySubtab === 'announcements' ? 'active' : ''}" data-csubtab="announcements">📌 歷史公告（${activeGroup.announcements.length}）</button>
+                  </div>
+                  <span class="badge">支援長按留言置頂・短效 WS Token</span>
+                </div>
+
+                ${
+                  state.communitySubtab === 'chat'
+                    ? `
+                    ${
+                      activeGroup.pinned || pinnedMessages.length > 0
+                        ? `<div class="pinned-stack">
+                            ${
+                              activeGroup.pinned
+                                ? `<div class="pinned-banner" role="region" aria-label="置頂公告">
+                                    <div style="min-width:0;flex:1;">
+                                      <div style="font-size:13px;font-weight:900;color:var(--accent-lock);">📌 教師置頂公告｜${activeGroup.pinned.title}</div>
+                                      <div style="font-size:13px;color:var(--text-primary);margin-top:2px;">${activeGroup.pinned.content}</div>
+                                    </div>
+                                    <button type="button" class="btn btn-lock" data-csubtab="announcements">全部公告</button>
+                                  </div>`
+                                : ''
+                            }
+                            ${
+                              pinnedMessages.length > 0
+                                ? `<div class="pinned-msg-bar" role="region" aria-label="待處理置頂留言">
+                                    <div style="font-size:13px;font-weight:900;color:var(--tag-sky-fg);">📍 置頂留言／檔案待處理（${pinnedMessages.length} 則）— 教師撤銷即代表已看到並處理</div>
+                                    ${pinnedMessages
+                                      .map(
+                                        (pm) => `
+                                      <div class="pinned-msg-item">
+                                        <div style="min-width:0;flex:1;font-size:13px;">
+                                          <strong>${pm.senderName}</strong>（${pm.pinnedBy.name} 置頂）：${pm.content}
+                                        </div>
+                                        ${
+                                          canModifyPin(pm, state.role)
+                                            ? `<button type="button" class="btn btn-outline" style="min-height:48px;" data-toggle-pin="${pm.id}">${isTeacher && pm.pinnedBy.role === 'student' ? '✓ 已處理並撤銷置頂' : '撤銷置頂'}</button>`
+                                            : `<span class="badge student">等待教師處理</span>`
+                                        }
+                                      </div>`,
+                                      )
+                                      .join('')}
+                                  </div>`
+                                : ''
+                            }
+                          </div>`
+                        : ''
+                    }
+
+                    <div class="messages-scroll" id="messagesScroll">
+                      ${activeGroup.messages
+                        .map((msg) => {
+                          if (msg.kind === 'system') {
+                            return `<div class="msg-item system-notice"><span class="badge">${msg.content}（${msg.time}）</span></div>`;
+                          }
+                          const isMine =
+                            (state.role === 'teacher' && msg.senderName === '林老師') ||
+                            (state.role === 'student' && msg.senderName === '陳同學');
+                          const canPinAction = !msg.deleted && (isMine || isTeacher) && !msg.pinnedBy;
+                          const canUnpinAction = !msg.deleted && Boolean(msg.pinnedBy) && canModifyPin(msg, state.role);
+                          return `
+                          <article class="msg-item ${isMine ? 'mine' : ''} ${msg.kind === 'announcement' ? 'announcement' : ''}" data-msg-id="${msg.id}">
+                            <div class="msg-avatar" style="background:${msg.avatarBg};" aria-hidden="true">${msg.senderAvatar}</div>
+                            <div class="msg-content-col">
+                              <div class="msg-meta">
+                                <span class="msg-sender-name">${msg.senderName}</span>
+                                <span class="badge ${msg.senderRole === 'teacher' ? 'teacher' : 'student'}">${msg.senderRole === 'teacher' ? '教師' : '學生'}</span>
+                                <span>${msg.time}</span>
+                                ${msg.edited && !msg.deleted ? `<span class="badge">已編輯</span>` : ''}
+                                ${msg.pinnedBy && !msg.deleted ? `<span class="badge student">📍 ${msg.pinnedBy.name} 置頂</span>` : ''}
+                              </div>
+                              <div class="msg-bubble ${msg.deleted ? 'deleted' : ''}">
+                                ${msg.deleted ? '此訊息已撤回或由教師移除（系統已寫入稽核紀錄）' : msg.content}
+                                ${
+                                  !msg.deleted && msg.voice
+                                    ? `<div class="voice-player">
+                                        <button type="button" class="voice-play-btn" aria-label="${state.playingVoiceId === msg.voice.id ? '暫停語音' : '播放語音'}" data-play-voice="${msg.voice.id}">
+                                          ${state.playingVoiceId === msg.voice.id ? '❚❚' : '▶'}
+                                        </button>
+                                        <div style="display:flex;flex-direction:column;gap:3px;min-width:140px;flex:1;">
+                                          <div class="voice-bars" aria-hidden="true">
+                                            ${[12, 22, 16, 26, 14, 24, 18, 28, 15, 20, 12, 24].map((h) => `<span class="voice-bar" style="height:${h}px;"></span>`).join('')}
+                                          </div>
+                                          <span style="font-size:12px;opacity:0.9;">🎙️ ${formatDuration(msg.voice.durationSec)}・${state.playingVoiceId === msg.voice.id ? '播放中…' : 'ClamAV 已掃描・365 天有效'}</span>
+                                        </div>
+                                      </div>`
+                                    : ''
+                                }
+                                ${
+                                  !msg.deleted && msg.attachment
+                                    ? `<div class="attachment-card">
+                                        <div>
+                                          <div style="font-size:14px;font-weight:800;">📄 ${msg.attachment.fileName}</div>
+                                          <div style="font-size:12px;color:var(--text-secondary);">${msg.attachment.ext}・${msg.attachment.sizeLabel}｜${msg.attachment.status}</div>
+                                        </div>
+                                        <button type="button" class="btn btn-outline" data-download-file="${msg.attachment.fileName}">下載</button>
+                                      </div>`
+                                    : ''
+                                }
+                              </div>
+                              ${
+                                !msg.deleted
+                                  ? `<div class="msg-actions">
+                                      ${canPinAction ? `<button type="button" class="msg-action-btn" data-toggle-pin="${msg.id}">📌 置頂</button>` : ''}
+                                      ${canUnpinAction ? `<button type="button" class="msg-action-btn pinned-active" data-toggle-pin="${msg.id}">${isTeacher && msg.pinnedBy?.role === 'student' ? '✓ 撤銷置頂（已處理）' : '撤銷置頂'}</button>` : ''}
+                                      ${isMine && msg.kind === 'text' ? `<button type="button" class="msg-action-btn" data-edit-msg="${msg.id}">✏️ 編輯</button>` : ''}
+                                      ${isMine && msg.canRecall ? `<button type="button" class="msg-action-btn" data-recall-msg="${msg.id}">↩️ 撤回</button>` : ''}
+                                      ${isTeacher && !isMine ? `<button type="button" class="msg-action-btn" style="color:var(--accent-warn);" data-remove-msg="${msg.id}">移除（留稽核）</button>` : ''}
+                                    </div>`
+                                  : ''
+                              }
+                            </div>
+                          </article>`;
+                        })
+                        .join('')}
+                    </div>
+
+                    <div class="chat-composer">
+                      ${
+                        groupClosed
+                          ? `<div style="padding:12px;border-radius:14px;background:var(--accent-warn-soft);color:var(--accent-warn);font-size:14px;font-weight:700;">🔒 此交流群組已達自動關閉期限，目前為唯讀存檔狀態；如需繼續討論，請教師或建群者於右上角「延長關閉時間」。</div>`
+                          : activeGroup.announceOnly && state.role === 'student'
+                            ? `<div style="padding:12px;border-radius:14px;background:var(--accent-lock-bg);color:var(--accent-lock);font-size:14px;font-weight:700;">🔕 教師目前開啟「公告模式（勿擾／考前控場）」，學生僅可閱讀公告與下載檔案。</div>`
+                            : state.recording.active
+                              ? `<div class="recording-bar" role="status">
+                                  <div style="font-size:15px;font-weight:800;color:var(--accent-warn);">🔴 語音錄製中 <span id="recTimer">${formatDuration(state.recording.seconds)}</span>（限時聚焦口頭說明）</div>
+                                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-outline" id="cancelVoiceBtn">取消</button>
+                                    <button type="button" class="btn btn-primary" id="sendVoiceBtn">完成並送出語音</button>
+                                  </div>
+                                </div>`
+                              : `<form id="chatSendForm" class="composer-row">
+                                  <button type="button" class="btn btn-outline" id="attachSimBtn" title="文件 25MB / 影音 50MB">📎 檔案</button>
+                                  <button type="button" class="btn btn-outline" id="startVoiceBtn">🎙️ 語音留言</button>
+                                  <input type="text" id="chatInput" class="input" placeholder="輸入討論訊息（手機可長按訊息置頂）…" aria-label="輸入群組訊息" />
+                                  <button type="submit" class="btn btn-primary">送出</button>
+                                </form>
+                                <div style="font-size:12px;color:var(--text-secondary);">檔案上限：文件 25 MB／影音 50 MB（ClamAV 掃描且 365 天不過期）；手機長按自己訊息即可置頂催看。</div>`
+                      }
+                    </div>`
+                    : state.communitySubtab === 'files'
+                      ? `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                            <strong style="font-size:16px;">課程共享檔案與語音庫（365 天不過期）</strong>
+                            <span class="badge live">ClamAV 掃描＋圖片去 EXIF</span>
+                          </div>
+                          ${files
+                            .map(
+                              (f) => `
+                            <div class="attachment-card">
+                              <div>
+                                <div style="font-size:15px;font-weight:800;">${f.fileName}</div>
+                                <div style="font-size:13px;color:var(--text-secondary);">上傳者：${f.uploader}（${f.time}）｜${f.ext}・${f.sizeLabel}｜${f.status}</div>
+                              </div>
+                              <button type="button" class="btn btn-primary" data-download-file="${f.fileName}">取得簽名下載</button>
+                            </div>`,
+                            )
+                            .join('')}
+                        </div>`
+                      : `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;">
+                          <strong style="font-size:16px;">群組歷史公告紀錄</strong>
+                          ${
+                            activeGroup.announcements.length === 0
+                              ? `<p style="color:var(--text-secondary);">目前尚無教師公告。</p>`
+                              : activeGroup.announcements
+                                  .map(
+                                    (ann, idx) => `
+                                  <article class="card" style="background:${idx === 0 ? 'var(--accent-lock-bg)' : 'var(--surface-canvas)'};">
+                                    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                                      <strong>${idx === 0 ? '📌 目前置頂｜' : ''}${ann.title}</strong>
+                                      <span class="badge">${ann.author}・${ann.time}</span>
+                                    </div>
+                                    <p style="margin:6px 0 0;font-size:14px;">${ann.content}</p>
+                                  </article>`,
+                                  )
+                                  .join('')
+                          }
+                        </div>`
+                }
+              `
+            }
+          </section>
+        </div>`;
+    }
+
+    function renderSchedulesScreen() {
+      const isSchool = state.role === 'school';
+      const isTeacher = state.role === 'teacher';
+      const maxPeriod = state.showEveningPeriods ? 12 : 8;
+      const prefs = getCurrentPrefs();
+
+      const filteredSchedules = state.schedules.filter((s) => {
+        if (state.role === 'teacher') return s.teacher === '林老師';
+        if (state.role === 'student') return s.courseId === 'c-bio' || s.courseId === 'c-info';
+        if (state.scheduleCourseFilter !== 'all') return s.courseId === state.scheduleCourseFilter;
+        return true;
+      });
+
+      const title = isSchool ? '全校視覺化週課表' : isTeacher ? '我的週課表總覽' : '本班週課表';
+      const subtitle = '一眼看清上課類型（一般／線上／班班相聯／自定義），點擊任一課程即可自訂自己的卡片顏色與備忘！';
+
+      function slotStyleAttr(courseId) {
+        const cPref = prefs.courseStyle[courseId] || { color: 'emerald', note: '' };
+        const pal = PALETTES[cPref.color] || PALETTES.emerald;
+        return {
+          style: `border-left-color:${pal.bd};background:linear-gradient(90deg, ${pal.bg} 0%, #ffffff 28%);`,
+          pal,
+          note: cPref.note || '',
+        };
+      }
+
+      let tableRows = '';
+      for (let p = 1; p <= maxPeriod; p++) {
+        const [st, et] = PERIOD_TIMES[p] || ['--', '--'];
+        const cells = [1, 2, 3, 4, 5]
+          .map((wd) => {
+            const slots = filteredSchedules.filter((s) => s.weekday === wd && s.period === p);
+            return `<td class="schedule-cell">
+              ${slots
+                .map((slot) => {
+                  const stInfo = slotStyleAttr(slot.courseId);
+                  return `
+                  <button type="button" class="slot-card" style="${stInfo.style}" data-slot-id="${slot.id}">
+                    <span class="slot-course">${slot.courseName}</span>
+                    <span class="badge" style="background:${stInfo.pal.bg};color:${stInfo.pal.fg};width:fit-content;">${getSessionTypeBadge(slot)}</span>
+                    <span class="slot-meta">${slot.teacher}・${slot.room}</span>
+                    ${stInfo.note ? `<span class="badge lock" style="width:fit-content;">📝 ${stInfo.note}</span>` : ''}
+                  </button>`;
+                })
+                .join('')}
+            </td>`;
+          })
+          .join('');
+        tableRows += `<tr><th>第 ${p} 節<br><span style="font-size:11px;font-weight:600;">${st}–${et}</span></th>${cells}</tr>`;
+      }
+
+      const daySlots = filteredSchedules
+        .filter((s) => s.weekday === state.scheduleDay)
+        .sort((a, b) => a.period - b.period);
+
+      return `
+        <div class="page-header">
+          <div class="page-title-wrap">
+            <h1 class="page-title">${title}</h1>
+            <p class="page-subtitle">${subtitle}</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="toggleEveningBtn">${state.showEveningPeriods ? '收合晚間節次（僅看 1–8 節）' : '展開 9–12 節'}</button>
+            ${isSchool || isTeacher ? `<button type="button" class="btn btn-primary" id="addScheduleBtn">+ 新增排課</button>` : ''}
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${
+              isSchool
+                ? `<strong style="font-size:14px;">篩選班級：</strong>
+                   <button type="button" class="chip ${state.scheduleCourseFilter === 'all' ? 'active' : ''}" data-scourse="all">全校班級</button>
+                   <button type="button" class="chip ${state.scheduleCourseFilter === 'c-bio' ? 'active' : ''}" data-scourse="c-bio">高二忠班・自然探究</button>
+                   <button type="button" class="chip ${state.scheduleCourseFilter === 'c-phy' ? 'active' : ''}" data-scourse="c-phy">高一孝班・物理基礎</button>
+                   <button type="button" class="chip ${state.scheduleCourseFilter === 'c-info' ? 'active' : ''}" data-scourse="c-info">高二忠班・資訊科技</button>`
+                : `<span class="badge teacher wrap">🎨 點擊課表卡片可自訂個人顏色與備忘</span>`
+            }
+          </div>
+          <span class="badge live wrap">🏫 一般 ｜ 💻 線上 ｜ 🔗 班班相聯 ｜ ✨ 自定義</span>
+        </div>
+
+        <div class="card schedule-grid-wrap">
+          <table class="schedule-table" aria-label="每週課表網格">
+            <thead>
+              <tr><th class="period-col">節次</th>${WEEKDAYS.map((d) => `<th>${d}</th>`).join('')}</tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+
+        <div class="schedule-mobile-list">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${WEEKDAYS.map((d, idx) => `<button type="button" class="chip ${state.scheduleDay === idx + 1 ? 'active' : ''}" data-sday="${idx + 1}">${d}</button>`).join('')}
+          </div>
+          ${
+            daySlots.length === 0
+              ? `<div class="card" style="text-align:center;color:var(--text-secondary);">當日無排定課程</div>`
+              : daySlots
+                  .map((slot) => {
+                    const stInfo = slotStyleAttr(slot.courseId);
+                    return `
+                    <div class="card" style="${stInfo.style};display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                      <div style="display:flex;flex-direction:column;gap:4px;">
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          <span class="badge">第 ${slot.period} 節（${slot.start}–${slot.end}）</span>
+                          <span class="badge" style="background:${stInfo.pal.bg};color:${stInfo.pal.fg};">${getSessionTypeBadge(slot)}</span>
+                        </div>
+                        <div style="font-size:17px;font-weight:900;">${slot.courseName}</div>
+                        <div style="font-size:14px;color:var(--text-secondary);">${slot.teacher}・${slot.room}</div>
+                        ${stInfo.note ? `<span class="badge lock" style="width:fit-content;">📝 ${stInfo.note}</span>` : ''}
+                      </div>
+                      <button type="button" class="btn btn-outline" data-slot-id="${slot.id}">換色／明細</button>
+                    </div>`;
+                  })
+                  .join('')
+          }
+        </div>`;
+    }
+
+    function renderCalendarScreen() {
+      const isSchool = state.role === 'school';
+      const events = state.calendarEvents.filter((e) => state.calendarCategory === 'all' || e.category === state.calendarCategory);
+
+      return `
+        <div class="page-header">
+          <div class="page-title-wrap">
+            <h1 class="page-title">校務行事曆管理與手機訂閱</h1>
+            <p class="page-subtitle">標示「學期週次」與跨日段考區間，一鍵同步到 iPhone / Android 手機日曆（不同步私人通訊錄）。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="openCalSyncBtn">📲 同步到手機日曆（iPhone / Android）</button>
+            ${isSchool ? `<button type="button" class="btn btn-primary" id="addCalEventBtn">+ 新增校務活動</button>` : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="chip ${state.calendarCategory === 'all' ? 'active' : ''}" data-calcat="all">全部活動</button>
+          ${Object.entries(CATEGORY_META)
+            .map(([k, m]) => `<button type="button" class="chip ${state.calendarCategory === k ? 'active' : ''}" data-calcat="${k}">${m.label}</button>`)
+            .join('')}
+        </div>
+
+        <div class="calendar-list">
+          ${events
+            .map((ev) => {
+              const cat = CATEGORY_META[ev.category] || { label: ev.category, badgeClass: '' };
+              const dateRange = ev.startDate === ev.endDate ? ev.startDate : `${ev.startDate} ～ ${ev.endDate}（跨日）`;
+              return `
+              <article class="card event-card">
+                <div>
+                  <div class="event-date-box">
+                    <span class="badge teacher">${ev.weekLabel}</span>
+                    <span class="badge ${cat.badgeClass}">${cat.label}</span>
+                    <span class="badge">${ev.visibility === 'public' ? '🌐 首頁公開可見' : '🏫 僅校內師生'}</span>
+                  </div>
+                  <h2 style="margin:10px 0 4px;font-size:18px;font-weight:900;">${ev.title}</h2>
+                  <p style="margin:0;font-size:14px;color:var(--text-secondary);">📅 ${dateRange}</p>
+                  <p style="margin:2px 0 0;font-size:14px;color:var(--text-secondary);">📍 ${ev.location}</p>
+                </div>
+                ${
+                  isSchool
+                    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-soft" data-edit-ev="${ev.id}">編輯</button>
+                        <button type="button" class="btn btn-warn" data-del-ev="${ev.id}">刪除</button>
+                      </div>`
+                    : ''
+                }
+              </article>`;
+            })
+            .join('')}
+        </div>`;
+    }
+
+    function renderFlagsScreen() {
+      if (state.role === 'school') {
+        return `
+          <div class="page-header">
+            <div class="page-title-wrap">
+              <h1 class="page-title">全校學習模組開關（兩層治理）</h1>
+              <p class="page-subtitle">先套用學段推薦預設，再依學校需求微調；切換開關即時連動畫面 1 社群權限。</p>
+            </div>
+          </div>
+
+          <div class="preset-grid">
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+              <div>
+                <span class="badge teacher">108 課綱高中職／大專推薦</span>
+                <h2 style="margin:6px 0 4px;font-size:18px;font-weight:900;">高中職／大專開放探究預設</h2>
+                <p style="margin:0;font-size:14px;color:var(--text-secondary);">開啟「學習交流社群」「學生發起同班小組討論」「學習檔案草稿」與「自主學習計畫」。</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="presetHighSchoolBtn">一鍵套用高中職／大專預設</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+              <div>
+                <span class="badge lock">國中小／謹慎控管推薦</span>
+                <h2 style="margin:6px 0 4px;font-size:18px;font-weight:900;">國中小保守管理預設</h2>
+                <p style="margin:0;font-size:14px;color:var(--text-secondary);">關閉「學生發起同班小組討論」與「自主學習計畫」，維持教師主導班級討論。</p>
+              </div>
+              <button type="button" class="btn btn-outline" id="presetElementaryBtn">一鍵套用國中小保守預設</button>
+            </div>
+          </div>
+
+          <div class="flag-grid">
+            ${FLAG_META.map((item) => {
+              const on = Boolean(state.flags[item.key]);
+              return `
+              <div class="flag-row">
+                <div style="min-width:0;">
+                  <div style="font-size:12px;font-weight:800;color:var(--text-secondary);">${item.group}</div>
+                  <div style="font-size:16px;font-weight:800;">${item.title}</div>
+                  <div style="font-size:13px;color:var(--text-secondary);margin-top:2px;">${item.desc}</div>
+                </div>
+                <button type="button" role="switch" aria-checked="${on}" class="switch-btn ${on ? 'on' : ''}" data-toggle-org-flag="${item.key}">${on ? '已開啟' : '已關閉'}</button>
+              </div>`;
+            }).join('')}
+          </div>`;
+      }
+
+      if (state.role === 'teacher') {
+        const courses = [
+          { id: 'c-bio', name: '高二忠班・自然探究', count: 34 },
+          { id: 'c-phy', name: '高一孝班・物理基礎', count: 36 },
+        ];
+        const cid = state.selectedTeacherCourseId;
+        const overrides = state.courseOverrides[cid] || {};
+        return `
+          <div class="page-header">
+            <div class="page-title-wrap">
+              <h1 class="page-title">班級模組微調（內嵌於「我的班級」）</h1>
+              <p class="page-subtitle">預設繼承學校設定；針對探究實作班級可覆寫開關。</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${courses.map((c) => `<button type="button" class="chip ${cid === c.id ? 'active' : ''}" data-select-course="${c.id}">${c.name}（${c.count} 人）</button>`).join('')}
+          </div>
+          <div class="flag-grid">
+            ${FLAG_META.slice(0, 10)
+              .map((item) => {
+                const isOverridden = typeof overrides[item.key] === 'boolean';
+                const val = isOverridden ? overrides[item.key] : state.flags[item.key];
+                return `
+                <div class="flag-row">
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span style="font-size:16px;font-weight:800;">${item.title}</span>
+                      <span class="badge ${isOverridden ? 'teacher' : ''}">${isOverridden ? '本班覆寫' : '繼承全校預設'}</span>
+                    </div>
+                    <div style="font-size:13px;color:var(--text-secondary);margin-top:2px;">${item.desc}</div>
+                    ${isOverridden ? `<button type="button" style="text-decoration:underline;font-size:13px;color:var(--role-teacher);margin-top:4px;min-height:32px;padding:0;" data-reset-course-flag="${item.key}">恢復繼承學校預設</button>` : ''}
+                  </div>
+                  <button type="button" role="switch" aria-checked="${val}" class="switch-btn ${val ? 'on' : ''}" data-toggle-course-flag="${item.key}">${val ? '已開啟' : '已關閉'}</button>
+                </div>`;
+              })
+              .join('')}
+          </div>`;
+      }
+
+      return `
+        <div class="page-header">
+          <div class="page-title-wrap">
+            <h1 class="page-title">本班已啟用的學習功能</h1>
+            <p class="page-subtitle">由學校行政與任課教師依班級需求開啟；未開啟的模組不會出現在畫面上。</p>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${FLAG_META.filter((item) => effectiveCourseFlag('c-bio', item.key))
+              .map((item) => `<span class="badge student" style="padding:8px 14px;font-size:14px;">✓ ${item.title}</span>`)
+              .join('')}
+          </div>
+        </div>`;
+    }
+
+    function downloadIcsFile() {
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ComClass//School Calendar//ZH-TW'];
+      for (const ev of state.calendarEvents) {
+        lines.push('BEGIN:VEVENT');
+        lines.push(`UID:${ev.id}@comclass.local`);
+        lines.push(`DTSTART;VALUE=DATE:${ev.startDate.replaceAll('-', '')}`);
+        lines.push(`DTEND;VALUE=DATE:${ev.endDate.replaceAll('-', '')}`);
+        lines.push(`SUMMARY:${ev.weekLabel} ${ev.title}`);
+        lines.push(`LOCATION:${ev.location}`);
+        lines.push('END:VEVENT');
+      }
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'comclass-school-calendar.ics';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('已下載標準 .ics 行事曆檔，可直接匯入 iPhone / Android 手機日曆！');
+    }
+
+    function bindEvents() {
+      const prefs = getCurrentPrefs();
+      const searchEl = document.getElementById('groupSearchInput');
+      if (searchEl) {
+        searchEl.addEventListener('input', (e) => {
+          state.communitySearch = e.target.value;
+          render();
+        });
+      }
+      document.querySelectorAll('[data-gfilter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.communityFilter = btn.getAttribute('data-gfilter');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-select-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-select-group');
+          state.activeGroupId = id;
+          const grp = state.groups.find((g) => g.id === id);
+          if (grp) grp.unread = 0;
+          state.mobileCommunityView = 'chat';
+          render();
+        });
+      });
+
+      // 個人自定義社群排序 ↑ ↓
+      document.querySelectorAll('[data-move-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-move-group');
+          const dir = Number(btn.getAttribute('data-dir'));
+          const visible = visibleGroupsForRole().map((g) => g.id);
+          const pos = visible.indexOf(id);
+          const targetPos = pos + dir;
+          if (pos < 0 || targetPos < 0 || targetPos >= visible.length) return;
+          const swappedId = visible[targetPos];
+          const order = [...prefs.groupOrder];
+          // 確保兩者都在 order 內
+          if (!order.includes(id)) order.push(id);
+          if (!order.includes(swappedId)) order.push(swappedId);
+          const i1 = order.indexOf(id);
+          const i2 = order.indexOf(swappedId);
+          [order[i1], order[i2]] = [order[i2], order[i1]];
+          prefs.groupOrder = order;
+          showToast('已更新您的個人社群排序（不影響他人）');
+          render();
+        });
+      });
+
+      // 個人自定義社群卡片彩色標籤（便利貼）
+      document.querySelectorAll('[data-tag-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = btn.getAttribute('data-tag-group');
+          const grp = state.groups.find((g) => g.id === gid);
+          const current = prefs.groupTags[gid] || { text: '', color: 'amber' };
+          let selectedColor = current.color;
+          openModal(
+            `設定「${grp?.name || ''}」個人便利貼標籤`,
+            `<p style="margin:0;color:var(--text-secondary);">只有您自己看得到這張彩色便利貼，用來標註輕重緩急或個人分類。</p>
+             <label style="display:grid;gap:6px;font-weight:700;">標籤文字（留空代表移除）
+               <input id="tagTextInput" class="input" maxlength="12" placeholder="例如：段考必看、科展主力、本週急件" value="${current.text}" />
+             </label>
+             <div style="display:grid;gap:6px;font-weight:700;">選擇標籤顏色
+               <div class="palette-grid" id="tagPaletteGrid">
+                 ${Object.values(PALETTES)
+                   .map(
+                     (p) => `<button type="button" class="palette-option ${selectedColor === p.id ? 'selected' : ''}" style="background:${p.bg};color:${p.fg};" data-pick-pal="${p.id}">${p.name}</button>`,
+                   )
+                   .join('')}
+               </div>
+             </div>
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               <button type="button" class="btn btn-primary" id="saveGroupTagBtn">儲存標籤</button>
+               <button type="button" class="btn btn-soft" id="clearGroupTagBtn">清除標籤</button>
+             </div>`,
+          );
+          document.querySelectorAll('#tagPaletteGrid [data-pick-pal]').forEach((pbtn) => {
+            pbtn.addEventListener('click', () => {
+              selectedColor = pbtn.getAttribute('data-pick-pal');
+              document.querySelectorAll('#tagPaletteGrid [data-pick-pal]').forEach((x) => x.classList.toggle('selected', x === pbtn));
+            });
+          });
+          document.getElementById('saveGroupTagBtn').addEventListener('click', () => {
+            const text = document.getElementById('tagTextInput').value.trim();
+            if (!text) delete prefs.groupTags[gid];
+            else prefs.groupTags[gid] = { text, color: selectedColor };
+            closeModal();
+            showToast(text ? `已貼上個人標籤「${text}」` : '已清除個人標籤');
+            render();
+          });
+          document.getElementById('clearGroupTagBtn').addEventListener('click', () => {
+            delete prefs.groupTags[gid];
+            closeModal();
+            showToast('已清除個人標籤');
+            render();
+          });
+        });
+      });
+
+      const backBtn = document.getElementById('backToListBtn');
+      if (backBtn) {
+        backBtn.addEventListener('click', () => {
+          state.mobileCommunityView = 'list';
+          render();
+        });
+      }
+      document.querySelectorAll('[data-csubtab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.communitySubtab = btn.getAttribute('data-csubtab');
+          render();
+        });
+      });
+
+      const activeGroup = state.groups.find((g) => g.id === state.activeGroupId);
+
+      // 發送文字訊息
+      const chatForm = document.getElementById('chatSendForm');
+      if (chatForm && activeGroup) {
+        chatForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('chatInput');
+          const val = input.value.trim();
+          if (!val) return;
+          activeGroup.messages.push({
+            id: 'm-' + Date.now(),
+            senderName: state.role === 'student' ? '陳同學' : '林老師',
+            senderAvatar: state.role === 'student' ? '陳' : '林',
+            avatarBg: state.role === 'student' ? '#0369a1' : '#0f766e',
+            senderRole: state.role === 'student' ? 'student' : 'teacher',
+            kind: 'text',
+            content: val,
+            time: '剛剛',
+            deleted: false,
+            edited: false,
+            canRecall: true,
+            pinnedBy: null,
+            attachment: null,
+            voice: null,
+          });
+          render();
+          const scroll = document.getElementById('messagesScroll');
+          if (scroll) scroll.scrollTop = scroll.scrollHeight;
+        });
+      }
+
+      // 語音留言錄製與送出
+      const startVoiceBtn = document.getElementById('startVoiceBtn');
+      if (startVoiceBtn && activeGroup) {
+        startVoiceBtn.addEventListener('click', () => {
+          state.recording.active = true;
+          state.recording.seconds = 1;
+          clearInterval(state.recording.timerId);
+          state.recording.timerId = setInterval(() => {
+            state.recording.seconds += 1;
+            const el = document.getElementById('recTimer');
+            if (el) el.textContent = formatDuration(state.recording.seconds);
+          }, 1000);
+          render();
+        });
+      }
+      const cancelVoiceBtn = document.getElementById('cancelVoiceBtn');
+      if (cancelVoiceBtn) {
+        cancelVoiceBtn.addEventListener('click', () => {
+          clearInterval(state.recording.timerId);
+          state.recording.active = false;
+          render();
+        });
+      }
+      const sendVoiceBtn = document.getElementById('sendVoiceBtn');
+      if (sendVoiceBtn && activeGroup) {
+        sendVoiceBtn.addEventListener('click', () => {
+          clearInterval(state.recording.timerId);
+          const sec = Math.max(2, state.recording.seconds);
+          state.recording.active = false;
+          activeGroup.messages.push({
+            id: 'm-' + Date.now(),
+            senderName: state.role === 'student' ? '陳同學' : '林老師',
+            senderAvatar: state.role === 'student' ? '陳' : '林',
+            avatarBg: state.role === 'student' ? '#0369a1' : '#0f766e',
+            senderRole: state.role === 'student' ? 'student' : 'teacher',
+            kind: 'voice',
+            content: `語音留言（${formatDuration(sec)}）`,
+            time: '剛剛',
+            deleted: false,
+            edited: false,
+            canRecall: true,
+            pinnedBy: null,
+            attachment: null,
+            voice: {
+              id: 'v-' + Date.now(),
+              durationSec: sec,
+              fileName: `語音留言_${state.role === 'student' ? '陳同學' : '林老師'}.m4a`,
+              sizeLabel: `${(sec * 0.03).toFixed(1)} MB`,
+            },
+          });
+          showToast('語音留言已通過掃描並送出（同步保存於檔案庫）');
+          render();
+          const scroll = document.getElementById('messagesScroll');
+          if (scroll) scroll.scrollTop = scroll.scrollHeight;
+        });
+      }
+      document.querySelectorAll('[data-play-voice]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const vid = btn.getAttribute('data-play-voice');
+          state.playingVoiceId = state.playingVoiceId === vid ? null : vid;
+          showToast(state.playingVoiceId ? '正在播放語音留言…' : '已暫停語音');
+          render();
+        });
+      });
+
+      // 雙層置頂（按鈕＋手機長按 >= 450ms）
+      document.querySelectorAll('[data-toggle-pin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mid = btn.getAttribute('data-toggle-pin');
+          const msg = activeGroup?.messages.find((m) => m.id === mid);
+          togglePinMessage(activeGroup, msg);
+        });
+      });
+      document.querySelectorAll('[data-msg-id]').forEach((el) => {
+        let timer = null;
+        el.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button')) return;
+          const mid = el.getAttribute('data-msg-id');
+          const msg = activeGroup?.messages.find((m) => m.id === mid);
+          if (!msg || msg.deleted) return;
+          timer = setTimeout(() => {
+            togglePinMessage(activeGroup, msg);
+          }, 450);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+          el.addEventListener(evt, () => clearTimeout(timer));
+        });
+      });
+
+      // 編輯已發出文字
+      document.querySelectorAll('[data-edit-msg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mid = btn.getAttribute('data-edit-msg');
+          const msg = activeGroup?.messages.find((m) => m.id === mid);
+          if (!msg) return;
+          openModal(
+            '編輯已發出的訊息',
+            `<p style="margin:0;color:var(--text-secondary);">修改後訊息旁將標示「已編輯」，系統並保留編輯前稽核紀錄。</p>
+             <textarea id="editMsgTextarea" class="textarea">${msg.content}</textarea>
+             <button type="button" class="btn btn-primary" id="saveEditMsgBtn">儲存修改</button>`,
+          );
+          document.getElementById('saveEditMsgBtn').addEventListener('click', () => {
+            const nextText = document.getElementById('editMsgTextarea').value.trim();
+            if (!nextText) return;
+            msg.content = nextText;
+            msg.edited = true;
+            closeModal();
+            showToast('訊息已更新（標記已編輯並保留編輯前稽核紀錄）');
+            render();
+          });
+        });
+      });
+
+      // 撤回／移除
+      document.querySelectorAll('[data-recall-msg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msg = activeGroup?.messages.find((m) => m.id === btn.getAttribute('data-recall-msg'));
+          if (msg) {
+            msg.deleted = true;
+            msg.pinnedBy = null;
+            showToast('已撤回訊息，系統已於 audit_logs 留存稽核紀錄');
+            render();
+          }
+        });
+      });
+      document.querySelectorAll('[data-remove-msg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msg = activeGroup?.messages.find((m) => m.id === btn.getAttribute('data-remove-msg'));
+          if (msg) {
+            msg.deleted = true;
+            msg.pinnedBy = null;
+            showToast('已移除不當訊息，保留教師移除稽核存證');
+            render();
+          }
+        });
+      });
+
+      // 夾帶檔案模擬
+      const attachBtn = document.getElementById('attachSimBtn');
+      if (attachBtn && activeGroup) {
+        attachBtn.addEventListener('click', () => {
+          openModal(
+            '上傳群組檔案（365 天不過期）',
+            `<p style="margin:0;color:var(--text-secondary);">文件與圖片上限 <strong>25 MB</strong>；音訊／實驗短片上限 <strong>50 MB</strong>。</p>
+             <select id="simFileSelect" class="select">
+               <option value="pdf">探究學習單_複習重點.pdf（PDF・6.2 MB）</option>
+               <option value="mp4">化學滴定實驗紀錄.mp4（MP4・41.5 MB）</option>
+             </select>
+             <button type="button" class="btn btn-primary" id="confirmUploadBtn">開始上傳並執行 ClamAV 掃描</button>`,
+          );
+          document.getElementById('confirmUploadBtn').addEventListener('click', () => {
+            const type = document.getElementById('simFileSelect').value;
+            const picked =
+              type === 'pdf'
+                ? { fileName: '探究學習單_複習重點.pdf', ext: 'PDF', sizeLabel: '6.2 MB' }
+                : { fileName: '化學滴定實驗紀錄.mp4', ext: 'MP4', sizeLabel: '41.5 MB' };
+            activeGroup.messages.push({
+              id: 'm-' + Date.now(),
+              senderName: state.role === 'student' ? '陳同學' : '林老師',
+              senderAvatar: state.role === 'student' ? '陳' : '林',
+              avatarBg: state.role === 'student' ? '#0369a1' : '#0f766e',
+              senderRole: state.role === 'student' ? 'student' : 'teacher',
+              kind: 'text',
+              content: '已上傳檔案供全體成員於「檔案庫」隨時下載。',
+              time: '剛剛', deleted: false, edited: false, canRecall: true, pinnedBy: null,
+              attachment: { id: 'att-' + Date.now(), ...picked, status: 'ClamAV 已掃描・365 天有效' },
+              voice: null,
+            });
+            closeModal();
+            showToast('檔案通過 ClamAV 掃描並去 EXIF，已安全入庫！');
+            render();
+          });
+        });
+      }
+
+      document.querySelectorAll('[data-download-file]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          showToast('已取得短效簽名 URL，開始下載：' + btn.getAttribute('data-download-file'));
+        });
+      });
+
+      // 延長／設定群組自動關閉時間
+      const editCloseBtn = document.getElementById('editCloseTimeBtn');
+      if (editCloseBtn && activeGroup) {
+        editCloseBtn.addEventListener('click', () => {
+          openModal(
+            `設定「${activeGroup.name}」自動關閉時間`,
+            `<p style="margin:0;color:var(--text-secondary);">明確設定討論截止期可提高交流效率並避免過期僵屍群；隨時可再延長或設為永不關閉。</p>
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               <button type="button" class="btn btn-outline" data-quick-close="2026-12-22">+ 7 天（12/22）</button>
+               <button type="button" class="btn btn-outline" data-quick-close="2027-01-15">延長至 01/15</button>
+               <button type="button" class="btn btn-outline" data-quick-close="">改為永不關閉</button>
+             </div>
+             <label style="display:grid;gap:6px;font-weight:700;">或自訂關閉日期（留空＝永不關閉）
+               <input id="customCloseDate" type="date" class="input" value="${activeGroup.autoCloseAt || ''}" />
+             </label>
+             <button type="button" class="btn btn-primary" id="saveCloseDateBtn">確認更新</button>`,
+          );
+          document.querySelectorAll('[data-quick-close]').forEach((qbtn) => {
+            qbtn.addEventListener('click', () => {
+              document.getElementById('customCloseDate').value = qbtn.getAttribute('data-quick-close');
+            });
+          });
+          document.getElementById('saveCloseDateBtn').addEventListener('click', () => {
+            const val = document.getElementById('customCloseDate').value || null;
+            activeGroup.autoCloseAt = val;
+            activeGroup.messages.push({
+              id: 'sys-' + Date.now(), senderName: '系統紀錄', senderAvatar: '系', avatarBg: '#475569',
+              senderRole: 'system', kind: 'system',
+              content: `${state.role === 'student' ? '陳同學' : '林老師'}已將本群組關閉時間調整為「${val || '永不關閉'}」`,
+              time: '剛剛', deleted: false, edited: false, canRecall: false, pinnedBy: null, attachment: null, voice: null,
+            });
+            closeModal();
+            showToast(val ? `已更新關閉日期為 ${val}` : '已設為永不關閉');
+            render();
+          });
+        });
+      }
+
+      // 教師：公告模式／置頂公告／群組開課／通訊錄
+      const toggleAnnOnlyBtn = document.getElementById('toggleAnnounceOnlyBtn');
+      if (toggleAnnOnlyBtn && activeGroup) {
+        toggleAnnOnlyBtn.addEventListener('click', () => {
+          activeGroup.announceOnly = !activeGroup.announceOnly;
+          showToast(activeGroup.announceOnly ? '已切換為「僅教師公告模式」' : '已恢復「班級討論模式」');
+          render();
+        });
+      }
+
+      const pubAnnBtn = document.getElementById('publishAnnBtn');
+      if (pubAnnBtn && activeGroup) {
+        pubAnnBtn.addEventListener('click', () => {
+          openModal(
+            '發布置頂公告',
+            `<label style="display:grid;gap:6px;font-weight:700;">公告標題<input id="annTitleInput" class="input" placeholder="例如：下週實驗分組名單確認" /></label>
+             <label style="display:grid;gap:6px;font-weight:700;">公告內容<textarea id="annBodyInput" class="textarea" placeholder="輸入重要提醒…"></textarea></label>
+             <button type="button" class="btn btn-primary" id="confirmAnnBtn">發布並置頂</button>`,
+          );
+          document.getElementById('confirmAnnBtn').addEventListener('click', () => {
+            const title = document.getElementById('annTitleInput').value.trim() || '重要課程通知';
+            const content = document.getElementById('annBodyInput').value.trim() || '請準時查閱檔案庫最新講義。';
+            const entry = { title, content, author: '林老師', time: '剛剛' };
+            activeGroup.pinned = entry;
+            activeGroup.announcements.unshift(entry);
+            activeGroup.messages.push({
+              id: 'm-' + Date.now(), senderName: '林老師', senderAvatar: '林', avatarBg: '#0f766e', senderRole: 'teacher',
+              kind: 'announcement', content: `【公告】${title}：${content}`, time: '剛剛',
+              deleted: false, edited: false, canRecall: true, pinnedBy: null, attachment: null, voice: null,
+            });
+            closeModal();
+            showToast('公告已發布並自動置頂');
+            render();
+          });
+        });
+      }
+
+      const startClassBtn = document.getElementById('startGroupClassBtn');
+      if (startClassBtn && activeGroup) {
+        startClassBtn.addEventListener('click', () => {
+          openModal(
+            `從「${activeGroup.name}」立即開課`,
+            `<p style="margin:0;color:var(--text-secondary);">預設以<strong>線上教室（多方視訊會議）</strong>開課，免教案即可 3 秒開堂對焦並附帶共用白板。</p>
+             <fieldset style="border:1px solid var(--border-subtle);border-radius:14px;padding:12px;display:grid;gap:8px;">
+               <legend style="font-weight:800;padding:0 6px;">教室模式</legend>
+               <label style="display:flex;align-items:center;gap:8px;min-height:40px;"><input type="radio" name="gDelivery" value="online" checked /> 💻 線上教室（深色視訊會議，推薦課後快閃討論）</label>
+               <label style="display:flex;align-items:center;gap:8px;min-height:40px;"><input type="radio" name="gDelivery" value="general" /> 🏫 一般教室（淺色廣播＋LMS）</label>
+             </fieldset>
+             <label style="display:grid;gap:6px;font-weight:700;">開課方式
+               <select id="gLessonMode" class="select">
+                 <option value="quick">免教案 3 秒快開（自動附帶共用多頁電子白板）</option>
+                 <option value="lesson-1">選用既有教案：潮間帶生態探究（108 課綱）</option>
+               </select>
+             </label>
+             <button type="button" class="btn btn-primary" id="confirmGroupStartBtn">立即開課並通知成員</button>`,
+          );
+          document.getElementById('confirmGroupStartBtn').addEventListener('click', () => {
+            const mode = document.querySelector('input[name="gDelivery"]:checked').value;
+            closeModal();
+            showToast(`已開啟${mode === 'online' ? '線上教室' : '一般教室'}！`);
+          });
+        });
+      }
+
+      const contactsBtn = document.getElementById('openContactsBtn');
+      if (contactsBtn) {
+        contactsBtn.addEventListener('click', () => {
+          openModal(
+            '同機構通訊錄選員（不含私人 Email）',
+            `<input id="newContactGrpName" class="input" placeholder="新群組名稱" value="高二科展個別指導群" />
+             <label style="display:grid;gap:6px;font-weight:700;">群組自動關閉時間
+               <select id="newContactCloseAt" class="select">
+                 <option value="2026-12-22">7 天後關閉（2026-12-22）</option>
+                 <option value="2026-12-31" selected>兩週後關閉（2026-12-31）</option>
+                 <option value="">永不關閉</option>
+               </select>
+             </label>
+             <div style="display:grid;gap:8px;">
+               ${state.contacts
+                 .map(
+                   (c) => `<label style="display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:8px 12px;border:1px solid var(--border-subtle);border-radius:14px;">
+                     <span><input type="checkbox" name="pickContact" value="${c.id}" checked /> <strong>${c.name}</strong>（${c.courseLabel}）</span>
+                     <span class="badge ${c.roleLabel === '教師' ? 'teacher' : 'student'}">${c.roleLabel}</span>
+                   </label>`,
+                 )
+                 .join('')}
+             </div>
+             <button type="button" class="btn btn-primary" id="createContactGroupBtn">建立專屬群組</button>`,
+          );
+          document.getElementById('createContactGroupBtn').addEventListener('click', () => {
+            const name = document.getElementById('newContactGrpName').value.trim() || '協同討論群';
+            const closeAt = document.getElementById('newContactCloseAt').value || null;
+            const checkedCount = document.querySelectorAll('input[name="pickContact"]:checked').length + 1;
+            const newId = 'grp-' + Date.now();
+            state.groups.unshift({
+              id: newId, name, type: 'team', courseId: null, creatorRole: 'teacher',
+              memberCount: checkedCount, unread: 0, announceOnly: false, autoCloseAt: closeAt,
+              pinned: null, announcements: [],
+              messages: [{
+                id: 'm-' + Date.now(), senderName: '林老師', senderAvatar: '林', avatarBg: '#0f766e', senderRole: 'teacher',
+                kind: 'text', content: '已建立交流群組，請大家抓緊討論時程。', time: '剛剛',
+                deleted: false, edited: false, canRecall: true, pinnedBy: null, attachment: null, voice: null,
+              }],
+            });
+            prefs.groupOrder.unshift(newId);
+            state.activeGroupId = newId;
+            state.mobileCommunityView = 'chat';
+            closeModal();
+            showToast(`已建立「${name}」`);
+            render();
+          });
+        });
+      }
+
+      const studentTeamBtn = document.getElementById('studentCreateTeamBtn');
+      if (studentTeamBtn) {
+        studentTeamBtn.addEventListener('click', () => {
+          openModal(
+            '發起同班小組討論（限同班同學）',
+            `<p style="margin:0;color:var(--text-secondary);">僅能邀請同班同學；任課教師可檢視與協助維護秩序。</p>
+             <input id="studentGrpName" class="input" value="高二忠班・水質實驗小組" />
+             <label style="display:grid;gap:6px;font-weight:700;">自動關閉時間
+               <select id="studentCloseAt" class="select">
+                 <option value="2026-12-22" selected>7 天後自動關閉（2026-12-22）</option>
+                 <option value="2026-12-31">兩週後自動關閉（2026-12-31）</option>
+                 <option value="">永不關閉</option>
+               </select>
+             </label>
+             <button type="button" class="btn btn-primary" id="confirmStudentTeamBtn">建立小組討論群</button>`,
+          );
+          document.getElementById('confirmStudentTeamBtn').addEventListener('click', () => {
+            const name = document.getElementById('studentGrpName').value.trim() || '同班討論組';
+            const closeAt = document.getElementById('studentCloseAt').value || null;
+            const newId = 'grp-' + Date.now();
+            state.groups.unshift({
+              id: newId, name, type: 'team', courseId: 'c-bio', creatorRole: 'student',
+              memberCount: 3, unread: 0, announceOnly: false, autoCloseAt: closeAt,
+              pinned: null, announcements: [],
+              messages: [{
+                id: 'm-' + Date.now(), senderName: '陳同學', senderAvatar: '陳', avatarBg: '#0369a1', senderRole: 'student',
+                kind: 'text', content: '大家在期限前把實驗討論收斂完成吧！', time: '剛剛',
+                deleted: false, edited: false, canRecall: true, pinnedBy: null, attachment: null, voice: null,
+              }],
+            });
+            prefs.groupOrder.unshift(newId);
+            state.activeGroupId = newId;
+            state.mobileCommunityView = 'chat';
+            closeModal();
+            showToast(`已建立同班討論群「${name}」`);
+            render();
+          });
+        });
+      }
+
+      // 週課表：點卡片自訂個人顏色與備忘 ＋ 上課類型
+      const toggleEveBtn = document.getElementById('toggleEveningBtn');
+      if (toggleEveBtn) {
+        toggleEveBtn.addEventListener('click', () => {
+          state.showEveningPeriods = !state.showEveningPeriods;
+          render();
+        });
+      }
+      document.querySelectorAll('[data-scourse]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.scheduleCourseFilter = btn.getAttribute('data-scourse');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-sday]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.scheduleDay = Number(btn.getAttribute('data-sday'));
+          render();
+        });
+      });
+      document.querySelectorAll('[data-slot-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = state.schedules.find((s) => s.id === btn.getAttribute('data-slot-id'));
+          if (!slot) return;
+          const cur = prefs.courseStyle[slot.courseId] || { color: 'emerald', note: '' };
+          let pickedColor = cur.color;
+          openModal(
+            `${slot.courseName}`,
+            `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+               <span class="badge">${WEEKDAYS[slot.weekday - 1]} 第 ${slot.period} 節（${slot.start}–${slot.end}）</span>
+               <span class="badge teacher">${getSessionTypeBadge(slot)}</span>
+             </div>
+             <p style="margin:0;color:var(--text-secondary);">授課教師：${slot.teacher}｜教室：${slot.room}</p>
+             <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:grid;gap:10px;">
+               <strong style="font-size:15px;">🎨 我的課表個人配色與提醒（僅自己可見）</strong>
+               <div class="palette-grid" id="coursePaletteGrid">
+                 ${Object.values(PALETTES)
+                   .map((p) => `<button type="button" class="palette-option ${pickedColor === p.id ? 'selected' : ''}" style="background:${p.bg};color:${p.fg};" data-pick-cpal="${p.id}">${p.name}</button>`)
+                   .join('')}
+               </div>
+               <label style="display:grid;gap:6px;font-weight:700;">個人備忘標籤（選填）
+                 <input id="courseNoteInput" class="input" maxlength="12" placeholder="例如：帶實驗袍、準備耳機" value="${cur.note || ''}" />
+               </label>
+               <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                 <button type="button" class="btn btn-primary" id="saveCourseStyleBtn">套用我的課表配色</button>
+                 ${state.role === 'school' ? `<button type="button" class="btn btn-warn" id="delSlotBtn">刪除此排課</button>` : ''}
+               </div>
+             </div>`,
+          );
+          document.querySelectorAll('#coursePaletteGrid [data-pick-cpal]').forEach((pbtn) => {
+            pbtn.addEventListener('click', () => {
+              pickedColor = pbtn.getAttribute('data-pick-cpal');
+              document.querySelectorAll('#coursePaletteGrid [data-pick-cpal]').forEach((x) => x.classList.toggle('selected', x === pbtn));
+            });
+          });
+          document.getElementById('saveCourseStyleBtn').addEventListener('click', () => {
+            prefs.courseStyle[slot.courseId] = {
+              color: pickedColor,
+              note: document.getElementById('courseNoteInput').value.trim(),
+            };
+            closeModal();
+            showToast(`已更新「${slot.courseName}」的個人課表顏色`);
+            render();
+          });
+          const delBtn = document.getElementById('delSlotBtn');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              state.schedules = state.schedules.filter((s) => s.id !== slot.id);
+              closeModal();
+              showToast('已刪除排課時段');
+              render();
+            });
+          }
+        });
+      });
+
+      const addSchBtn = document.getElementById('addScheduleBtn');
+      if (addSchBtn) {
+        addSchBtn.addEventListener('click', () => {
+          openModal(
+            '新增排課時段（含上課類型與撞堂檢查）',
+            `<label style="display:grid;gap:6px;font-weight:700;">選擇班級
+               <select id="schCourse" class="select">
+                 <option value="c-bio|高二忠班・自然探究|林老師">高二忠班・自然探究（林老師）</option>
+                 <option value="c-phy|高一孝班・物理基礎|林老師">高一孝班・物理基礎（林老師）</option>
+                 <option value="c-info|高二忠班・資訊科技|李老師">高二忠班・資訊科技（李老師）</option>
+               </select>
+             </label>
+             <label style="display:grid;gap:6px;font-weight:700;">上課類型（師生課前準備依據）
+               <select id="schSessionType" class="select">
+                 <option value="general">🏫 一般教學（實體教室軟體廣播＋LMS）</option>
+                 <option value="online">💻 線上教學（深色多方視訊會議）</option>
+                 <option value="class_link">🔗 班班相聯（跨班／跨校連線共學）</option>
+                 <option value="other">✨ 其他（自定義，如戶外採集）</option>
+               </select>
+             </label>
+             <label id="schCustomTypeWrap" style="display:none;gap:6px;font-weight:700;">自定義上課類型名稱
+               <input id="schCustomTypeInput" class="input" maxlength="12" placeholder="例如：校外實作、遠距實驗" value="校外實作" />
+             </label>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+               <label style="display:grid;gap:6px;font-weight:700;">星期
+                 <select id="schDay" class="select">
+                   <option value="1">週一</option>
+                   <option value="2" selected>週二（可測林老師第 3 節撞堂）</option>
+                   <option value="3">週三</option>
+                   <option value="4">週四</option>
+                   <option value="5">週五</option>
+                 </select>
+               </label>
+               <label style="display:grid;gap:6px;font-weight:700;">節次
+                 <select id="schPeriod" class="select">
+                   ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === 3 ? 'selected' : ''}>第 ${i + 1} 節</option>`).join('')}
+                 </select>
+               </label>
+             </div>
+             <label style="display:grid;gap:6px;font-weight:700;">上課教室（專科教室檢查）
+               <input id="schRoom" class="input" value="理化實驗室 A" />
+             </label>
+             <div id="conflictBox" style="display:none;padding:12px;border-radius:14px;background:var(--accent-lock-bg);color:var(--accent-lock);font-size:14px;"></div>
+             <label id="allowConflictLabel" style="display:none;align-items:center;gap:8px;min-height:48px;font-weight:700;">
+               <input type="checkbox" id="allowConflictCheck" /> 確認為協同教學或合班大場地課程，仍要排入
+             </label>
+             <button type="button" class="btn btn-primary" id="saveScheduleBtn">檢查並新增排課</button>`,
+          );
+
+          const typeSelect = document.getElementById('schSessionType');
+          typeSelect.addEventListener('change', () => {
+            document.getElementById('schCustomTypeWrap').style.display = typeSelect.value === 'other' ? 'grid' : 'none';
+          });
+
+          function checkConflict() {
+            const [courseId, courseName, teacher] = document.getElementById('schCourse').value.split('|');
+            const wd = Number(document.getElementById('schDay').value);
+            const p = Number(document.getElementById('schPeriod').value);
+            const room = document.getElementById('schRoom').value.trim();
+
+            const sameCourse = state.schedules.find((s) => s.courseId === courseId && s.weekday === wd && s.period === p);
+            const teacherHit = state.schedules.find((s) => s.teacher === teacher && s.weekday === wd && s.period === p);
+            const roomHit = state.schedules.find((s) => room && s.room === room && s.weekday === wd && s.period === p);
+
+            const box = document.getElementById('conflictBox');
+            const allowWrap = document.getElementById('allowConflictLabel');
+            if (sameCourse) {
+              box.style.display = 'block';
+              box.textContent = `⛔ 錯誤（409）：「${courseName}」在同時段已有排課。`;
+              allowWrap.style.display = 'none';
+              return { hardBlock: true, softConflict: false };
+            }
+            if (teacherHit || roomHit) {
+              const reasons = [];
+              if (teacherHit) reasons.push(`${teacher}同時段已排「${teacherHit.courseName}」`);
+              if (roomHit) reasons.push(`專科教室「${room}」已被「${roomHit.courseName}」使用`);
+              box.style.display = 'block';
+              box.textContent = `⚠️ 撞堂警告（409）：${reasons.join('；')}。若為協同合班請勾選下方放行。`;
+              allowWrap.style.display = 'flex';
+              return { hardBlock: false, softConflict: true };
+            }
+            box.style.display = 'none';
+            allowWrap.style.display = 'none';
+            return { hardBlock: false, softConflict: false };
+          }
+
+          ['schCourse', 'schDay', 'schPeriod', 'schRoom'].forEach((id) => {
+            document.getElementById(id).addEventListener('change', checkConflict);
+            document.getElementById(id).addEventListener('input', checkConflict);
+          });
+          checkConflict();
+
+          document.getElementById('saveScheduleBtn').addEventListener('click', () => {
+            const res = checkConflict();
+            if (res.hardBlock) return;
+            const allow = document.getElementById('allowConflictCheck').checked;
+            if (res.softConflict && !allow) {
+              showToast('偵測到撞堂：請調整時段或勾選合班放行');
+              return;
+            }
+            const [courseId, courseName, teacher] = document.getElementById('schCourse').value.split('|');
+            const wd = Number(document.getElementById('schDay').value);
+            const p = Number(document.getElementById('schPeriod').value);
+            const room = document.getElementById('schRoom').value.trim() || '原班教室';
+            const sessionType = document.getElementById('schSessionType').value;
+            const customTypeLabel = sessionType === 'other' ? document.getElementById('schCustomTypeInput').value.trim() : '';
+            const [start, end] = PERIOD_TIMES[p] || ['--', '--'];
+            state.schedules.push({ id: 's-' + Date.now(), courseId, courseName, teacher, room, weekday: wd, period: p, start, end, sessionType, customTypeLabel });
+            if (p > 8) state.showEveningPeriods = true;
+            closeModal();
+            showToast('已新增排課時段');
+            render();
+          });
+        });
+      }
+
+      // 行事曆互動＋iPhone / Android 同步彈窗
+      document.querySelectorAll('[data-calcat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.calendarCategory = btn.getAttribute('data-calcat');
+          render();
+        });
+      });
+
+      const calSyncBtn = document.getElementById('openCalSyncBtn');
+      if (calSyncBtn) {
+        calSyncBtn.addEventListener('click', () => {
+          const webcalUrl = 'webcal://comclass.goluck.uk/api/v1/public/calendar/feed.ics';
+          const httpsUrl = 'https://comclass.goluck.uk/api/v1/public/calendar/feed.ics';
+          openModal(
+            '同步校務行事曆到手機日曆（iPhone / Android）',
+            `<div class="card" style="background:var(--surface-canvas);padding:12px;">
+               <strong>🍎 iPhone / iPad（Apple 行事曆自動訂閱）</strong>
+               <p style="margin:4px 0 8px;font-size:13px;color:var(--text-secondary);">使用 Safari 點擊下方 webcal 連結或複製貼入「行事曆 → 加入訂閱行事曆」，學校調整段考或放假後手機會自動更新。</p>
+               <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                 <button type="button" class="btn btn-primary" id="copyWebcalBtn">複製 iPhone 訂閱網址</button>
+               </div>
+             </div>
+             <div class="card" style="background:var(--surface-canvas);padding:12px;">
+               <strong>🤖 Android（Google 日曆訂閱同步）</strong>
+               <p style="margin:4px 0 8px;font-size:13px;color:var(--text-secondary);">複製下方 HTTPS 網址 → 打開網頁版 Google 日曆「其他日曆 ＋ → 透過網址加入」貼上，Android 手機就會自動顯示校務行事曆。</p>
+               <button type="button" class="btn btn-outline" id="copyHttpsCalBtn">複製 Google 日曆訂閱網址</button>
+             </div>
+             <div class="card" style="background:var(--surface-canvas);padding:12px;">
+               <strong>📥 單次匯入（.ics 檔案下載）</strong>
+               <p style="margin:4px 0 8px;font-size:13px;color:var(--text-secondary);">直接下載標準 .ics 行事曆檔，在手機點開即可一次匯入目前活動。</p>
+               <button type="button" class="btn btn-outline" id="downloadIcsBtn">下載 comclass-school-calendar.ics</button>
+             </div>
+             <p style="margin:0;font-size:12px;color:var(--text-secondary);background:var(--accent-lock-bg);color:var(--accent-lock);padding:10px 12px;border-radius:12px;">🔒 隱私邊界說明：校務活動與課程時間同步至手機「日曆／行事曆 App」；為保護台灣 K12 師生與家長個資，班聯網不將私人電話或 Email 匯出到手機「通訊錄」。</p>`,
+          );
+          document.getElementById('copyWebcalBtn').addEventListener('click', () => {
+            navigator.clipboard?.writeText(webcalUrl).catch(() => {});
+            showToast('已複製 iPhone 訂閱網址：' + webcalUrl);
+          });
+          document.getElementById('copyHttpsCalBtn').addEventListener('click', () => {
+            navigator.clipboard?.writeText(httpsUrl).catch(() => {});
+            showToast('已複製 Google 日曆網址：' + httpsUrl);
+          });
+          document.getElementById('downloadIcsBtn').addEventListener('click', () => {
+            downloadIcsFile();
+          });
+        });
+      }
+
+      const addEvBtn = document.getElementById('addCalEventBtn');
+      if (addEvBtn) {
+        addEvBtn.addEventListener('click', () => {
+          openModal(
+            '新增校務行事曆活動',
+            `<label style="display:grid;gap:6px;font-weight:700;">活動名稱<input id="evTitle" class="input" value="高二自主學習計畫初審截止" /></label>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+               <label style="display:grid;gap:6px;font-weight:700;">分類
+                 <select id="evCat" class="select"><option value="exam">定期評量</option><option value="holiday">放假補課</option><option value="activity" selected>校務活動</option><option value="lecture">公開講座</option><option value="meeting">校務會議</option></select>
+               </label>
+               <label style="display:grid;gap:6px;font-weight:700;">學期週次<input id="evWeek" class="input" value="第 17 週" /></label>
+             </div>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+               <label style="display:grid;gap:6px;font-weight:700;">開始日期<input id="evStart" type="date" class="input" value="2026-12-24" /></label>
+               <label style="display:grid;gap:6px;font-weight:700;">結束日期<input id="evEnd" type="date" class="input" value="2026-12-25" /></label>
+             </div>
+             <label style="display:grid;gap:6px;font-weight:700;">可見範圍
+               <select id="evVis" class="select"><option value="public">首頁公開可見</option><option value="org">僅限校內登入成員可見</option></select>
+             </label>
+             <button type="button" class="btn btn-primary" id="saveCalEvBtn">儲存活動</button>`,
+          );
+          document.getElementById('saveCalEvBtn').addEventListener('click', () => {
+            state.calendarEvents.unshift({
+              id: 'ev-' + Date.now(),
+              title: document.getElementById('evTitle').value.trim() || '校務活動',
+              category: document.getElementById('evCat').value,
+              weekLabel: document.getElementById('evWeek').value.trim() || '本週',
+              startDate: document.getElementById('evStart').value,
+              endDate: document.getElementById('evEnd').value,
+              location: '班聯網教務公告',
+              visibility: document.getElementById('evVis').value,
+            });
+            closeModal();
+            showToast('已新增校務行事曆活動');
+            render();
+          });
+        });
+      }
+
+      document.querySelectorAll('[data-del-ev]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.calendarEvents = state.calendarEvents.filter((e) => e.id !== btn.getAttribute('data-del-ev'));
+          showToast('已刪除校務活動');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-edit-ev]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ev = state.calendarEvents.find((e) => e.id === btn.getAttribute('data-edit-ev'));
+          if (!ev) return;
+          openModal(
+            '編輯校務活動',
+            `<label style="display:grid;gap:6px;font-weight:700;">活動名稱<input id="editEvTitle" class="input" value="${ev.title}" /></label>
+             <label style="display:grid;gap:6px;font-weight:700;">地點<input id="editEvLoc" class="input" value="${ev.location}" /></label>
+             <button type="button" class="btn btn-primary" id="confirmEditEvBtn">更新活動</button>`,
+          );
+          document.getElementById('confirmEditEvBtn').addEventListener('click', () => {
+            ev.title = document.getElementById('editEvTitle').value.trim() || ev.title;
+            ev.location = document.getElementById('editEvLoc').value.trim() || ev.location;
+            closeModal();
+            showToast('已更新活動內容');
+            render();
+          });
+        });
+      });
+
+      // 模組開關
+      const highPreset = document.getElementById('presetHighSchoolBtn');
+      if (highPreset) {
+        highPreset.addEventListener('click', () => {
+          state.flags.learning_community = true;
+          state.flags.student_group_start = true;
+          state.flags.portfolio_draft = true;
+          state.flags.parent_digest = true;
+          state.flags.self_directed_plan = true;
+          showToast('已套用「高中職／大專推薦預設」');
+          render();
+        });
+      }
+      const elemPreset = document.getElementById('presetElementaryBtn');
+      if (elemPreset) {
+        elemPreset.addEventListener('click', () => {
+          state.flags.student_group_start = false;
+          state.flags.self_directed_plan = false;
+          state.flags.portfolio_draft = false;
+          showToast('已套用「國中小保守預設」');
+          render();
+        });
+      }
+      document.querySelectorAll('[data-toggle-org-flag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-toggle-org-flag');
+          state.flags[key] = !state.flags[key];
+          showToast(`全校預設「${FLAG_META.find((m) => m.key === key)?.title}」已${state.flags[key] ? '開啟' : '關閉'}`);
+          render();
+        });
+      });
+      document.querySelectorAll('[data-select-course]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedTeacherCourseId = btn.getAttribute('data-select-course');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-toggle-course-flag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-toggle-course-flag');
+          const cid = state.selectedTeacherCourseId;
+          state.courseOverrides[cid] = state.courseOverrides[cid] || {};
+          const next = !effectiveCourseFlag(cid, key);
+          state.courseOverrides[cid][key] = next;
+          showToast(`本班已覆寫為「${next ? '開啟' : '關閉'}」`);
+          render();
+        });
+      });
+      document.querySelectorAll('[data-reset-course-flag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-reset-course-flag');
+          const cid = state.selectedTeacherCourseId;
+          if (state.courseOverrides[cid]) delete state.courseOverrides[cid][key];
+          showToast('已恢復繼承學校預設');
+          render();
+        });
+      });
+    }
+
+    function updateMetrics() {
+      const vp = document.getElementById('deviceViewport');
+      const overflow = vp.scrollWidth > vp.clientWidth;
+      document.getElementById('viewport-metric').textContent =
+        `寬度 ${vp.clientWidth}px（內容 ${vp.scrollWidth}px）｜${overflow ? '⚠️ 有水平溢位' : '✅ 零水平溢位'}`;
+    }
+
+    function render() {
+      const vp = document.getElementById('deviceViewport');
+      vp.setAttribute('data-current-role', state.role);
+      vp.style.setProperty('--device-w', state.width + 'px');
+      vp.classList.toggle('is-desktop', state.width >= 1440);
+
+      const badge = document.getElementById('userBadge');
+      const avatar = document.getElementById('userAvatar');
+      const nameText = document.getElementById('userNameText');
+      const roleTag = document.getElementById('userRoleTag');
+      badge.setAttribute('data-role', state.role);
+      if (state.role === 'teacher') { avatar.textContent = '林'; nameText.textContent = '林老師'; roleTag.textContent = '教師'; }
+      else if (state.role === 'student') { avatar.textContent = '陳'; nameText.textContent = '陳同學'; roleTag.textContent = '學生'; }
+      else { avatar.textContent = '王'; nameText.textContent = '王組長'; roleTag.textContent = '學校行政'; }
+
+      document.querySelectorAll('[data-screen-btn]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-screen-btn') === state.screen);
+      });
+      document.querySelectorAll('[data-role-btn]').forEach((b) => {
+        const r = b.getAttribute('data-role-btn');
+        b.className = 'proto-pill' + (r === state.role ? ` role-${r}` : '');
+      });
+      document.querySelectorAll('[data-width-btn]').forEach((b) => {
+        b.classList.toggle('dev-active', Number(b.getAttribute('data-width-btn')) === state.width);
+      });
+
+      renderShellNav();
+
+      const main = document.getElementById('appMain');
+      if (state.screen === 'community') main.innerHTML = renderCommunityScreen();
+      else if (state.screen === 'schedules') main.innerHTML = renderSchedulesScreen();
+      else if (state.screen === 'calendar') main.innerHTML = renderCalendarScreen();
+      else main.innerHTML = renderFlagsScreen();
+
+      bindEvents();
+      requestAnimationFrame(updateMetrics);
+    }
+
+    document.querySelectorAll('[data-screen-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.screen = btn.getAttribute('data-screen-btn');
+        render();
+      });
+    });
+    document.querySelectorAll('[data-role-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.role = btn.getAttribute('data-role-btn');
+        render();
+      });
+    });
+    document.querySelectorAll('[data-width-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.width = Number(btn.getAttribute('data-width-btn'));
+        render();
+      });
+    });
+
+    window.addEventListener('resize', updateMetrics);
+    render();
+  </script>
+</body>
+</html>

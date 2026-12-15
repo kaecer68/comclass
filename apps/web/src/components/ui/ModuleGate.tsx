@@ -4,11 +4,11 @@ import { apiClient, getToken } from '../../lib/api-client.js';
 import { DEFAULT_MODULE_FLAGS, toModuleFlags } from '../../lib/module-flags.js';
 import type { ModuleFlagKey, ModuleFlags } from '../../lib/module-flags.js';
 
-const ModuleFlagsContext = createContext<ModuleFlags>(DEFAULT_MODULE_FLAGS);
+const ModuleFlagsContext = createContext<ModuleFlags | null>(null);
 
 /** 取用目前登入者的學習模組開關 */
 export function useModuleFlags(): ModuleFlags {
-  return useContext(ModuleFlagsContext);
+  return useContext(ModuleFlagsContext) ?? DEFAULT_MODULE_FLAGS;
 }
 
 /**
@@ -16,9 +16,11 @@ export function useModuleFlags(): ModuleFlags {
  * 取不到時使用內建預設（不得預設全開）。
  */
 export function ModuleFlagsProvider({ children }: { children: ReactNode }) {
-  const [flags, setFlags] = useState<ModuleFlags>(DEFAULT_MODULE_FLAGS);
+  const outer = useContext(ModuleFlagsContext);
+  const [flags, setFlags] = useState<ModuleFlags>(outer ?? DEFAULT_MODULE_FLAGS);
 
   useEffect(() => {
+    if (outer) return;
     const token = getToken();
     if (!token) return;
     let active = true;
@@ -34,9 +36,10 @@ export function ModuleFlagsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [outer]);
 
   const value = useMemo(() => flags, [flags]);
+  if (outer) return <>{children}</>;
   return <ModuleFlagsContext.Provider value={value}>{children}</ModuleFlagsContext.Provider>;
 }
 

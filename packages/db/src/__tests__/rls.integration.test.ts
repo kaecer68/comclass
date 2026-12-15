@@ -79,6 +79,16 @@ describe('PostgreSQL RLS multi-tenant isolation', () => {
       'courses',
       'course_enrollments',
       'parent_student_links',
+      'course_schedules',
+      'school_calendar_events',
+      'module_flags',
+      'user_course_visual_prefs',
+      'community_groups',
+      'community_group_members',
+      'community_messages',
+      'community_attachments',
+      'community_pins',
+      'community_group_user_prefs',
     ]) {
       expect(tables, table).toContain(table);
     }

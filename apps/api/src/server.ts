@@ -9,10 +9,12 @@ import { createExternalSignalPublisher } from './modules/sessions/external-signa
 import { createEmbeddingClient } from './modules/ai/embeddings.js';
 import { createLlmClient } from './modules/ai/llm.js';
 import { Queue } from 'bullmq';
+import Redis from 'ioredis';
 
 const IMPORT_QUEUE = 'comclass-import';
 const IMPACT_QUEUE = 'comclass-impact';
 const ARTIFACTS_QUEUE = 'comclass-artifacts';
+const COMMUNITY_QUEUE = 'comclass-community';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -58,6 +60,8 @@ const embedding = createEmbeddingClient({
 const importQueue = new Queue(IMPORT_QUEUE, { connection: { url: env.REDIS_URL } });
 const impactQueue = new Queue(IMPACT_QUEUE, { connection: { url: env.REDIS_URL } });
 const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS_URL } });
+const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS_URL } });
+const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
   apiKey: env.AI_API_KEY,
@@ -87,6 +91,15 @@ const app = buildApiApp({
       jobId: `artifact-export-${exportId}`,
     });
   },
+  enqueueCommunityAttachment: async ({ orgId, attachmentId }) => {
+    await communityQueue.add('scan', { orgId, attachmentId }, {
+      removeOnComplete: true,
+      jobId: `community-attachment-${attachmentId}`,
+    });
+  },
+  publishCommunityEvent: async (groupId, event) => {
+    await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
+  },
   corsOrigin: env.CORS_ORIGIN,
   allowRegistration: env.ALLOW_REGISTRATION,
   oidc,
@@ -108,6 +121,8 @@ async function shutdown(signal: string) {
   await externalSignals.close();
   await importQueue.close();
   await artifactsQueue.close();
+  await communityQueue.close();
+  await communityPublisher.quit();
   await pool.end();
   process.exit(0);
 }

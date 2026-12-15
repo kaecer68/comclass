@@ -79,6 +79,40 @@ import type {
   SchoolPortfolioOverview,
   SessionArtifactsResponse,
   StudentPortfolioResponse,
+  CommunityAttachmentDownloadResponse,
+  CommunityAttachmentMetadataResponse,
+  CommunityAttachmentUploadResponse,
+  CommunityContactsResponse,
+  CommunityFilesResponse,
+  CommunityGroup,
+  CommunityGroupDetail,
+  CommunityGroupListResponse,
+  CommunityGroupPref,
+  CommunityMessage,
+  CommunityMessagesResponse,
+  CommunityPinResponse,
+  CommunityStartClassResponse,
+  CommunityWsTokenResponse,
+  CreateCommunityAnnouncementInput,
+  CreateCommunityAttachmentInput,
+  CreateCommunityGroupInput,
+  CreateCommunityMessageInput,
+  CreateCommunityPinInput,
+  EditCommunityMessageInput,
+  UpdateCommunityGroupInput,
+  UpdateCommunityPrefsInput,
+  CourseSchedule,
+  CreateCourseScheduleInput,
+  UpdateCourseScheduleInput,
+  CourseVisualPref,
+  CourseVisualPrefsResponse,
+  UpdateCourseVisualPrefInput,
+  WeekScheduleQuery,
+  WeekScheduleResponse,
+  CreateCalendarEventInput,
+  UpdateCalendarEventInput,
+  UpdateOrgModuleFlagsInput,
+  UpdateCourseModuleFlagsInput,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -1045,6 +1079,395 @@ export const apiClient = {
     return request<{ policy: OrgVideoPolicy }>(
       '/admin/video-policy',
       { method: 'PATCH', body: JSON.stringify(policy) },
+      authToken,
+    );
+  },
+
+  /* ── M8.2 學習交流社群 ───────────────────────────────────────────── */
+
+  /** 我的交流群組（GET /api/v1/community/groups） */
+  listCommunityGroups(authToken?: string | null) {
+    return request<CommunityGroupListResponse>('/community/groups', {}, authToken);
+  },
+
+  /** 建群：教師以通訊錄選員，學生以同班同學（student_group_start 開啟時） */
+  createCommunityGroup(input: CreateCommunityGroupInput, authToken?: string | null) {
+    return request<CommunityGroup>(
+      '/community/groups',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 群組詳情（含 pins 與 members） */
+  getCommunityGroup(id: string, authToken?: string | null) {
+    return request<CommunityGroupDetail>(`/community/groups/${id}`, {}, authToken);
+  },
+
+  /** 教師更新群組名稱／關閉期限／模式 */
+  updateCommunityGroup(
+    id: string,
+    input: UpdateCommunityGroupInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityGroup>(
+      `/community/groups/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 社群 WS 短效專用 Token（10 分鐘、scope=community、綁 groupId） */
+  createCommunityWsToken(id: string, authToken?: string | null) {
+    return request<CommunityWsTokenResponse>(
+      `/community/groups/${id}/ws-token`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  /** 歷史訊息（before 為 ISO 時間或訊息 id） */
+  listCommunityMessages(
+    id: string,
+    input: { before?: string; limit?: number } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.before) query.set('before', input.before);
+    if (input.limit) query.set('limit', String(input.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<CommunityMessagesResponse>(
+      `/community/groups/${id}/messages${suffix}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 發訊（clientMutationId 冪等） */
+  createCommunityMessage(
+    id: string,
+    input: CreateCommunityMessageInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityMessage>(
+      `/community/groups/${id}/messages`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 編輯自己已發出的訊息 */
+  editCommunityMessage(
+    messageId: string,
+    input: EditCommunityMessageInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityMessage>(
+      `/community/messages/${messageId}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 撤回（本人 5 分鐘內）或教師移除（留稽核） */
+  deleteCommunityMessage(messageId: string, authToken?: string | null) {
+    return request<void>(`/community/messages/${messageId}`, { method: 'DELETE' }, authToken);
+  },
+
+  /** 置頂留言或檔案 */
+  createCommunityPin(
+    groupId: string,
+    input: CreateCommunityPinInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityPinResponse>(
+      `/community/groups/${groupId}/pins`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 撤銷置頂（教師可撤銷任何人；學生可自撤） */
+  deleteCommunityPin(groupId: string, pinId: string, authToken?: string | null) {
+    return request<void>(`/community/groups/${groupId}/pins/${pinId}`, { method: 'DELETE' }, authToken);
+  },
+
+  /** 建立附件（取得短效上傳網址） */
+  createCommunityAttachment(
+    groupId: string,
+    input: CreateCommunityAttachmentInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityAttachmentUploadResponse>(
+      `/community/groups/${groupId}/attachments`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 上傳完成：進入安全掃描 */
+  finalizeCommunityAttachment(
+    groupId: string,
+    attachmentId: string,
+    authToken?: string | null,
+  ) {
+    return request<{ id: string; status: string }>(
+      `/community/groups/${groupId}/attachments/${attachmentId}/finalize`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  /** 附件 metadata（ready 前 url 為 null） */
+  getCommunityAttachment(id: string, authToken?: string | null) {
+    return request<CommunityAttachmentMetadataResponse>(
+      `/community/attachments/${id}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 取得短效簽名下載網址（只有 ready 才會回 200） */
+  getCommunityAttachmentDownload(id: string, authToken?: string | null) {
+    return request<CommunityAttachmentDownloadResponse>(
+      `/community/attachments/${id}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 群組檔案庫（ready 附件） */
+  listCommunityFiles(
+    groupId: string,
+    input: { before?: string; limit?: number } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.before) query.set('before', input.before);
+    if (input.limit) query.set('limit', String(input.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<CommunityFilesResponse>(
+      `/community/groups/${groupId}/files${suffix}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 個人排序與便利貼標籤 */
+  updateCommunityPrefs(
+    groupId: string,
+    input: UpdateCommunityPrefsInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityGroupPref>(
+      `/community/groups/${groupId}/prefs`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 標記已讀（回傳剩餘未讀數） */
+  markCommunityRead(groupId: string, authToken?: string | null) {
+    return request<{ unreadCount: number }>(
+      `/community/groups/${groupId}/read`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  /** 教師通訊錄（只有姓名與角色，沒有 email／電話） */
+  listCommunityContacts(q?: string, authToken?: string | null) {
+    const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    return request<CommunityContactsResponse>(`/community/contacts${query}`, {}, authToken);
+  },
+
+  /** 學生：同班同學清單（student_group_start 開啟時才有） */
+  listCommunityClassmates(courseId: string, authToken?: string | null) {
+    return request<CommunityContactsResponse>(
+      `/community/classmates?courseId=${encodeURIComponent(courseId)}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師發布置頂公告 */
+  createCommunityAnnouncement(
+    groupId: string,
+    input: CreateCommunityAnnouncementInput,
+    authToken?: string | null,
+  ) {
+    return request<CommunityMessage>(
+      `/community/groups/${groupId}/announcements`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 群組立即開課（線上教室、免教案快開） */
+  startCommunityClass(groupId: string, authToken?: string | null) {
+    return request<CommunityStartClassResponse>(
+      `/community/groups/${groupId}/start-class`,
+      { method: 'POST' },
+      authToken,
+    );
+  },
+
+  /* ── M7.8 R3 週課表／課表外觀／行事曆／兩層模組開關 ──────────────── */
+
+  /** 每週課表（weekday／courseId 篩選） */
+  getWeekSchedule(
+    input: WeekScheduleQuery = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (input.weekday) query.set('weekday', String(input.weekday));
+    if (input.courseId) query.set('courseId', input.courseId);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<WeekScheduleResponse>(`/schedules/week${suffix}`, {}, authToken);
+  },
+
+  /** 單一課程的排課 */
+  listCourseSchedules(courseId: string, authToken?: string | null) {
+    return request<CourseSchedule[]>(`/courses/${courseId}/schedules`, {}, authToken);
+  },
+
+  /** 新增排課（allowConflict 放行撞堂） */
+  createCourseSchedule(
+    courseId: string,
+    input: CreateCourseScheduleInput,
+    authToken?: string | null,
+  ) {
+    return request<CourseSchedule>(
+      `/courses/${courseId}/schedules`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 編輯排課 */
+  updateCourseSchedule(
+    courseId: string,
+    scheduleId: string,
+    input: UpdateCourseScheduleInput,
+    authToken?: string | null,
+  ) {
+    return request<CourseSchedule>(
+      `/courses/${courseId}/schedules/${scheduleId}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 刪除排課 */
+  deleteCourseSchedule(
+    courseId: string,
+    scheduleId: string,
+    authToken?: string | null,
+  ) {
+    return request<void>(`/courses/${courseId}/schedules/${scheduleId}`, { method: 'DELETE' }, authToken);
+  },
+
+  /** 我的課表個人配色與備忘 */
+  getMyCourseVisualPrefs(authToken?: string | null) {
+    return request<CourseVisualPrefsResponse>('/me/course-visual-prefs', {}, authToken);
+  },
+
+  /** 設定某課程的個人配色與備忘 */
+  updateCourseVisualPref(
+    courseId: string,
+    input: UpdateCourseVisualPrefInput,
+    authToken?: string | null,
+  ) {
+    return request<CourseVisualPref>(
+      `/courses/${courseId}/visual-prefs`,
+      { method: 'PUT', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 新增校務活動（行政） */
+  createCalendarEvent(
+    input: CreateCalendarEventInput,
+    authToken?: string | null,
+  ) {
+    return request<SchoolCalendarEvent>(
+      '/calendar/events',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 編輯校務活動（行政） */
+  updateCalendarEvent(
+    id: string,
+    input: UpdateCalendarEventInput,
+    authToken?: string | null,
+  ) {
+    return request<SchoolCalendarEvent>(
+      `/calendar/events/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 刪除校務活動（行政） */
+  deleteCalendarEvent(id: string, authToken?: string | null) {
+    return request<void>(`/calendar/events/${id}`, { method: 'DELETE' }, authToken);
+  },
+
+  /**
+   * 下載行事曆訂閱檔（.ics）。
+   * - public=true：公開活動訂閱（webcal／Google 日曆可用）
+   * - public=false：校內活動訂閱（需登入）
+   * 內容一律由後端產生，前端不自行組字串。
+   */
+  async downloadCalendarFeed(publicFeed: boolean, authToken?: string | null): Promise<Blob> {
+    const path = publicFeed ? '/public/calendar/feed.ics' : '/calendar/feed.ics';
+    const token = authToken ?? getToken();
+    const response = await fetch(`/api/v1${path}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(response.status, 'INTERNAL_ERROR', '行事曆訂閱下載失敗', 'unknown');
+    }
+    return response.blob();
+  },
+
+  /** 學校端模組開關（org 預設） */
+  getAdminModuleFlags(authToken?: string | null) {
+    return request<{ defaultModuleFlags: ModuleFlagsResponse['defaultModuleFlags'] }>(
+      '/admin/module-flags',
+      {},
+      authToken,
+    );
+  },
+
+  /** 儲存學校端模組開關預設 */
+  updateAdminModuleFlags(
+    input: UpdateOrgModuleFlagsInput,
+    authToken?: string | null,
+  ) {
+    return request<{ defaultModuleFlags: ModuleFlagsResponse['defaultModuleFlags'] }>(
+      '/admin/module-flags',
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 班級層級模組開關（預設＋覆寫＋有效值） */
+  getCourseModuleFlags(courseId: string, authToken?: string | null) {
+    return request<ModuleFlagsResponse>(`/courses/${courseId}/module-flags`, {}, authToken);
+  },
+
+  /** 班級層級模組開關（覆寫或恢復繼承） */
+  updateCourseModuleFlags(
+    courseId: string,
+    input: UpdateCourseModuleFlagsInput,
+    authToken?: string | null,
+  ) {
+    return request<ModuleFlagsResponse>(
+      `/courses/${courseId}/module-flags`,
+      { method: 'PATCH', body: JSON.stringify(input) },
       authToken,
     );
   },

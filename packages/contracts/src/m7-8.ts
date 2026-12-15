@@ -8,6 +8,7 @@ export const MODULE_FLAG_KEYS = [
   'ai_tutor',
   'field_capture',
   'learning_community',
+  'student_group_start',
   'content_market',
   'student_open_resources',
   'portfolio_draft',
@@ -25,6 +26,7 @@ export const ModuleFlagsSchema = z.object({
   ai_tutor: z.boolean(),
   field_capture: z.boolean(),
   learning_community: z.boolean(),
+  student_group_start: z.boolean(),
   content_market: z.boolean(),
   student_open_resources: z.boolean(),
   portfolio_draft: z.boolean(),
@@ -44,6 +46,7 @@ export const DEFAULT_MODULE_FLAGS: ModuleFlags = {
   ai_tutor: true,
   field_capture: true,
   learning_community: true,
+  student_group_start: false,
   content_market: true,
   student_open_resources: true,
   portfolio_draft: false,
@@ -54,11 +57,66 @@ export const DEFAULT_MODULE_FLAGS: ModuleFlags = {
   hub_commerce: false,
 };
 
+/** 學校端「學段一鍵預設」：套用後寫入 org default flags。 */
+export const ModuleFlagStageSchema = z.enum(['elementary', 'junior', 'high']);
+export type ModuleFlagStage = z.infer<typeof ModuleFlagStageSchema>;
+export const MODULE_FLAG_STAGE_PRESETS: Record<ModuleFlagStage, ModuleFlags> = {
+  elementary: {
+    remote_video: true,
+    recording_makeup: true,
+    ai_tutor: true,
+    field_capture: true,
+    learning_community: true,
+    student_group_start: false,
+    content_market: true,
+    student_open_resources: true,
+    portfolio_draft: true,
+    parent_digest: true,
+    self_assessment_errorlog: false,
+    self_directed_plan: false,
+    peer_review: false,
+    hub_commerce: false,
+  },
+  junior: {
+    remote_video: true,
+    recording_makeup: true,
+    ai_tutor: true,
+    field_capture: true,
+    learning_community: true,
+    student_group_start: false,
+    content_market: true,
+    student_open_resources: true,
+    portfolio_draft: true,
+    parent_digest: true,
+    self_assessment_errorlog: true,
+    self_directed_plan: true,
+    peer_review: true,
+    hub_commerce: false,
+  },
+  high: {
+    remote_video: true,
+    recording_makeup: true,
+    ai_tutor: true,
+    field_capture: true,
+    learning_community: true,
+    student_group_start: true,
+    content_market: true,
+    student_open_resources: true,
+    portfolio_draft: true,
+    parent_digest: true,
+    self_assessment_errorlog: true,
+    self_directed_plan: true,
+    peer_review: true,
+    hub_commerce: false,
+  },
+};
+
 export const UpdateOrgModuleFlagsSchema = z.object({
   defaultModuleFlags: ModuleFlagsPatchSchema,
 });
 export const UpdateCourseModuleFlagsSchema = z.object({
   moduleFlags: ModuleFlagsPatchSchema,
+  resetKeys: z.array(ModuleFlagKeySchema).max(MODULE_FLAG_KEYS.length).optional(),
 });
 export type UpdateOrgModuleFlagsInput = z.infer<typeof UpdateOrgModuleFlagsSchema>;
 export type UpdateCourseModuleFlagsInput = z.infer<typeof UpdateCourseModuleFlagsSchema>;
@@ -75,6 +133,9 @@ export const ClassTimeSchema = z
   .string()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, '時間格式需為 HH:MM');
 
+export const SessionTypeSchema = z.enum(['general', 'online', 'class_link', 'other']);
+export type SessionType = z.infer<typeof SessionTypeSchema>;
+
 export const CreateCourseScheduleSchema = z
   .object({
     defaultLessonId: z.string().uuid().nullable().optional(),
@@ -83,12 +144,41 @@ export const CreateCourseScheduleSchema = z
     startTime: ClassTimeSchema,
     endTime: ClassTimeSchema,
     roomLabel: z.string().trim().max(60).optional(),
+    sessionType: SessionTypeSchema.default('general'),
+    sessionTypeLabel: z.string().trim().max(40).nullable().optional(),
+    allowConflict: z.boolean().optional(),
   })
   .refine((value) => value.endTime > value.startTime, {
     message: '結束時間需晚於開始時間',
     path: ['endTime'],
   });
 export type CreateCourseScheduleInput = z.infer<typeof CreateCourseScheduleSchema>;
+
+export const UpdateCourseScheduleSchema = z
+  .object({
+    defaultLessonId: z.string().uuid().nullable().optional(),
+    weekday: WeekdaySchema.optional(),
+    periodNo: z.number().int().min(1).max(16).optional(),
+    startTime: ClassTimeSchema.optional(),
+    endTime: ClassTimeSchema.optional(),
+    roomLabel: z.string().trim().max(60).nullable().optional(),
+    sessionType: SessionTypeSchema.optional(),
+    sessionTypeLabel: z.string().trim().max(40).nullable().optional(),
+    allowConflict: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.defaultLessonId !== undefined ||
+      value.weekday !== undefined ||
+      value.periodNo !== undefined ||
+      value.startTime !== undefined ||
+      value.endTime !== undefined ||
+      value.roomLabel !== undefined ||
+      value.sessionType !== undefined ||
+      value.sessionTypeLabel !== undefined,
+    { message: '至少需提供一項課表更新欄位' },
+  );
+export type UpdateCourseScheduleInput = z.infer<typeof UpdateCourseScheduleSchema>;
 
 export const CourseScheduleSchema = z.object({
   id: z.string().uuid(),
@@ -100,10 +190,68 @@ export const CourseScheduleSchema = z.object({
   startTime: ClassTimeSchema,
   endTime: ClassTimeSchema,
   roomLabel: z.string().nullable(),
+  sessionType: SessionTypeSchema,
+  sessionTypeLabel: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type CourseSchedule = z.infer<typeof CourseScheduleSchema>;
+
+export const CourseVisualColorSchema = z.enum([
+  'emerald',
+  'sky',
+  'amber',
+  'rose',
+  'violet',
+  'slate',
+]);
+export type CourseVisualColor = z.infer<typeof CourseVisualColorSchema>;
+
+export const CourseVisualPrefSchema = z.object({
+  courseId: z.string().uuid(),
+  colorKey: CourseVisualColorSchema,
+  memoLabel: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type CourseVisualPref = z.infer<typeof CourseVisualPrefSchema>;
+
+export const CourseVisualPrefsResponseSchema = z.object({
+  prefs: z.array(CourseVisualPrefSchema),
+});
+export type CourseVisualPrefsResponse = z.infer<typeof CourseVisualPrefsResponseSchema>;
+
+export const UpdateCourseVisualPrefSchema = z
+  .object({
+    colorKey: CourseVisualColorSchema.optional(),
+    memoLabel: z.string().trim().max(80).nullable().optional(),
+  })
+  .refine((value) => value.colorKey !== undefined || value.memoLabel !== undefined, {
+    message: '至少需提供一項課表外觀設定',
+  });
+export type UpdateCourseVisualPrefInput = z.infer<typeof UpdateCourseVisualPrefSchema>;
+
+export const WeekScheduleQuerySchema = z.object({
+  weekday: z.coerce.number().int().min(1).max(7).optional(),
+  courseId: z.string().uuid().optional(),
+});
+export type WeekScheduleQuery = z.infer<typeof WeekScheduleQuerySchema>;
+
+export const WeekScheduleItemSchema = CourseScheduleSchema.extend({
+  courseName: z.string(),
+  subject: z.string(),
+  gradeBand: z.string(),
+  teacherDisplayName: z.string(),
+  lessonTitle: z.string().nullable(),
+  courseColorKey: CourseVisualColorSchema.nullable(),
+  courseMemoLabel: z.string().nullable(),
+});
+export type WeekScheduleItem = z.infer<typeof WeekScheduleItemSchema>;
+
+export const WeekScheduleResponseSchema = z.object({
+  items: z.array(WeekScheduleItemSchema),
+  prefs: z.array(CourseVisualPrefSchema),
+});
+export type WeekScheduleResponse = z.infer<typeof WeekScheduleResponseSchema>;
 
 export const TodayScheduleItemSchema = CourseScheduleSchema.extend({
   courseName: z.string(),
@@ -166,6 +314,34 @@ export const CreateCalendarEventSchema = z
     path: ['endAt'],
   });
 export type CreateCalendarEventInput = z.infer<typeof CreateCalendarEventSchema>;
+
+export const UpdateCalendarEventSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160).optional(),
+    category: z.string().trim().min(1).max(40).optional(),
+    startAt: z.string().datetime().optional(),
+    endAt: z.string().datetime().optional(),
+    visibility: CalendarVisibilitySchema.optional(),
+    location: z.string().trim().max(120).nullable().optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.category !== undefined ||
+      value.startAt !== undefined ||
+      value.endAt !== undefined ||
+      value.visibility !== undefined ||
+      value.location !== undefined,
+    { message: '至少需提供一項行事曆更新欄位' },
+  )
+  .refine(
+    (value) =>
+      value.startAt === undefined ||
+      value.endAt === undefined ||
+      Date.parse(value.endAt) >= Date.parse(value.startAt),
+    { message: '結束時間不可早於開始時間', path: ['endAt'] },
+  );
+export type UpdateCalendarEventInput = z.infer<typeof UpdateCalendarEventSchema>;
 
 export const PublicLiveSessionSchema = z.object({
   sessionId: z.string().uuid(),

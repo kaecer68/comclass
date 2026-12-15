@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   CreateCalendarEventSchema,
   CreateCourseScheduleSchema,
   CourseScheduleSchema,
+  CourseVisualPrefsResponseSchema,
+  CourseVisualPrefSchema,
   PublicLessonSchema,
   ModuleFlagsPatchSchema,
   ModuleFlagsResponseSchema,
@@ -15,14 +17,22 @@ import {
   SchoolCalendarEventSchema,
   TodayScheduleResponseSchema,
   UpcomingScheduleResponseSchema,
+  UpdateCalendarEventSchema,
   UpdateCourseModuleFlagsSchema,
+  UpdateCourseScheduleSchema,
+  UpdateCourseVisualPrefSchema,
   UpdateOrgModuleFlagsSchema,
+  WeekScheduleQuerySchema,
+  WeekScheduleResponseSchema,
   createApiError,
 } from '@comclass/contracts';
 import type {
   CreateCalendarEventInput,
   CreateCourseScheduleInput,
+  UpdateCalendarEventInput,
   UpdateCourseModuleFlagsInput,
+  UpdateCourseScheduleInput,
+  UpdateCourseVisualPrefInput,
   UpdateOrgModuleFlagsInput,
 } from '@comclass/contracts';
 import {
@@ -36,6 +46,8 @@ import {
   schoolCalendarEvents,
   sessionParticipants,
   sessions,
+  userCourseVisualPrefs,
+  users,
   withTenantContext,
 } from '@comclass/db';
 import type { Database, TenantTransaction } from '@comclass/db';
@@ -45,11 +57,61 @@ import type { AuthClaims } from '../auth/jwt.js';
 import { readCourseFlags, readOrgDefaultFlags } from './flags.js';
 
 const ParamsSchema = z.object({ id: z.string().uuid() });
+const ScheduleParamsSchema = z.object({
+  id: z.string().uuid(),
+  scheduleId: z.string().uuid(),
+});
 const CalendarQuerySchema = z.object({
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
 });
 const EffectiveFlagsQuerySchema = z.object({ courseId: z.string().uuid().optional() });
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+function formatIcsDate(value: Date): string {
+  return value.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function buildIcsFeed(
+  events: Array<{
+    id: string;
+    title: string;
+    category: string;
+    startAt: Date;
+    endAt: Date;
+    location: string | null;
+  }>,
+  calendarName: string,
+): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//ComClass//Calendar//ZH-TW',
+    'CALSCALE:GREGORIAN',
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+  ];
+  const stamp = formatIcsDate(new Date());
+  for (const event of events) {
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${event.id}@comclass`);
+    lines.push(`DTSTAMP:${stamp}`);
+    lines.push(`DTSTART:${formatIcsDate(event.startAt)}`);
+    lines.push(`DTEND:${formatIcsDate(event.endAt)}`);
+    lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
+    if (event.category) lines.push(`CATEGORIES:${escapeIcsText(event.category)}`);
+    if (event.location) lines.push(`LOCATION:${escapeIcsText(event.location)}`);
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return `${lines.join('\r\n')}\r\n`;
+}
 
 function taipeiDateInfo(now = new Date()): { date: string; weekday: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -88,6 +150,8 @@ function scheduleDto(row: typeof courseSchedules.$inferSelect) {
     startTime: normalizedTime(row.startTime),
     endTime: normalizedTime(row.endTime),
     roomLabel: row.roomLabel,
+    sessionType: row.sessionType,
+    sessionTypeLabel: row.sessionTypeLabel,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
@@ -143,6 +207,114 @@ async function canViewCourse(
       ),
     );
   return Boolean(rows[0]);
+}
+
+async function assertScheduleNoConflict(
+  tx: TenantTransaction,
+  auth: AuthClaims,
+  input: {
+    courseId: string;
+    weekday: number;
+    periodNo: number;
+    roomLabel?: string | null;
+    allowConflict?: boolean;
+    excludeScheduleId?: string;
+  },
+): Promise<void> {
+  if (input.allowConflict) return;
+  const targetCourseRows = await tx
+    .select({ id: courses.id, createdBy: courses.createdBy })
+    .from(courses)
+    .where(and(eq(courses.orgId, auth.orgId), eq(courses.id, input.courseId)));
+  const targetCourse = targetCourseRows[0];
+  const targetTeacherRows = await tx
+    .select({ userId: courseEnrollments.userId })
+    .from(courseEnrollments)
+    .where(
+      and(
+        eq(courseEnrollments.courseId, input.courseId),
+        inArray(courseEnrollments.courseRole, ['teacher', 'co_teacher']),
+      ),
+    );
+  const teacherIds = new Set(targetTeacherRows.map((row) => row.userId));
+  if (teacherIds.size === 0 && targetCourse?.createdBy) {
+    teacherIds.add(targetCourse.createdBy);
+  }
+  const teacherCourseIds = new Set<string>();
+  if (teacherIds.size > 0) {
+    const teacherIdList = [...teacherIds];
+    const orgCourses = await tx
+      .select({ id: courses.id, createdBy: courses.createdBy })
+      .from(courses)
+      .where(eq(courses.orgId, auth.orgId));
+    for (const course of orgCourses) {
+      if (course.id !== input.courseId && teacherIds.has(course.createdBy)) {
+        teacherCourseIds.add(course.id);
+      }
+    }
+    const taughtRows = await tx
+      .select({ courseId: courseEnrollments.courseId })
+      .from(courseEnrollments)
+      .where(
+        and(
+          inArray(courseEnrollments.userId, teacherIdList),
+          inArray(courseEnrollments.courseRole, ['teacher', 'co_teacher']),
+        ),
+      );
+    for (const row of taughtRows) {
+      if (row.courseId !== input.courseId) teacherCourseIds.add(row.courseId);
+    }
+  }
+
+  if (teacherCourseIds.size > 0) {
+    const conditions: SQL[] = [
+      inArray(courseSchedules.courseId, [...teacherCourseIds]),
+      eq(courseSchedules.weekday, input.weekday),
+      eq(courseSchedules.periodNo, input.periodNo),
+    ];
+    if (input.excludeScheduleId) {
+      conditions.push(ne(courseSchedules.id, input.excludeScheduleId));
+    }
+    const conflict = await tx
+      .select({ id: courseSchedules.id })
+      .from(courseSchedules)
+      .where(and(...conditions))
+      .limit(1);
+    if (conflict[0]) {
+      throw new AppError(
+        'CONFLICT',
+        '同一教師在這個時段已有其他課表；如需合班，請勾選允許衝突',
+        409,
+        { conflictType: 'teacher' },
+      );
+    }
+  }
+
+  const room = input.roomLabel?.trim();
+  if (room) {
+    const conditions: SQL[] = [
+      eq(courseSchedules.weekday, input.weekday),
+      eq(courseSchedules.periodNo, input.periodNo),
+      eq(courseSchedules.roomLabel, room),
+      ne(courseSchedules.courseId, input.courseId),
+    ];
+    if (input.excludeScheduleId) {
+      conditions.push(ne(courseSchedules.id, input.excludeScheduleId));
+    }
+    const conflict = await tx
+      .select({ id: courseSchedules.id })
+      .from(courseSchedules)
+      .where(and(...conditions))
+      .limit(1);
+    if (conflict[0]) {
+      throw new AppError(
+        'CONFLICT',
+        '這個專科教室在該時段已有其他課表；如需合班，請勾選允許衝突',
+        409,
+        { conflictType: 'room' },
+      );
+    }
+  }
 }
 
 async function writeSettingsAudit(
@@ -543,6 +715,204 @@ export function registerM78Routes(
     return reply.send(UpcomingScheduleResponseSchema.parse(result));
   });
 
+  app.get('/api/v1/schedules/week', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const parsedQuery = WeekScheduleQuerySchema.safeParse(request.query);
+    if (!parsedQuery.success) {
+      return reply.status(400).send(createApiError('VALIDATION_ERROR', '週課表查詢參數錯誤', request.id));
+    }
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const scheduleRows = await tx
+          .select()
+          .from(courseSchedules)
+          .orderBy(asc(courseSchedules.weekday), asc(courseSchedules.periodNo));
+        const courseRows = await tx.select().from(courses);
+        const courseMap = new Map(courseRows.map((row) => [row.id, row]));
+        const enrollmentRows = await tx
+          .select({ courseId: courseEnrollments.courseId, courseRole: courseEnrollments.courseRole })
+          .from(courseEnrollments)
+          .where(eq(courseEnrollments.userId, auth.sub));
+        const teacherIds = new Set(
+          enrollmentRows.filter((row) => row.courseRole !== 'student').map((row) => row.courseId),
+        );
+        const studentIds = new Set(
+          enrollmentRows.filter((row) => row.courseRole === 'student').map((row) => row.courseId),
+        );
+        const visible = (courseId: string) => {
+          const course = courseMap.get(courseId);
+          if (!course || course.archivedAt) return false;
+          if (auth.role === 'org_admin' || auth.role === 'super_admin') return true;
+          if (auth.role === 'teacher') return course.createdBy === auth.sub || teacherIds.has(courseId);
+          if (auth.role === 'student') return studentIds.has(courseId);
+          return false;
+        };
+        if (parsedQuery.data.courseId && !visible(parsedQuery.data.courseId)) {
+          throw new AppError('FORBIDDEN', '您無權檢視這個班級的課表', 403);
+        }
+        const filtered = scheduleRows.filter(
+          (row) =>
+            visible(row.courseId) &&
+            (parsedQuery.data.weekday === undefined || row.weekday === parsedQuery.data.weekday) &&
+            (parsedQuery.data.courseId === undefined || row.courseId === parsedQuery.data.courseId),
+        );
+        const lessonIds = [
+          ...new Set(
+            filtered
+              .map((row) => row.defaultLessonId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ];
+        const lessonRows = lessonIds.length
+          ? await tx
+              .select({ id: lessons.id, title: lessons.title })
+              .from(lessons)
+              .where(inArray(lessons.id, lessonIds))
+          : [];
+        const lessonMap = new Map(lessonRows.map((row) => [row.id, row.title]));
+        const teacherIdSet = new Set<string>();
+        for (const row of filtered) {
+          if (row.createdBy) teacherIdSet.add(row.createdBy);
+          const course = courseMap.get(row.courseId);
+          if (course) teacherIdSet.add(course.createdBy);
+        }
+        const teacherRows = teacherIdSet.size
+          ? await tx
+              .select({ id: users.id, displayName: users.displayName })
+              .from(users)
+              .where(inArray(users.id, [...teacherIdSet]))
+          : [];
+        const teacherMap = new Map(teacherRows.map((row) => [row.id, row.displayName]));
+        const prefRows = await tx
+          .select()
+          .from(userCourseVisualPrefs)
+          .where(eq(userCourseVisualPrefs.userId, auth.sub));
+        const prefMap = new Map(prefRows.map((row) => [row.courseId, row]));
+        const prefs = prefRows.map((row) =>
+          CourseVisualPrefSchema.parse({
+            courseId: row.courseId,
+            colorKey: row.colorKey,
+            memoLabel: row.memoLabel,
+            updatedAt: row.updatedAt.toISOString(),
+          }),
+        );
+        const items = filtered.map((row) => {
+          const course = courseMap.get(row.courseId)!;
+          const pref = prefMap.get(row.courseId);
+          return {
+            ...scheduleDto(row),
+            courseName: course.name,
+            subject: course.subject,
+            gradeBand: course.gradeBand,
+            teacherDisplayName:
+              teacherMap.get(row.createdBy ?? '') ??
+              teacherMap.get(course.createdBy) ??
+              '授課教師',
+            lessonTitle: row.defaultLessonId ? lessonMap.get(row.defaultLessonId) ?? null : null,
+            courseColorKey: pref?.colorKey ?? null,
+            courseMemoLabel: pref?.memoLabel ?? null,
+          };
+        });
+        return { items, prefs };
+      },
+    );
+    return reply.send(WeekScheduleResponseSchema.parse(result));
+  });
+
+  app.get('/api/v1/me/course-visual-prefs', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const result = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(userCourseVisualPrefs)
+          .where(eq(userCourseVisualPrefs.userId, auth.sub));
+        return {
+          prefs: rows.map((row) =>
+            CourseVisualPrefSchema.parse({
+              courseId: row.courseId,
+              colorKey: row.colorKey,
+              memoLabel: row.memoLabel,
+              updatedAt: row.updatedAt.toISOString(),
+            }),
+          ),
+        };
+      },
+    );
+    return reply.send(CourseVisualPrefsResponseSchema.parse(result));
+  });
+
+  app.put(
+    '/api/v1/courses/:id/visual-prefs',
+    { schema: { body: UpdateCourseVisualPrefSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      const params = ParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.status(400).send(createApiError('VALIDATION_ERROR', '班級 ID 格式錯誤', request.id));
+      }
+      const body = request.body as UpdateCourseVisualPrefInput;
+      const pref = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const course = (await tx.select().from(courses).where(eq(courses.id, params.data.id)))[0];
+          if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
+          if (!(await canViewCourse(tx, auth, course))) {
+            throw new AppError('FORBIDDEN', '您不是這個班級的成員', 403);
+          }
+          const existing = (
+            await tx
+              .select()
+              .from(userCourseVisualPrefs)
+              .where(
+                and(
+                  eq(userCourseVisualPrefs.userId, auth.sub),
+                  eq(userCourseVisualPrefs.courseId, course.id),
+                ),
+              )
+          )[0];
+          let row = existing;
+          if (existing) {
+            const updated = await tx
+              .update(userCourseVisualPrefs)
+              .set({
+                colorKey: body.colorKey ?? existing.colorKey,
+                memoLabel: body.memoLabel === undefined ? existing.memoLabel : body.memoLabel,
+                updatedAt: new Date(),
+              })
+              .where(eq(userCourseVisualPrefs.id, existing.id))
+              .returning();
+            row = updated[0]!;
+          } else {
+            const inserted = await tx
+              .insert(userCourseVisualPrefs)
+              .values({
+                orgId: auth.orgId,
+                userId: auth.sub,
+                courseId: course.id,
+                colorKey: body.colorKey ?? 'emerald',
+                memoLabel: body.memoLabel ?? null,
+              })
+              .returning();
+            row = inserted[0]!;
+          }
+          return CourseVisualPrefSchema.parse({
+            courseId: row.courseId,
+            colorKey: row.colorKey,
+            memoLabel: row.memoLabel,
+            updatedAt: row.updatedAt.toISOString(),
+          });
+        },
+      );
+      return reply.send(pref);
+    },
+  );
+
   app.get('/api/v1/courses/:id/schedules', async (request, reply) => {
     const auth = await requireAuth(request, deps.jwtSecret);
     const params = ParamsSchema.safeParse(request.params);
@@ -575,6 +945,13 @@ export function registerM78Routes(
           const lesson = (await tx.select().from(lessons).where(eq(lessons.id, body.defaultLessonId)))[0];
           if (!lesson) throw new AppError('NOT_FOUND', '找不到預設教案', 404);
         }
+        await assertScheduleNoConflict(tx, auth, {
+          courseId: course.id,
+          weekday: body.weekday,
+          periodNo: body.periodNo,
+          roomLabel: body.roomLabel,
+          allowConflict: body.allowConflict,
+        });
         const inserted = await tx
           .insert(courseSchedules)
           .values({
@@ -586,16 +963,152 @@ export function registerM78Routes(
             startTime: body.startTime,
             endTime: body.endTime,
             roomLabel: body.roomLabel || null,
+            sessionType: body.sessionType,
+            sessionTypeLabel: body.sessionTypeLabel ?? null,
             createdBy: auth.sub,
           })
           .returning();
+        await writeSettingsAudit(tx, auth, 'schedule.created', 'course_schedule', inserted[0]!.id, {
+          courseId: course.id,
+          weekday: body.weekday,
+          periodNo: body.periodNo,
+          allowConflict: body.allowConflict ?? false,
+        });
         return inserted[0]!;
       });
       return reply.status(201).send(scheduleDto(created));
     } catch (error) {
-      if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409);
+      if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409, { conflictType: 'course' });
       throw error;
     }
+  });
+
+  app.patch(
+    '/api/v1/courses/:id/schedules/:scheduleId',
+    { schema: { body: UpdateCourseScheduleSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireTeacher(auth);
+      const params = ScheduleParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.status(400).send(createApiError('VALIDATION_ERROR', '課表 ID 格式錯誤', request.id));
+      }
+      const body = request.body as UpdateCourseScheduleInput;
+      try {
+        const updated = await withTenantContext(
+          deps.db,
+          { orgId: auth.orgId, userId: auth.sub },
+          async (tx) => {
+            const course = (await tx.select().from(courses).where(eq(courses.id, params.data.id)))[0];
+            if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
+            if (!(await canManageCourse(tx, auth, course))) {
+              throw new AppError('FORBIDDEN', '僅班級教師或機構管理員可安排課表', 403);
+            }
+            const existing = (
+              await tx
+                .select()
+                .from(courseSchedules)
+                .where(
+                  and(
+                    eq(courseSchedules.id, params.data.scheduleId),
+                    eq(courseSchedules.courseId, course.id),
+                  ),
+                )
+            )[0];
+            if (!existing) throw new AppError('NOT_FOUND', '找不到課表', 404);
+            const nextWeekday = body.weekday ?? existing.weekday;
+            const nextPeriodNo = body.periodNo ?? existing.periodNo;
+            const nextStartTime = body.startTime ?? normalizedTime(existing.startTime);
+            const nextEndTime = body.endTime ?? normalizedTime(existing.endTime);
+            if (nextEndTime <= nextStartTime) {
+              throw new AppError('VALIDATION_ERROR', '結束時間需晚於開始時間', 400);
+            }
+            const nextDefaultLessonId =
+              body.defaultLessonId === undefined ? existing.defaultLessonId : body.defaultLessonId;
+            if (nextDefaultLessonId) {
+              const lesson = (
+                await tx.select().from(lessons).where(eq(lessons.id, nextDefaultLessonId))
+              )[0];
+              if (!lesson) throw new AppError('NOT_FOUND', '找不到預設教案', 404);
+            }
+            const nextRoomLabel =
+              body.roomLabel === undefined ? existing.roomLabel : body.roomLabel || null;
+            await assertScheduleNoConflict(tx, auth, {
+              courseId: course.id,
+              weekday: nextWeekday,
+              periodNo: nextPeriodNo,
+              roomLabel: nextRoomLabel,
+              allowConflict: body.allowConflict,
+              excludeScheduleId: existing.id,
+            });
+            const rows = await tx
+              .update(courseSchedules)
+              .set({
+                defaultLessonId: nextDefaultLessonId,
+                weekday: nextWeekday,
+                periodNo: nextPeriodNo,
+                startTime: nextStartTime,
+                endTime: nextEndTime,
+                roomLabel: nextRoomLabel,
+                sessionType: body.sessionType ?? existing.sessionType,
+                sessionTypeLabel:
+                  body.sessionTypeLabel === undefined
+                    ? existing.sessionTypeLabel
+                    : body.sessionTypeLabel,
+                updatedAt: new Date(),
+              })
+              .where(eq(courseSchedules.id, existing.id))
+              .returning();
+            await writeSettingsAudit(tx, auth, 'schedule.updated', 'course_schedule', existing.id, {
+              courseId: course.id,
+              weekday: nextWeekday,
+              periodNo: nextPeriodNo,
+              allowConflict: body.allowConflict ?? false,
+            });
+            return rows[0]!;
+          },
+        );
+        return reply.send(scheduleDto(updated));
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new AppError('CONFLICT', '這個時段已有課表', 409, { conflictType: 'course' });
+        throw error;
+      }
+    },
+  );
+
+  app.delete('/api/v1/courses/:id/schedules/:scheduleId', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const params = ScheduleParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply.status(400).send(createApiError('VALIDATION_ERROR', '課表 ID 格式錯誤', request.id));
+    }
+    const deleted = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const course = (await tx.select().from(courses).where(eq(courses.id, params.data.id)))[0];
+        if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
+        if (!(await canManageCourse(tx, auth, course))) {
+          throw new AppError('FORBIDDEN', '僅班級教師或機構管理員可安排課表', 403);
+        }
+        const rows = await tx
+          .delete(courseSchedules)
+          .where(
+            and(
+              eq(courseSchedules.id, params.data.scheduleId),
+              eq(courseSchedules.courseId, course.id),
+            ),
+          )
+          .returning({ id: courseSchedules.id });
+        if (!rows[0]) throw new AppError('NOT_FOUND', '找不到課表', 404);
+        await writeSettingsAudit(tx, auth, 'schedule.deleted', 'course_schedule', rows[0].id, {
+          courseId: course.id,
+        });
+        return rows[0];
+      },
+    );
+    return reply.send({ id: deleted.id });
   });
 
   app.get('/api/v1/public/calendar', async (request, reply) => {
@@ -682,6 +1195,156 @@ export function registerM78Routes(
       return inserted[0]!;
     });
     return reply.status(201).send(calendarDto(created));
+  });
+
+  app.get('/api/v1/public/calendar/feed.ics', async (request, reply) => {
+    const range = resolveCalendarRange(request.query, request.id, reply);
+    if (!range) return reply;
+    const rows = await deps.db
+      .select({
+        id: schoolCalendarEvents.id,
+        title: schoolCalendarEvents.title,
+        category: schoolCalendarEvents.category,
+        startAt: schoolCalendarEvents.startAt,
+        endAt: schoolCalendarEvents.endAt,
+        location: schoolCalendarEvents.location,
+      })
+      .from(schoolCalendarEvents)
+      .where(
+        and(
+          eq(schoolCalendarEvents.visibility, 'public'),
+          gte(schoolCalendarEvents.endAt, range.from),
+          lte(schoolCalendarEvents.startAt, range.to),
+        ),
+      )
+      .orderBy(asc(schoolCalendarEvents.startAt));
+    const ics = buildIcsFeed(rows, 'ComClass 公開行事曆');
+    return reply
+      .header('Content-Type', 'text/calendar; charset=utf-8')
+      .header('Content-Disposition', 'inline; filename="comclass-public-calendar.ics"')
+      .send(ics);
+  });
+
+  app.get('/api/v1/calendar/feed.ics', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const range = resolveCalendarRange(request.query, request.id, reply);
+    if (!range) return reply;
+    const rows = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      (tx) =>
+        tx
+          .select({
+            id: schoolCalendarEvents.id,
+            title: schoolCalendarEvents.title,
+            category: schoolCalendarEvents.category,
+            startAt: schoolCalendarEvents.startAt,
+            endAt: schoolCalendarEvents.endAt,
+            location: schoolCalendarEvents.location,
+          })
+          .from(schoolCalendarEvents)
+          .where(
+            and(
+              eq(schoolCalendarEvents.orgId, auth.orgId),
+              gte(schoolCalendarEvents.endAt, range.from),
+              lte(schoolCalendarEvents.startAt, range.to),
+            ),
+          )
+          .orderBy(asc(schoolCalendarEvents.startAt)),
+    );
+    const ics = buildIcsFeed(rows, 'ComClass 校內行事曆');
+    return reply
+      .header('Content-Type', 'text/calendar; charset=utf-8')
+      .header('Content-Disposition', 'inline; filename="comclass-calendar.ics"')
+      .send(ics);
+  });
+
+  app.patch(
+    '/api/v1/calendar/events/:id',
+    { schema: { body: UpdateCalendarEventSchema } },
+    async (request, reply) => {
+      const auth = await requireAuth(request, deps.jwtSecret);
+      requireOrgAdmin(auth);
+      const params = ParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.status(400).send(createApiError('VALIDATION_ERROR', '行事曆事件 ID 格式錯誤', request.id));
+      }
+      const body = request.body as UpdateCalendarEventInput;
+      const updated = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const existing = (
+            await tx
+              .select()
+              .from(schoolCalendarEvents)
+              .where(
+                and(
+                  eq(schoolCalendarEvents.id, params.data.id),
+                  eq(schoolCalendarEvents.orgId, auth.orgId),
+                ),
+              )
+          )[0];
+          if (!existing) throw new AppError('NOT_FOUND', '找不到行事曆事件', 404);
+          const nextStartAt = body.startAt ? new Date(body.startAt) : existing.startAt;
+          const nextEndAt = body.endAt ? new Date(body.endAt) : existing.endAt;
+          if (nextEndAt.getTime() < nextStartAt.getTime()) {
+            throw new AppError('VALIDATION_ERROR', '結束時間不可早於開始時間', 400);
+          }
+          const rows = await tx
+            .update(schoolCalendarEvents)
+            .set({
+              title: body.title ?? existing.title,
+              category: body.category ?? existing.category,
+              startAt: nextStartAt,
+              endAt: nextEndAt,
+              visibility: body.visibility ?? existing.visibility,
+              location: body.location === undefined ? existing.location : body.location,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(schoolCalendarEvents.id, existing.id),
+                eq(schoolCalendarEvents.orgId, auth.orgId),
+              ),
+            )
+            .returning();
+          await writeSettingsAudit(tx, auth, 'calendar.event.updated', 'school_calendar_event', existing.id, {
+            visibility: rows[0]!.visibility,
+          });
+          return rows[0]!;
+        },
+      );
+      return reply.send(calendarDto(updated));
+    },
+  );
+
+  app.delete('/api/v1/calendar/events/:id', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireOrgAdmin(auth);
+    const params = ParamsSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply.status(400).send(createApiError('VALIDATION_ERROR', '行事曆事件 ID 格式錯誤', request.id));
+    }
+    const deleted = await withTenantContext(
+      deps.db,
+      { orgId: auth.orgId, userId: auth.sub },
+      async (tx) => {
+        const rows = await tx
+          .delete(schoolCalendarEvents)
+          .where(
+            and(
+              eq(schoolCalendarEvents.id, params.data.id),
+              eq(schoolCalendarEvents.orgId, auth.orgId),
+            ),
+          )
+          .returning({ id: schoolCalendarEvents.id });
+        if (!rows[0]) throw new AppError('NOT_FOUND', '找不到行事曆事件', 404);
+        await writeSettingsAudit(tx, auth, 'calendar.event.deleted', 'school_calendar_event', rows[0].id, {});
+        return rows[0];
+      },
+    );
+    return reply.send({ id: deleted.id });
   });
 
   app.get('/api/v1/admin/module-flags', async (request, reply) => {
@@ -778,7 +1441,10 @@ export function registerM78Routes(
       if (!course) throw new AppError('NOT_FOUND', '找不到班級', 404);
       if (!(await canManageCourse(tx, auth, course))) throw new AppError('FORBIDDEN', '僅班級教師或機構管理員可調整模組', 403);
       const defaultModuleFlags = await readOrgDefaultFlags(tx, auth.orgId);
-      const currentPatch = (await readCourseFlags(tx, auth.orgId, course.id)) ?? {};
+      const currentPatch = { ...((await readCourseFlags(tx, auth.orgId, course.id)) ?? {}) };
+      for (const key of body.resetKeys ?? []) {
+        delete currentPatch[key];
+      }
       const nextPatch = ModuleFlagsPatchSchema.parse({ ...currentPatch, ...body.moduleFlags });
       const existing = await tx
         .select({ id: moduleFlags.id })
@@ -790,12 +1456,17 @@ export function registerM78Routes(
             eq(moduleFlags.courseId, course.id),
           ),
         );
+      const hasOverrides = Object.keys(nextPatch).length > 0;
       if (existing[0]) {
-        await tx
-          .update(moduleFlags)
-          .set({ flags: nextPatch, updatedBy: auth.sub, updatedAt: new Date() })
-          .where(eq(moduleFlags.id, existing[0].id));
-      } else {
+        if (hasOverrides) {
+          await tx
+            .update(moduleFlags)
+            .set({ flags: nextPatch, updatedBy: auth.sub, updatedAt: new Date() })
+            .where(eq(moduleFlags.id, existing[0].id));
+        } else {
+          await tx.delete(moduleFlags).where(eq(moduleFlags.id, existing[0].id));
+        }
+      } else if (hasOverrides) {
         await tx.insert(moduleFlags).values({
           orgId: auth.orgId,
           scope: 'course',
@@ -804,8 +1475,11 @@ export function registerM78Routes(
           updatedBy: auth.sub,
         });
       }
-      await writeSettingsAudit(tx, auth, 'module_flags.course.updated', 'course', course.id, { flags: nextPatch });
-      const courseModuleFlags = nextPatch;
+      await writeSettingsAudit(tx, auth, 'module_flags.course.updated', 'course', course.id, {
+        flags: nextPatch,
+        resetKeys: body.resetKeys ?? [],
+      });
+      const courseModuleFlags = hasOverrides ? nextPatch : null;
       const effectiveModuleFlags = ModuleFlagsSchema.parse({
         ...defaultModuleFlags,
         ...nextPatch,

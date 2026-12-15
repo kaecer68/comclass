@@ -28,6 +28,7 @@ import {
 import type { WhiteboardStateStore } from './whiteboard-store.js';
 import type { WhiteboardAuthorizer } from './whiteboard-server.js';
 import { createWhiteboardMetrics } from './whiteboard-server.js';
+import { attachCommunitySocket, type CommunityRealtimeDeps } from './community-ws.js';
 
 export { InMemoryEventBus, RedisEventBus } from './pubsub.js';
 export type { EventBus, RoomStateBroadcast } from './pubsub.js';
@@ -87,6 +88,7 @@ export interface RealtimeDeps {
   whiteboardStore?: WhiteboardStateStore;
   whiteboardRedisUrl?: string;
   authorizeWhiteboardDocument: WhiteboardAuthorizer;
+  community?: CommunityRealtimeDeps;
 }
 
 interface Connection {
@@ -345,6 +347,18 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
     );
 
     scope.get(
+      '/ws/community/:groupId',
+      { websocket: true },
+      (socket, request) => {
+        if (!deps.community) {
+          socket.close(4404, 'Community disabled');
+          return;
+        }
+        void attachCommunitySocket(socket, request, deps.community);
+      },
+    );
+
+    scope.get(
       '/ws/sessions/:sessionId',
       { websocket: true },
       async (socket, request) => {
@@ -550,6 +564,7 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
   });
 
   app.addHook('onClose', async () => {
+    await deps.community?.eventBus.close().catch(() => undefined);
     for (const renewal of leaseRenewals.values()) clearInterval(renewal);
     leaseRenewals.clear();
     leaseFailures.clear();

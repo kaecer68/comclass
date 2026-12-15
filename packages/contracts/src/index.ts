@@ -11,3 +11,4 @@ export * from './m7-8.js';
 export * from './ai-llm.js';
 export * from './m8a.js';
 export * from './m8a-prompts.js';
+export * from './community.js';
