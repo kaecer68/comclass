@@ -51,3 +51,42 @@
 - E2E 未啟動 worker 容器，匯出產檔由 Slice 1 worker 測試覆蓋，前端下載流程由 RTL mock 測試覆蓋。
 - H2 跨學期圖表與教育部摘要 v1 官方欄位對齊列後續切片。
 - 本地測試 DB 非空時，既有 API 測試會持續累積 organization，長期可能再次拖慢 `retention.test.ts`；CI 全新 DB 不受影響。
+
+---
+
+## 生產部署與煙測紀錄（2026-12-15 13:01–13:10 UTC）
+
+### 1. Squash Merge 與部署
+- **PR #127** Squash Merge 至 `main`，squash commit **`368c048451b2c96b5fb29132746904a3b69b8dbf`**（含 DCO `Signed-off-by: ComClass Dev <dev@comclass.local>`）；遠端 `feat/m8a-portfolio` 已刪除。
+- **Mac Mini**（透過 Tailscale `100.65.194.77`）：`git pull --ff-only origin main` → HEAD `368c048`。
+- 以 `docker compose run --rm migrate` 套用 `0030_m8a_portfolio_artifacts.sql`；`schema_migrations` 前三列：`0030_m8a_portfolio_artifacts.sql`、`0029_m7_8_r2_classrooms.sql`、`0028_m7_8_r1_audit_lookup.sql`。
+- `deploy-local.sh` 重建 api／realtime／worker／web，Caddy 重啟；全容器 Healthy（api-1、realtime-1/2、web-1、caddy-1、postgres-1、redis-1、garage-1；worker-1 Up）。
+- 套用 `docs/seed/ai-registry.sql`（idempotent，`INSERT 0 3`：`tutor_socratic`、`portfolio_draft`、`parent_digest`，MiniMax-M3.1-Flash junior–high approved；國小 fail closed）。
+
+### 2. 三層生產驗證
+- ① `https://comclass.goluck.uk/` 首頁 **200**；主入口 `/assets/index-DQBIiESQ.js` **200（112,302 bytes ≈ 112.30 KB）**。
+- ② 未登入 `GET /api/v1/parent/reports?studentUserId=…` → **401**；demo-teacher 登入（role=teacher）`GET /api/v1/sessions/8dcd81a8-419d-4616-905c-96f8e210194b/artifacts` → **200**（部署初 `[]`）；demo-admin（role=org_admin）`GET /api/v1/admin/portfolios/overview` → **200**（smoke 後 totals `{draft:0, teacherApproved:0, published:3}`）；demo-teacher 呼叫 overview 回 403（設計：僅機構管理員）。
+- ③ `comclass-api-1`／`realtime-1`／`realtime-2`／`worker-1` 日誌 grep error/fatal/unhandled：**0 筆**。
+
+### 3. 部署後煙測（Demo org `01940000-0000-7000-8000-00000000d00a`）
+- **Demo 設定變更（如實記錄）**：
+  - 原本 demo org 無 `module_flags` 列（預設 `portfolio_draft=false`、`parent_digest=false`）；以 `demo-admin` `PATCH /api/v1/admin/module-flags` 開啟 `portfolio_draft: true`、`parent_digest: true`。
+  - Demo 課堂 `8dcd81a8-419d-4616-905c-96f8e210194b` 由 live 結束（`ended_at = 2026-12-15T13:08:05.177Z`）；3 個 artifacts 已核准並發布（`parent_report` 教師設定 `transparencyHidden=true`）。
+- **3 分鐘 SLA 實計（a/b）**：
+  - 呼叫 `POST /api/v1/sessions/8dcd81a8-419d-4616-905c-96f8e210194b/end` → 200；**1.39 秒**後 `GET /artifacts` 即可見 3 筆 draft（Demo 學生：`portfolio_draft`、`rubric_assessment`、`parent_report`）。
+  - SQL：`max(created_at) - ended_at = 0.043 秒`；`started→可見 ≤ 180 秒`（遠低於門檻）。
+  - `generation_mode = template_fallback`（`ai_audit_events.reason = no_approved_model:elementary`）：demo 教案學段為「國小」，依核可決策 registry junior–high fail closed，僅模板產出（非錯誤）。
+- **PDF／MOE／image_pack 真轉檔（c，portfolio_draft `bfb85857-4bba-4cb4-9ab8-425d13d46af1`）**：
+  - 匯出請求 202；輪詢 `GET /artifacts/:id/exports` → 三種格式皆 **ready**。
+  - `pdf`：下載 200、**42,880 bytes**、檔頭 `%PDF-`。
+  - `moe_summary`：ZIP 33,500 bytes，entries `['summary.json','summary.pdf']`；`summary.json` version `moe-summary-v0`、`basicInfo.displayName = Demo 學生`；`summary.pdf` 檔頭 `%PDF-`。
+  - `image_pack`：ZIP 242 bytes，entries `['manifest.json']`，`items` 0 筆（本堂無代表作品素材）。
+- **published-only 抽測（d）**：
+  - 發布前：demo-parent `GET /api/v1/parent/reports?studentUserId=…d00d` → 200 `items: []`；demo-student `GET /api/v1/me/portfolio` → 200 `items: []`。
+  - 教師 PATCH `parent_report` `{transparencyHidden:true}` → 200；三類 artifacts `approve → publish` 皆 200/200（status `published`）。
+  - 發布後：parent reports 200 `items: 1`，`transparency` 鍵不存在、`weekTheme = DEMO 公開課：現在要做什麼`、`childDisplayName = Demo 學生`；student `/me/portfolio` 200 `items: 1`、`rubric` 非空。
+
+### 4. 未解風險（部署後）
+- Demo 教案為國小學段，實際 AI 加值為 fail closed 模板；需國中／高中教案＋LLM 才走 `generation_mode='ai'`（M6 同政策）。
+- 煙測已將 demo 課堂結束並發布 3 筆 artifacts／產生 3 個匯出檔（demo 資料變更，已如實記錄）。
+- `feat/m8a-portfolio` 本地分支與 R2/M8A 殘留 worktree 將於收尾清理（只清本次建立者）。
