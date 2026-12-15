@@ -8,6 +8,8 @@ function makeFixtureState(): InternalRoomState {
     sessionId: '0193f000-0000-7000-8000-000000000010',
     orgId: '0193f000-0000-7000-8000-000000000101',
     status: 'live',
+    deliveryMode: 'online',
+    auditPolicy: 'code_required',
     version: 1,
     activeBlockId: 'b1',
     blocks: [
@@ -170,6 +172,15 @@ describe('projectStateForRole (Privacy-by-Default)', () => {
     expect(JSON.stringify(obsView)).not.toContain('correctIndexes');
     expect(JSON.stringify(obsView)).not.toContain('acceptedAnswers');
     expect(obsView.activeBlock?.teacherOnlyNotes).toBeUndefined();
+    expect(obsView.deliveryMode).toBe('online');
+    expect(obsView.auditPolicy).toBe('code_required');
+    expect(obsView.joinCode).toBeUndefined();
+    expect(obsView.pairingCode).toBeUndefined();
+    expect(obsView.submissions).toBeUndefined();
+    expect(obsView.mySubmission).toBeUndefined();
+    expect(obsView.fieldTask).toBeUndefined();
+    expect(obsView.fieldAssets).toBeUndefined();
+    expect(obsView.participants.every((p) => p.displayName === p.anonAlias)).toBe(true);
 
     const studentView = projectStateForRole(state, state.participants.stu1!);
     expect(JSON.stringify(studentView.activeBlock)).not.toContain('correctIndex');

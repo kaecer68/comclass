@@ -10,6 +10,8 @@ function makeState(): ProjectedRoomState {
     sessionId: 's1',
     viewerRole: 'lead',
     status: 'live',
+    deliveryMode: 'general',
+    auditPolicy: 'enrolled_only',
     version: 1,
     activeBlockId: 'b1',
     activeBlock: {

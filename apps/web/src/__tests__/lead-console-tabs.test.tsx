@@ -9,6 +9,8 @@ function makeState(overrides: Partial<ProjectedRoomState> = {}): ProjectedRoomSt
     sessionId: 's1',
     viewerRole: 'lead',
     status: 'live',
+    deliveryMode: 'general',
+    auditPolicy: 'enrolled_only',
     version: 1,
     activeBlockId: 'b1',
     activeBlock: {
@@ -114,11 +116,11 @@ describe('授課畫面分區 tabs', () => {
     }
   });
 
-  it('視訊區放在分區之外，切換分區不會卸載視訊連線', () => {
+  it('視訊區放在分區之外，切換分區不會卸載視訊連線', async () => {
     renderConsole();
 
     // 視訊區不在任何分區面板裡面（避免教材被視訊蓋死，也不會因切分區而重連）
-    const joinButton = screen.getByRole('button', { name: '加入視訊' });
+    const joinButton = await screen.findByRole('button', { name: '加入視訊', hidden: true });
     for (const panel of Array.from(document.querySelectorAll('[role="tabpanel"]'))) {
       expect(panel.contains(joinButton)).toBe(false);
     }
@@ -128,7 +130,23 @@ describe('授課畫面分區 tabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^學生/ }));
 
     // 同一個 DOM 節點，代表元件沒有被卸載重建
-    expect(screen.getByRole('button', { name: '加入視訊' })).toBe(joinButton);
+    expect(screen.getByRole('button', { name: '加入視訊', hidden: true })).toBe(joinButton);
+  });
+
+  it('未加入視訊時不顯示底部視訊精簡列，切到課堂視訊分頁才出現', async () => {
+    renderConsole();
+
+    const section = screen.getByLabelText('課堂視訊精簡列');
+    // 預設停在授課分區：底部視訊區塊不顯示，避免壓住右下角「遠距 N 人」氣泡
+    expect(section).not.toBeVisible();
+    expect(section).toHaveAttribute('hidden');
+
+    // 掛載點仍在 DOM 內（只是隱藏），元件不會被卸載重建
+    await screen.findByRole('button', { name: '加入視訊', hidden: true });
+
+    fireEvent.click(screen.getByRole('tab', { name: /^課堂視訊/ }));
+    expect(section).toBeVisible();
+    expect(section).not.toHaveAttribute('hidden');
   });
 
   it('切換分區不會重置分區內的表單', () => {

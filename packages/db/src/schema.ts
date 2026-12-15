@@ -528,6 +528,10 @@ export const mediaAssets = pgTable(
     originalKey: text('original_key').notNull(),
     s3Key: text('s3_key'),
     origin: text('origin').$type<'whiteboard' | 'field'>().notNull().default('whiteboard'),
+    purpose: text('purpose')
+      .$type<'attachment' | 'whiteboard_export'>()
+      .notNull()
+      .default('attachment'),
     caption: text('caption'),
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),

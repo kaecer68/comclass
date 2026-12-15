@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Library, MessagesSquare, MonitorPlay, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PublicLesson, PublicLiveSession } from '@comclass/contracts';
@@ -84,6 +84,7 @@ const ROLE_LINKS = [
 const PREVIEW_STEP_MS = 3200;
 
 export function LandingPage() {
+  const navigate = useNavigate();
   const { user, loading } = useAuth();
   const installRef = useRef<InstallPromptState | null>(null);
   const [installable, setInstallable] = useState(false);
@@ -98,7 +99,6 @@ export function LandingPage() {
   const [auditCode, setAuditCode] = useState('');
   const [auditError, setAuditError] = useState('');
   const [auditBusy, setAuditBusy] = useState(false);
-  const [auditDone, setAuditDone] = useState(false);
   const [showcase, setShowcase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [showcaseError, setShowcaseError] = useState('');
 
@@ -179,7 +179,16 @@ export function LandingPage() {
     setAuditTarget(session);
     setAuditCode('');
     setAuditError('');
-    setAuditDone(false);
+  }
+
+  function enterAuditRoom(sessionId: string, wsToken: string, anonAlias: string) {
+    // 旁聽憑證使用獨立 sessionStorage key，嚴禁覆蓋登入用的 comclass.token。
+    sessionStorage.setItem(
+      `comclass.audit.${sessionId}`,
+      JSON.stringify({ sessionId, token: wsToken, anonAlias }),
+    );
+    setAuditTarget(null);
+    navigate(`/sessions/${sessionId}/audit`);
   }
 
   async function submitAudit() {
@@ -192,11 +201,7 @@ export function LandingPage() {
         { code: auditCode },
         null,
       );
-      sessionStorage.setItem(
-        `comclass.audit.${auditTarget.sessionId}`,
-        JSON.stringify({ wsToken: joined.wsToken, anonAlias: joined.anonAlias }),
-      );
-      setAuditDone(true);
+      enterAuditRoom(auditTarget.sessionId, joined.wsToken, joined.anonAlias);
     } catch (cause) {
       setAuditError(
         getErrorMessage(cause).includes('旁聽碼')
@@ -218,15 +223,9 @@ export function LandingPage() {
     setAuditBusy(true);
     setAuditCode('');
     setAuditError('');
-    setAuditDone(false);
     try {
       const joined = await apiClient.joinAuditSession(session.sessionId, {}, null);
-      sessionStorage.setItem(
-        `comclass.audit.${session.sessionId}`,
-        JSON.stringify({ wsToken: joined.wsToken, anonAlias: joined.anonAlias }),
-      );
-      setAuditTarget(session);
-      setAuditDone(true);
+      enterAuditRoom(session.sessionId, joined.wsToken, joined.anonAlias);
     } catch {
       setAuditTarget(session);
       setAuditError('目前無法進入這堂課，請稍後再試');
@@ -490,65 +489,29 @@ export function LandingPage() {
       <Modal
         open={auditTarget !== null}
         onClose={() => setAuditTarget(null)}
-        title={auditDone ? '旁聽資格已就緒' : '輸入旁聽課堂代碼'}
-        description={
-          auditDone
-            ? '你已取得這堂課的旁聽資格。'
-            : '旁聽僅限線上即時教學，需要課堂提供旁聽碼。'
-        }
+        title="輸入旁聽碼"
+        description="這堂線上即時課需要 6 位數旁聽碼才能進入旁聽教室。"
       >
         <div className="grid gap-3">
-          {auditDone ? (
-            <>
-              <p role="status" className="text-body text-text-primary">
-                旁聽憑證已就緒，完整線上旁聽教室將於下一階段開放。
-              </p>
-              <p className="text-meta text-text-secondary">
-                想先建立班級、準備教案或查看公開學習資源，可以先登入。
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                >
-                  登入
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setAuditTarget(null)}
-                  className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-control px-5 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                >
-                  關閉
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              {auditTarget?.auditRequired ? (
-                <CodeInput
-                  value={auditCode}
-                  onChange={setAuditCode}
-                  invalid={auditError !== ''}
-                  describedBy={auditError ? 'audit-code-error' : undefined}
-                />
-              ) : null}
-              {auditError ? (
-                <p id="audit-code-error" role="alert" className="text-meta text-accent-warn">
-                  {auditError}
-                </p>
-              ) : null}
-              {auditTarget?.auditRequired ? (
-                <button
-                  type="button"
-                  disabled={auditBusy || auditCode.length !== 6}
-                  onClick={() => void submitAudit()}
-                  className="inline-flex min-h-12 items-center justify-center rounded-control bg-role-student px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {auditBusy ? '驗證中…' : '驗證並進入旁聽'}
-                </button>
-              ) : null}
-            </>
-          )}
+          {auditError ? (
+            <p id="audit-code-error" role="alert" className="text-meta text-accent-warn">
+              {auditError}
+            </p>
+          ) : null}
+          <CodeInput
+            value={auditCode}
+            onChange={setAuditCode}
+            invalid={auditError !== ''}
+            describedBy={auditError ? 'audit-code-error' : undefined}
+          />
+          <button
+            type="button"
+            disabled={auditBusy || auditCode.length !== 6}
+            onClick={() => void submitAudit()}
+            className="inline-flex min-h-12 items-center justify-center rounded-control bg-role-student px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {auditBusy ? '驗證中…' : '驗證並進入旁聽'}
+          </button>
         </div>
       </Modal>
     </div>

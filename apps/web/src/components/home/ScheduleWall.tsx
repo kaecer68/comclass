@@ -10,6 +10,7 @@ import { StatusPill } from '../ui/Chip.js';
 import { EmptyState, ErrorState, Skeleton } from '../ui/StateViews.js';
 import { cx } from '../ui/cx.js';
 import { TodayScheduleCard, sessionStatusTone } from './TodayScheduleCard.js';
+import { RecommendedLessonsPanel } from './RecommendedLessonsPanel.js';
 
 type WallTabId = 'today' | 'ai' | 'rooms';
 
@@ -126,12 +127,7 @@ export function ScheduleWall({
           <TodayScheduleCard role={role} onEnterSession={onEnterSession} />
         ) : null}
 
-        {active === 'ai' ? (
-          <EmptyState
-            title="目前沒有推薦課程"
-            description="AI 推薦會依你的學習歷程整理適合的公開課，現在還沒有可推薦的課程。"
-          />
-        ) : null}
+        {active === 'ai' ? <RecommendedLessonsPanel /> : null}
 
         {active === 'rooms' ? (
           <>

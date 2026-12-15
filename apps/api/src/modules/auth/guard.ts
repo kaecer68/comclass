@@ -37,10 +37,10 @@ export async function requireSessionAuth(
   request: FastifyRequest,
   jwtSecret: string,
   sessionId?: string,
-  options: { allowUserToken?: boolean } = {},
+  options: { allowUserToken?: boolean; allowObserver?: boolean } = {},
 ): Promise<AuthClaims> {
   const auth = await verifyBearer(request, jwtSecret);
-  if (auth.nodeRole === 'observer') {
+  if (auth.nodeRole === 'observer' && !options.allowObserver) {
     throw new AppError('FORBIDDEN', '旁聽憑證不可存取此課堂 API', 403);
   }
   if (auth.sessionId) {

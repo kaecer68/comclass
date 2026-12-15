@@ -1,10 +1,14 @@
 import * as Y from 'yjs';
 import { describe, expect, it } from 'vitest';
 import {
+  addWhiteboardPage,
   applyWhiteboardElements,
   createWhiteboardDoc,
+  getActiveWhiteboardPageId,
+  listWhiteboardPages,
   readWhiteboardState,
   reorderWhiteboardElements,
+  setActiveWhiteboardPageId,
   type WhiteboardElement,
 } from '../index.js';
 
@@ -103,5 +107,29 @@ describe('whiteboard yjs adapter', () => {
     expect([xA, xB]).toContain(xA);
     expect([0, 10, 20]).toContain(xA);
     expect(xA).toBe(xB);
+  });
+
+  it('supports multi-page boards with synced active page and isolated elements', () => {
+    const docA = createWhiteboardDoc([element('p1-shape', 1)]);
+    const docB = createWhiteboardDoc();
+
+    expect(listWhiteboardPages(docA)).toEqual([{ id: 'page-1', title: '第 1 頁' }]);
+    expect(getActiveWhiteboardPageId(docA)).toBe('page-1');
+
+    const page2 = addWhiteboardPage(docA);
+    expect(page2).toEqual({ id: 'page-2', title: '第 2 頁' });
+    applyWhiteboardElements(docA, [element('p2-shape', 2)], page2.id);
+    reorderWhiteboardElements(docA, ['p2-shape'], page2.id);
+    setActiveWhiteboardPageId(docA, page2.id);
+
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+    expect(listWhiteboardPages(docB).map((page) => page.id)).toEqual(['page-1', 'page-2']);
+    expect(getActiveWhiteboardPageId(docB)).toBe('page-2');
+    expect(readWhiteboardState(docB, 'page-1').elements.map((item) => item.id)).toEqual([
+      'p1-shape',
+    ]);
+    expect(readWhiteboardState(docB, 'page-2').elements.map((item) => item.id)).toEqual([
+      'p2-shape',
+    ]);
   });
 });

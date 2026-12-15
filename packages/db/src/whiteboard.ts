@@ -1,5 +1,6 @@
 import { asc, eq } from 'drizzle-orm';
 import {
+  SESSION_WHITEBOARD_BLOCK_ID,
   buildWhiteboardDocumentName,
   getWhiteboardDocumentAccess,
   parseWhiteboardDocumentName,
@@ -68,10 +69,16 @@ export async function authorizeWhiteboardDocument(
     const participant = participantRows[0];
     if (!participant || participant.sessionId !== claims.sessionId) return null;
 
-    const block = session.lessonSnapshotJson.blocks.find(
-      (candidate) => candidate.id === parsed.blockId,
-    );
-    const mode = block ? blockMode(block) : null;
+    let mode: WhiteboardScope | null = null;
+    if (parsed.blockId === SESSION_WHITEBOARD_BLOCK_ID) {
+      if (parsed.scope !== 'class' || parsed.scopeId !== '') return null;
+      mode = 'class';
+    } else {
+      const block = session.lessonSnapshotJson.blocks.find(
+        (candidate) => candidate.id === parsed.blockId,
+      );
+      mode = block ? blockMode(block) : null;
+    }
     if (!mode) return null;
 
     const access = getWhiteboardDocumentAccess({
@@ -130,6 +137,26 @@ export async function listWhiteboardDocuments(
         .filter((row) => row.groupId === group.id)
         .map((row) => row.id),
     }));
+
+    const hasClassBlock = session.lessonSnapshotJson.blocks.some(
+      (block) => blockMode(block) === 'class',
+    );
+    if (!hasClassBlock) {
+      documents.push({
+        blockId: SESSION_WHITEBOARD_BLOCK_ID,
+        title: '課堂共用白板',
+        mode: 'class',
+        scope: 'class',
+        scopeId: '',
+        documentName: buildWhiteboardDocumentName({
+          sessionId: claims.sessionId,
+          blockId: SESSION_WHITEBOARD_BLOCK_ID,
+          scope: 'class',
+          scopeId: '',
+        }),
+        readOnly,
+      });
+    }
 
     for (const block of session.lessonSnapshotJson.blocks) {
       const mode = blockMode(block);
@@ -196,6 +223,93 @@ export async function listWhiteboardDocuments(
       }
     }
 
+    if (role === 'observer') {
+      return {
+        documents: documents.filter((document) => document.scope === 'class'),
+        myGroupId: null,
+        groups: [],
+      };
+    }
+
     return { documents, myGroupId: participant.groupId, groups };
+  });
+}
+
+/**
+ * 登入 JWT（教師備課／課後回顧、學生歷史板書）讀取全班白板文件；
+ * 不含個人白板，分組名單僅在 canManage 時回傳。
+ */
+export async function listSessionClassWhiteboards(
+  db: Database,
+  input: { orgId: string; sessionId: string; canManage: boolean },
+): Promise<WhiteboardDocumentList> {
+  return withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
+    const session = (
+      await tx.select().from(sessions).where(eq(sessions.id, input.sessionId))
+    )[0];
+    if (!session) return { documents: [], myGroupId: null, groups: [] };
+    const readOnly = !input.canManage || session.status === 'ended';
+    const hasClassBlock = session.lessonSnapshotJson.blocks.some(
+      (block) => blockMode(block) === 'class',
+    );
+    const documents: WhiteboardDocument[] = [];
+    if (!hasClassBlock) {
+      documents.push({
+        blockId: SESSION_WHITEBOARD_BLOCK_ID,
+        title: '課堂共用白板',
+        mode: 'class',
+        scope: 'class',
+        scopeId: '',
+        documentName: buildWhiteboardDocumentName({
+          sessionId: input.sessionId,
+          blockId: SESSION_WHITEBOARD_BLOCK_ID,
+          scope: 'class',
+          scopeId: '',
+        }),
+        readOnly,
+      });
+    }
+    for (const block of session.lessonSnapshotJson.blocks) {
+      if (blockMode(block) !== 'class') continue;
+      documents.push({
+        blockId: block.id,
+        title: block.title,
+        mode: 'class',
+        scope: 'class',
+        scopeId: '',
+        documentName: buildWhiteboardDocumentName({
+          sessionId: input.sessionId,
+          blockId: block.id,
+          scope: 'class',
+          scopeId: '',
+        }),
+        readOnly,
+      });
+    }
+    const groupRows = input.canManage
+      ? await tx
+          .select()
+          .from(sessionGroups)
+          .where(eq(sessionGroups.sessionId, input.sessionId))
+          .orderBy(asc(sessionGroups.orderIndex), asc(sessionGroups.name))
+      : [];
+    const participantRows = input.canManage
+      ? await tx
+          .select()
+          .from(sessionParticipants)
+          .where(eq(sessionParticipants.sessionId, input.sessionId))
+      : [];
+    return {
+      documents,
+      myGroupId: null,
+      groups: groupRows.map((group) => ({
+        id: group.id,
+        name: group.name,
+        orderIndex: group.orderIndex,
+        participantIds: participantRows
+          .filter((row) => row.groupId === group.id)
+          .map((row) => row.id),
+      })),
+    };
   });
 }

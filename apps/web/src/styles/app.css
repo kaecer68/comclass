@@ -118,3 +118,13 @@ body {
   outline: 3px solid var(--accent-primary);
   outline-offset: 2px;
 }
+
+/* R2 無障礙：提升 Excalidraw 內建快捷鍵角標與畫布提示文字對比度（原廠 gray-40 僅 1.98:1，覆寫為 6.37:1） */
+.excalidraw .ToolIcon__keybinding {
+  color: var(--wb-ui-text-secondary) !important;
+}
+
+.excalidraw .HintViewer,
+.excalidraw.theme--dark .HintViewer {
+  color: var(--wb-ui-text-secondary) !important;
+}

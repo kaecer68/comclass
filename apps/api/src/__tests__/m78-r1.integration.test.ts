@@ -226,12 +226,17 @@ describe('M7.8 R1：課表、行事曆、模組開關與公開旁聽邊界', () 
       headers: guestWsHeaders,
     });
     expect(guestGroups.statusCode).toBe(403);
+    // R2：旁聽可讀取全班白板目錄（唯讀、不含分組名單與個人白板）
     const guestWhiteboards = await app.inject({
       method: 'GET',
       url: `/api/v1/sessions/${live.sessionId}/whiteboards`,
       headers: guestWsHeaders,
     });
-    expect(guestWhiteboards.statusCode).toBe(403);
+    expect(guestWhiteboards.statusCode).toBe(200);
+    expect(guestWhiteboards.json().groups).toEqual([]);
+    expect(
+      guestWhiteboards.json().documents.every((doc: { scope: string; readOnly: boolean }) => doc.scope === 'class' && doc.readOnly),
+    ).toBe(true);
 
     const enrolledAudit = await app.inject({
       method: 'POST',

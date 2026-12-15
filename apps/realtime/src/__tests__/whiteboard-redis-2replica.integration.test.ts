@@ -36,6 +36,8 @@ function makeApp() {
       sessionId,
       orgId,
       status: 'live',
+    deliveryMode: 'online',
+    auditPolicy: 'code_required',
       version: 1,
       activeBlockId: '',
       blocks: [],

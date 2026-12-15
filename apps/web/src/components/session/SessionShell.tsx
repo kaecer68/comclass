@@ -40,6 +40,10 @@ export interface SessionShellProps {
   leaveDisabled?: boolean;
   /** 頁首額外資訊 */
   headerExtra?: ReactNode;
+  /** 頁首右側動作（放在離開按鈕左側，例如唯一【班班相聯】按鈕） */
+  headerActions?: ReactNode;
+  /** 教室主題：一般教室淺色、線上教室深色 */
+  theme?: 'general' | 'online';
   /** 主內容（白板／教材） */
   primary?: ReactNode;
   /** 側欄（學生／發言） */
@@ -74,6 +78,8 @@ export function SessionShell({
   leaveHint = '離開後需要重新進入課堂。',
   leaveDisabled = false,
   headerExtra,
+  headerActions,
+  theme = 'general',
   primary,
   aside,
   media,
@@ -106,7 +112,10 @@ export function SessionShell({
   const mediaBlock = media ? <div className="min-w-0">{media}</div> : null;
 
   return (
-    <div className="min-h-screen bg-surface-canvas text-text-primary">
+    <div
+      data-theme={theme === 'online' ? 'online' : undefined}
+      className="min-h-screen bg-surface-canvas text-text-primary"
+    >
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface-glass backdrop-blur-[20px]">
         <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-2 lg:flex-nowrap lg:px-4">
           <div className="min-w-0 flex-1">
@@ -126,10 +135,17 @@ export function SessionShell({
               {headerExtra}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+            {headerActions}
             {onBackToWorkspace ? (
-              <Button variant="ghost" className="min-h-12" onClick={onBackToWorkspace}>
-                {backLabel}
+              <Button
+                variant="ghost"
+                className="min-h-12"
+                aria-label={backLabel}
+                onClick={onBackToWorkspace}
+              >
+                <span className="min-[480px]:hidden">返回</span>
+                <span className="hidden min-[480px]:inline">{backLabel}</span>
               </Button>
             ) : null}
             {onLeaveSession ? (

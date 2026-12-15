@@ -21,6 +21,7 @@
     "@hocuspocus/provider": "^4.10.0",
     "framer-motion": "^12.23.24",
     "hls.js": "^1.7.5",
+    "jspdf": "^4.2.1",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.91.0",
     "react": "^19.2.0",

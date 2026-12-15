@@ -8,6 +8,8 @@ function makeState(status: InternalRoomState['status'] = 'live'): InternalRoomSt
     sessionId: '0193f000-0000-7000-8000-000000000010',
     orgId: '0193f000-0000-7000-8000-000000000101',
     status,
+    deliveryMode: 'online',
+    auditPolicy: 'code_required',
     version: 1,
     activeBlockId: 'b1',
     blocks: [

@@ -1,38 +1,106 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage.js';
 import { LandingPage } from './pages/LandingPage.js';
-import { LessonEditorPage } from './pages/LessonEditorPage.js';
-import { LeadConsolePage } from './pages/LeadConsolePage.js';
-import { ProjectorPage } from './pages/ProjectorPage.js';
-import { StudentSessionPage } from './pages/StudentSessionPage.js';
-import { FieldPage } from './pages/FieldPage.js';
 import { RoleGuard } from './components/RoleGuard.js';
-import { SchoolDashboardPage } from './pages/school/SchoolDashboardPage.js';
-import { SchoolCoursesPage } from './pages/school/SchoolCoursesPage.js';
-import { SchoolUsersPage } from './pages/school/SchoolUsersPage.js';
-import { SchoolPortfoliosPage } from './pages/school/SchoolPortfoliosPage.js';
-import { SchoolVideoPage } from './pages/school/SchoolVideoPage.js';
-import { AiGovernancePage } from './pages/school/AiGovernancePage.js';
-import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage.js';
-import { TeacherCoursesPage } from './pages/teacher/TeacherCoursesPage.js';
-import { TeacherLessonsPage } from './pages/teacher/TeacherLessonsPage.js';
-import { TeacherImpactPage } from './pages/teacher/TeacherImpactPage.js';
-import { ImpactVerifyPage } from './pages/ImpactVerifyPage.js';
-import { TeacherSessionsPage } from './pages/teacher/TeacherSessionsPage.js';
-import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage.js';
-import { TeacherCommunityPage } from './pages/teacher/TeacherCommunityPage.js';
-import { StudentDashboardPage } from './pages/student/StudentDashboardPage.js';
-import { StudentCoursesPage } from './pages/student/StudentCoursesPage.js';
-import { StudentPreClassPage } from './pages/student/StudentPreClassPage.js';
-import { StudentReviewPage } from './pages/student/StudentReviewPage.js';
-import { StudentPortfolioPage } from './pages/student/StudentPortfolioPage.js';
-import { StudentCommunityPage } from './pages/student/StudentCommunityPage.js';
-import { StudentContentPage } from './pages/student/StudentContentPage.js';
-import { StudentHistoryPage } from './pages/student/StudentHistoryPage.js';
-import { StudentCalendarPage } from './pages/student/StudentCalendarPage.js';
-import { ParentDashboardPage } from './pages/parent/ParentDashboardPage.js';
-import { ParentReportsPage } from './pages/parent/ParentReportsPage.js';
-import { RemoteJoinPage } from './pages/RemoteJoinPage.js';
+
+// 首頁與登入維持 eager 載入以保住冷啟動 FCP；其餘頁面全部依路由拆 chunk。
+const LessonEditorPage = lazy(() =>
+  import('./pages/LessonEditorPage.js').then((m) => ({ default: m.LessonEditorPage })),
+);
+const LeadConsolePage = lazy(() =>
+  import('./pages/LeadConsolePage.js').then((m) => ({ default: m.LeadConsolePage })),
+);
+const ProjectorPage = lazy(() =>
+  import('./pages/ProjectorPage.js').then((m) => ({ default: m.ProjectorPage })),
+);
+const StudentSessionPage = lazy(() =>
+  import('./pages/StudentSessionPage.js').then((m) => ({ default: m.StudentSessionPage })),
+);
+const FieldPage = lazy(() =>
+  import('./pages/FieldPage.js').then((m) => ({ default: m.FieldPage })),
+);
+const AuditSessionPage = lazy(() =>
+  import('./pages/AuditSessionPage.js').then((m) => ({ default: m.AuditSessionPage })),
+);
+const RemoteJoinPage = lazy(() =>
+  import('./pages/RemoteJoinPage.js').then((m) => ({ default: m.RemoteJoinPage })),
+);
+const ImpactVerifyPage = lazy(() =>
+  import('./pages/ImpactVerifyPage.js').then((m) => ({ default: m.ImpactVerifyPage })),
+);
+const SchoolDashboardPage = lazy(() =>
+  import('./pages/school/SchoolDashboardPage.js').then((m) => ({ default: m.SchoolDashboardPage })),
+);
+const SchoolCoursesPage = lazy(() =>
+  import('./pages/school/SchoolCoursesPage.js').then((m) => ({ default: m.SchoolCoursesPage })),
+);
+const SchoolUsersPage = lazy(() =>
+  import('./pages/school/SchoolUsersPage.js').then((m) => ({ default: m.SchoolUsersPage })),
+);
+const SchoolPortfoliosPage = lazy(() =>
+  import('./pages/school/SchoolPortfoliosPage.js').then((m) => ({ default: m.SchoolPortfoliosPage })),
+);
+const SchoolVideoPage = lazy(() =>
+  import('./pages/school/SchoolVideoPage.js').then((m) => ({ default: m.SchoolVideoPage })),
+);
+const AiGovernancePage = lazy(() =>
+  import('./pages/school/AiGovernancePage.js').then((m) => ({ default: m.AiGovernancePage })),
+);
+const TeacherDashboardPage = lazy(() =>
+  import('./pages/teacher/TeacherDashboardPage.js').then((m) => ({ default: m.TeacherDashboardPage })),
+);
+const TeacherCoursesPage = lazy(() =>
+  import('./pages/teacher/TeacherCoursesPage.js').then((m) => ({ default: m.TeacherCoursesPage })),
+);
+const TeacherLessonsPage = lazy(() =>
+  import('./pages/teacher/TeacherLessonsPage.js').then((m) => ({ default: m.TeacherLessonsPage })),
+);
+const TeacherImpactPage = lazy(() =>
+  import('./pages/teacher/TeacherImpactPage.js').then((m) => ({ default: m.TeacherImpactPage })),
+);
+const TeacherSessionsPage = lazy(() =>
+  import('./pages/teacher/TeacherSessionsPage.js').then((m) => ({ default: m.TeacherSessionsPage })),
+);
+const TeacherStudentsPage = lazy(() =>
+  import('./pages/teacher/TeacherStudentsPage.js').then((m) => ({ default: m.TeacherStudentsPage })),
+);
+const TeacherCommunityPage = lazy(() =>
+  import('./pages/teacher/TeacherCommunityPage.js').then((m) => ({ default: m.TeacherCommunityPage })),
+);
+const StudentDashboardPage = lazy(() =>
+  import('./pages/student/StudentDashboardPage.js').then((m) => ({ default: m.StudentDashboardPage })),
+);
+const StudentCoursesPage = lazy(() =>
+  import('./pages/student/StudentCoursesPage.js').then((m) => ({ default: m.StudentCoursesPage })),
+);
+const StudentPreClassPage = lazy(() =>
+  import('./pages/student/StudentPreClassPage.js').then((m) => ({ default: m.StudentPreClassPage })),
+);
+const StudentReviewPage = lazy(() =>
+  import('./pages/student/StudentReviewPage.js').then((m) => ({ default: m.StudentReviewPage })),
+);
+const StudentPortfolioPage = lazy(() =>
+  import('./pages/student/StudentPortfolioPage.js').then((m) => ({ default: m.StudentPortfolioPage })),
+);
+const StudentCommunityPage = lazy(() =>
+  import('./pages/student/StudentCommunityPage.js').then((m) => ({ default: m.StudentCommunityPage })),
+);
+const StudentContentPage = lazy(() =>
+  import('./pages/student/StudentContentPage.js').then((m) => ({ default: m.StudentContentPage })),
+);
+const StudentHistoryPage = lazy(() =>
+  import('./pages/student/StudentHistoryPage.js').then((m) => ({ default: m.StudentHistoryPage })),
+);
+const StudentCalendarPage = lazy(() =>
+  import('./pages/student/StudentCalendarPage.js').then((m) => ({ default: m.StudentCalendarPage })),
+);
+const ParentDashboardPage = lazy(() =>
+  import('./pages/parent/ParentDashboardPage.js').then((m) => ({ default: m.ParentDashboardPage })),
+);
+const ParentReportsPage = lazy(() =>
+  import('./pages/parent/ParentReportsPage.js').then((m) => ({ default: m.ParentReportsPage })),
+);
 
 const SCHOOL_ROLES = ['super_admin', 'org_admin'] as const;
 const TEACHER_ROLES = ['super_admin', 'org_admin', 'teacher'] as const;
@@ -42,9 +110,22 @@ function ImpactVerifyPageRoute() {
   return <ImpactVerifyPage id={id ?? ''} />;
 }
 
+function RouteFallback() {
+  return (
+    <main
+      className="grid min-h-[40dvh] place-items-center bg-surface-canvas p-6 text-text-secondary"
+      role="status"
+      aria-live="polite"
+    >
+      頁面載入中…
+    </main>
+  );
+}
+
 export function App() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
@@ -274,10 +355,12 @@ export function App() {
       <Route path="/projector" element={<ProjectorPage />} />
       <Route path="/join" element={<StudentSessionPage />} />
       <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
+      <Route path="/sessions/:id/audit" element={<AuditSessionPage />} />
       <Route path="/field/:id" element={<FieldPage />} />
       <Route path="/remote/join" element={<RemoteJoinPage />} />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
