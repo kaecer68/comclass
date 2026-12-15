@@ -81,6 +81,7 @@ export function spaceChips(
   if (role === 'student') {
     if (space === 'space') {
       const chips: NavChipDef[] = [
+        { label: '本班課表', href: '/student/schedules' },
         { label: '待辦與補課', href: '/student/review' },
         { label: '課前預習', href: '/student/pre-class' },
         { label: '歷史紀錄與錄影', href: '/student/history' },
@@ -109,6 +110,7 @@ export function spaceChips(
   if (space === 'space') {
     return [
       { label: '我的班級', href: '/teacher/courses' },
+      { label: '我的課表', href: '/teacher/schedules' },
       { label: '課堂管理', href: '/teacher/sessions' },
       { label: '班級學生', href: '/teacher/students' },
       { label: '學習歷程審核', href: '/teacher/portfolios' },

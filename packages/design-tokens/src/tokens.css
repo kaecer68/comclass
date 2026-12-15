@@ -22,7 +22,7 @@
   /* ── R1（M7.8-A）角色識別：填色與框線用 base，淡底上的文字用 strong ── */
   --role-teacher: #0f766e;
   --role-teacher-soft: rgba(15, 118, 110, 0.10);
-  --role-teacher-strong: #0f766e;
+  --role-teacher-strong: #0b625c;
   --role-student: #0369a1;
   --role-student-soft: rgba(3, 105, 161, 0.10);
   --role-student-strong: #0369a1;
@@ -80,6 +80,34 @@
   --text-body: 0.875rem;
   --text-meta: 0.75rem;
   --text-num: 1.875rem;
+
+  /* ── M7.8 R3＋M8.2 個人 6 色票（使用者個人自訂資料的顏色，非語意色） ── */
+  --tag-emerald-bg: #d1fae5;
+  --tag-emerald-fg: #065f46;
+  --tag-emerald-bd: #059669;
+  --tag-sky-bg: #e0f2fe;
+  --tag-sky-fg: #075985;
+  --tag-sky-bd: #0284c7;
+  --tag-amber-bg: #fef3c7;
+  --tag-amber-fg: #92400e;
+  --tag-amber-bd: #d97706;
+  --tag-rose-bg: #ffe4e6;
+  --tag-rose-fg: #9f1239;
+  --tag-rose-bd: #e11d48;
+  --tag-violet-bg: #ede9fe;
+  --tag-violet-fg: #5b21b6;
+  --tag-violet-bd: #7c3aed;
+  --tag-slate-bg: #e2e8f0;
+  --tag-slate-fg: #334155;
+  --tag-slate-bd: #475569;
+
+  /* ── M7.8 R3＋M8.2 公告／鎖定類 ── */
+  --accent-lock-bg: #fef3c7;
+  --accent-lock-strong: #92400e;
+
+  /* ── M7.8 R3＋M8.2 字級與緩動 ── */
+  --text-name: 0.9375rem;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ── R1 版面常數 ── */
   --topbar-height: 64px;

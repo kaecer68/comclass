@@ -119,20 +119,56 @@ describe('M7.8-A R1 資訊架構與權限裁切', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
     const { container } = render(withAuth('student', <StudentCommunityPage />));
 
-    expect(container.textContent).not.toContain('通訊錄選員開會');
+    expect(container.textContent).not.toContain('通訊錄選員建群');
     expect(container.textContent).not.toContain('群組立即開課');
-    expect(container.textContent).not.toContain('公告派發');
-    expect(screen.queryByRole('button', { name: '通訊錄選員開會' })).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('發布置頂公告');
+    expect(screen.queryByRole('button', { name: '通訊錄選員建群' })).not.toBeInTheDocument();
   });
 
-  it('教師交流社群保留教師控制項', () => {
+  it('教師交流社群保留教師控制項', async () => {
     setToken('teacher-token');
-    vi.stubGlobal('fetch', vi.fn(async () => json([])));
+    const group = {
+      id: 'group-1',
+      name: '測試班級交流群',
+      kind: 'course',
+      courseId: 'course-1',
+      sessionId: null,
+      mode: 'discussion',
+      autoCloseAt: null,
+      isClosed: false,
+      memberCount: 3,
+      myRole: 'teacher',
+      unreadCount: 0,
+      lastMessage: null,
+      pinnedAnnouncement: null,
+      prefs: {
+        groupId: 'group-1',
+        sortOrder: 0,
+        stickyNoteText: null,
+        stickyNoteColor: null,
+        updatedAt: '2026-12-15T08:00:00.000Z',
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.endsWith('/community/groups')) return json({ enabled: true, groups: [group] });
+        if (url.endsWith('/community/groups/group-1')) {
+          return json({ ...group, pins: [], members: [] });
+        }
+        if (url.includes('/messages')) return json({ messages: [], hasMore: false });
+        if (url.includes('/files')) return json({ files: [], hasMore: false });
+        return json([]);
+      }),
+    );
     render(withAuth('teacher', <TeacherCommunityPage />));
 
-    expect(screen.getByRole('button', { name: '通訊錄選員開會' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '群組立即開課' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '公告派發' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '通訊錄選員建群' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /^測試班級交流群/ }));
+    expect(await screen.findByRole('button', { name: '群組立即開課' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '發布置頂公告' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '公告模式' })).toBeInTheDocument();
   });
 
   it('學生內容頁不得出現任何教師控制項', async () => {

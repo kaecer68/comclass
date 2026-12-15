@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage.js';
 import { LandingPage } from './pages/LandingPage.js';
 import { RoleGuard } from './components/RoleGuard.js';
+import { ModuleFlagsProvider } from './components/ui/ModuleGate.js';
 
 // 首頁與登入維持 eager 載入以保住冷啟動 FCP；其餘頁面全部依路由拆 chunk。
 const LessonEditorPage = lazy(() =>
@@ -44,6 +45,15 @@ const SchoolPortfoliosPage = lazy(() =>
 const SchoolVideoPage = lazy(() =>
   import('./pages/school/SchoolVideoPage.js').then((m) => ({ default: m.SchoolVideoPage })),
 );
+const SchoolSchedulesPage = lazy(() =>
+  import('./pages/school/SchoolSchedulesPage.js').then((m) => ({ default: m.SchoolSchedulesPage })),
+);
+const SchoolCalendarPage = lazy(() =>
+  import('./pages/school/SchoolCalendarPage.js').then((m) => ({ default: m.SchoolCalendarPage })),
+);
+const SchoolModuleFlagsPage = lazy(() =>
+  import('./pages/school/SchoolModuleFlagsPage.js').then((m) => ({ default: m.SchoolModuleFlagsPage })),
+);
 const AiGovernancePage = lazy(() =>
   import('./pages/school/AiGovernancePage.js').then((m) => ({ default: m.AiGovernancePage })),
 );
@@ -71,6 +81,9 @@ const TeacherCommunityPage = lazy(() =>
 const TeacherPortfoliosPage = lazy(() =>
   import('./pages/teacher/TeacherPortfoliosPage.js').then((m) => ({ default: m.TeacherPortfoliosPage })),
 );
+const TeacherSchedulesPage = lazy(() =>
+  import('./pages/teacher/TeacherSchedulesPage.js').then((m) => ({ default: m.TeacherSchedulesPage })),
+);
 const StudentDashboardPage = lazy(() =>
   import('./pages/student/StudentDashboardPage.js').then((m) => ({ default: m.StudentDashboardPage })),
 );
@@ -97,6 +110,9 @@ const StudentHistoryPage = lazy(() =>
 );
 const StudentCalendarPage = lazy(() =>
   import('./pages/student/StudentCalendarPage.js').then((m) => ({ default: m.StudentCalendarPage })),
+);
+const StudentSchedulesPage = lazy(() =>
+  import('./pages/student/StudentSchedulesPage.js').then((m) => ({ default: m.StudentSchedulesPage })),
 );
 const ParentDashboardPage = lazy(() =>
   import('./pages/parent/ParentDashboardPage.js').then((m) => ({ default: m.ParentDashboardPage })),
@@ -127,251 +143,293 @@ function RouteFallback() {
 
 export function App() {
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Routes>
-      <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/login" element={<LoginPage />} />
+    <ModuleFlagsProvider>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+        <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
 
-      <Route
-        path="/school"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <SchoolDashboardPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/school/courses"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <SchoolCoursesPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/school/users"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <SchoolUsersPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/school/portfolios"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <SchoolPortfoliosPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/school/video"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <SchoolVideoPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/school/ai"
-        element={
-          <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
-            <AiGovernancePage />
-          </RoleGuard>
-        }
-      />
+        <Route
+          path="/school"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolDashboardPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/courses"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolCoursesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/users"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolUsersPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/portfolios"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolPortfoliosPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/video"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolVideoPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/ai"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <AiGovernancePage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/schedules"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolSchedulesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/calendar"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolCalendarPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/module-flags"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolModuleFlagsPage />
+            </RoleGuard>
+          }
+        />
 
-      <Route
-        path="/teacher"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherDashboardPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/courses"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherCoursesPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/community"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherCommunityPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/lessons"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherLessonsPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/lessons/new"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <LessonEditorPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/lessons/:id/edit"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <LessonEditorPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/sessions"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherSessionsPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/impact"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherImpactPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/teacher/portfolios"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherPortfoliosPage />
-          </RoleGuard>
-        }
-      />
+        <Route
+          path="/teacher"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherDashboardPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/courses"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherCoursesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/community"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherCommunityPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/lessons"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherLessonsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/lessons/new"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <LessonEditorPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/lessons/:id/edit"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <LessonEditorPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/sessions"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherSessionsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/impact"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherImpactPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/portfolios"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherPortfoliosPage />
+            </RoleGuard>
+          }
+        />
 
-      <Route
-        path="/teacher/students"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <TeacherStudentsPage />
-          </RoleGuard>
-        }
-      />
+        <Route
+          path="/teacher/schedules"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherSchedulesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/teacher/students"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherStudentsPage />
+            </RoleGuard>
+          }
+        />
 
-      <Route
-        path="/student"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentDashboardPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/community"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentCommunityPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/content"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentContentPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/history"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentHistoryPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/calendar"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentCalendarPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/courses"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentCoursesPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/pre-class"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentPreClassPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/review"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentReviewPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/student/portfolio"
-        element={
-          <RoleGuard allowedRoles={['student']}>
-            <StudentPortfolioPage />
-          </RoleGuard>
-        }
-      />
+        <Route
+          path="/student"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentDashboardPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/community"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentCommunityPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/content"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentContentPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/history"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentHistoryPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/calendar"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentCalendarPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/courses"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentCoursesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/pre-class"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentPreClassPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/review"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentReviewPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/schedules"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentSchedulesPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/portfolio"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentPortfolioPage />
+            </RoleGuard>
+          }
+        />
 
-      <Route
-        path="/parent"
-        element={
-          <RoleGuard allowedRoles={['parent']}>
-            <ParentDashboardPage />
-          </RoleGuard>
-        }
-      />
-      <Route
-        path="/parent/reports"
-        element={
-          <RoleGuard allowedRoles={['parent']}>
-            <ParentReportsPage />
-          </RoleGuard>
-        }
-      />
+        <Route
+          path="/parent"
+          element={
+            <RoleGuard allowedRoles={['parent']}>
+              <ParentDashboardPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/parent/reports"
+          element={
+            <RoleGuard allowedRoles={['parent']}>
+              <ParentReportsPage />
+            </RoleGuard>
+          }
+        />
 
-      <Route
-        path="/sessions/:id/lead"
-        element={
-          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
-            <LeadConsolePage />
-          </RoleGuard>
-        }
-      />
-      <Route path="/sessions/:id/projector" element={<ProjectorPage />} />
-      <Route path="/projector" element={<ProjectorPage />} />
-      <Route path="/join" element={<StudentSessionPage />} />
-      <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
-      <Route path="/sessions/:id/audit" element={<AuditSessionPage />} />
-      <Route path="/field/:id" element={<FieldPage />} />
-      <Route path="/remote/join" element={<RemoteJoinPage />} />
+        <Route
+          path="/sessions/:id/lead"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <LeadConsolePage />
+            </RoleGuard>
+          }
+        />
+        <Route path="/sessions/:id/projector" element={<ProjectorPage />} />
+        <Route path="/projector" element={<ProjectorPage />} />
+        <Route path="/join" element={<StudentSessionPage />} />
+        <Route path="/sessions/:id/student" element={<StudentSessionPage />} />
+        <Route path="/sessions/:id/audit" element={<AuditSessionPage />} />
+        <Route path="/field/:id" element={<FieldPage />} />
+        <Route path="/remote/join" element={<RemoteJoinPage />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+            <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </ModuleFlagsProvider>
   );
 }

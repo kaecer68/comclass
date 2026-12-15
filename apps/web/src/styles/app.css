@@ -45,6 +45,30 @@
   --color-accent-lock-soft: var(--accent-lock-soft);
   --color-accent-warn-soft: var(--accent-warn-soft);
 
+  /* M7.8 R3＋M8.2 公告／鎖定類 */
+  --color-accent-lock-bg: var(--accent-lock-bg);
+  --color-accent-lock-strong: var(--accent-lock-strong);
+
+  /* M7.8 R3＋M8.2 個人 6 色票（只給個人標籤與課表課程色使用） */
+  --color-tag-emerald-bg: var(--tag-emerald-bg);
+  --color-tag-emerald-fg: var(--tag-emerald-fg);
+  --color-tag-emerald-bd: var(--tag-emerald-bd);
+  --color-tag-sky-bg: var(--tag-sky-bg);
+  --color-tag-sky-fg: var(--tag-sky-fg);
+  --color-tag-sky-bd: var(--tag-sky-bd);
+  --color-tag-amber-bg: var(--tag-amber-bg);
+  --color-tag-amber-fg: var(--tag-amber-fg);
+  --color-tag-amber-bd: var(--tag-amber-bd);
+  --color-tag-rose-bg: var(--tag-rose-bg);
+  --color-tag-rose-fg: var(--tag-rose-fg);
+  --color-tag-rose-bd: var(--tag-rose-bd);
+  --color-tag-violet-bg: var(--tag-violet-bg);
+  --color-tag-violet-fg: var(--tag-violet-fg);
+  --color-tag-violet-bd: var(--tag-violet-bd);
+  --color-tag-slate-bg: var(--tag-slate-bg);
+  --color-tag-slate-fg: var(--tag-slate-fg);
+  --color-tag-slate-bd: var(--tag-slate-bd);
+
   /* R1 圓角 */
   --radius-card: var(--radius-card);
   --radius-hero: var(--radius-hero);
@@ -74,6 +98,9 @@
   --text-body--line-height: 1.5;
   --text-meta: var(--text-meta);
   --text-meta--line-height: 1.4;
+  /* M7.8 R3＋M8.2 訊息姓名與訊息內文（唯一新增字級） */
+  --text-name: var(--text-name);
+  --text-name--line-height: 1.4;
   --text-num: var(--text-num);
   --text-num--line-height: 1.05;
 
@@ -127,4 +154,35 @@ body {
 .excalidraw .HintViewer,
 .excalidraw.theme--dark .HintViewer {
   color: var(--wb-ui-text-secondary) !important;
+}
+
+/* M7.8 R3 課表課程卡漸層底：只引用個人色票 token，不含色碼 */
+.slot-tint-emerald {
+  background-image: linear-gradient(90deg, var(--tag-emerald-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-emerald-bd);
+}
+
+.slot-tint-sky {
+  background-image: linear-gradient(90deg, var(--tag-sky-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-sky-bd);
+}
+
+.slot-tint-amber {
+  background-image: linear-gradient(90deg, var(--tag-amber-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-amber-bd);
+}
+
+.slot-tint-rose {
+  background-image: linear-gradient(90deg, var(--tag-rose-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-rose-bd);
+}
+
+.slot-tint-violet {
+  background-image: linear-gradient(90deg, var(--tag-violet-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-violet-bd);
+}
+
+.slot-tint-slate {
+  background-image: linear-gradient(90deg, var(--tag-slate-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-slate-bd);
 }

@@ -3,15 +3,7 @@ import type { PublicCalendarEvent, SchoolCalendarEvent } from '@comclass/contrac
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { Chip } from '../ui/Chip.js';
 import { EmptyState, ErrorState, Skeleton } from '../ui/StateViews.js';
-
-const CALENDAR_CATEGORY_LABELS: Record<string, string> = {
-  general: '一般',
-  exam: '定期評量',
-  lecture: '公開講座',
-  meeting: '校務會議',
-  activity: '校務活動',
-  holiday: '休假',
-};
+import { calendarCategoryLabel } from '../../lib/calendar-labels.js';
 
 function dateParts(value: string): { month: string; day: string } {
   const date = new Date(value);
@@ -100,7 +92,7 @@ export function SchoolCalendarCard() {
                 {event.title}
               </span>
               <span className="mt-1 flex flex-wrap items-center gap-2">
-                <Chip>{CALENDAR_CATEGORY_LABELS[event.category] ?? event.category}</Chip>
+                <Chip>{calendarCategoryLabel(event.category)}</Chip>
                 {event.location ? (
                   <span className="text-meta text-text-secondary">{event.location}</span>
                 ) : null}
