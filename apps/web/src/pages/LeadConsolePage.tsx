@@ -19,10 +19,10 @@ import { WhiteboardGrid } from '../components/WhiteboardGrid.js';
 import { RemoteParticipationPanel } from '../components/RemoteParticipationPanel.js';
 import { RecordingPanel } from '../components/RecordingPanel.js';
 import {
-  MediaRoomPanel,
+  LazyMediaRoomPanel as MediaRoomPanel,
   type MediaRoomStatus,
   type MediaStage,
-} from '../components/MediaRoomPanel.js';
+} from '../components/LazyMediaRoomPanel.js';
 import {
   MEDIA_LAYOUT_HINTS,
   MEDIA_LAYOUT_LABELS,

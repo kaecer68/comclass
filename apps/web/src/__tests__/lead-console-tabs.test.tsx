@@ -116,11 +116,11 @@ describe('授課畫面分區 tabs', () => {
     }
   });
 
-  it('視訊區放在分區之外，切換分區不會卸載視訊連線', () => {
+  it('視訊區放在分區之外，切換分區不會卸載視訊連線', async () => {
     renderConsole();
 
     // 視訊區不在任何分區面板裡面（避免教材被視訊蓋死，也不會因切分區而重連）
-    const joinButton = screen.getByRole('button', { name: '加入視訊' });
+    const joinButton = await screen.findByRole('button', { name: '加入視訊' });
     for (const panel of Array.from(document.querySelectorAll('[role="tabpanel"]'))) {
       expect(panel.contains(joinButton)).toBe(false);
     }

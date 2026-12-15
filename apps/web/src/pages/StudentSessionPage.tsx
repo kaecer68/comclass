@@ -15,7 +15,7 @@ const WhiteboardPanel = lazy(() =>
 );
 import { useCountdown } from '../lib/use-countdown.js';
 import { AiTutorPanel } from '../components/AiTutorPanel.js';
-import { MediaRoomPanel } from '../components/MediaRoomPanel.js';
+import { LazyMediaRoomPanel as MediaRoomPanel } from '../components/LazyMediaRoomPanel.js';
 import type { MediaLayout } from '../components/media/media-layout.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { AppIcon } from '../components/AppIcon.js';
