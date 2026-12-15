@@ -418,8 +418,9 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
     expect(result.created).toBe(0);
     expect(llm.calls).toBe(0);
 
+    // 雙旗標關閉屬無資格課堂：掃描端不重複入列
     const missing = await findMissingEndedSessions({ db });
-    expect(missing.some((item) => item.sessionId === ids.session)).toBe(true);
+    expect(missing.some((item) => item.sessionId === ids.session)).toBe(false);
   });
 
   it('無 LLM 時仍以模板降級產出 draft', async () => {
@@ -456,5 +457,142 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
       tx.select().from(aiArtifacts).where(eq(aiArtifacts.sessionId, idsB.session)),
     );
     expect(new Set(rowsB.map((row) => row.artifactType))).toEqual(new Set(['parent_report']));
+  });
+
+  async function seedMinimalEndedSession(options: {
+    endedAt: Date;
+    flags: Record<string, boolean> | null;
+    participants: 'real' | 'guestOnly' | 'none';
+  }) {
+    const ids = {
+      org: randomUUID(),
+      teacher: randomUUID(),
+      student: randomUUID(),
+      lesson: randomUUID(),
+      session: randomUUID(),
+    };
+    createdOrgIds.push(ids.org);
+    await db.insert(organizations).values({
+      id: ids.org,
+      slug: `m8a-min-${ids.org.slice(0, 8)}`,
+      name: 'M8A Minimal 測試校',
+      plan: 'free_edu',
+      settingsJson: {},
+    });
+    await withTenantContext(db, { orgId: ids.org, userId: ids.teacher }, async (tx) => {
+      await tx.insert(users).values({
+        id: ids.teacher,
+        orgId: ids.org,
+        email: `${ids.teacher}@m8a.min`,
+        displayName: '老師',
+        role: 'teacher',
+      });
+      if (options.participants === 'real') {
+        await tx.insert(users).values({
+          id: ids.student,
+          orgId: ids.org,
+          email: `${ids.student}@m8a.min`,
+          displayName: '學生',
+          role: 'student',
+        });
+      }
+      await tx.insert(lessons).values({
+        id: ids.lesson,
+        orgId: ids.org,
+        authorId: ids.teacher,
+        title: '測試課',
+        subject: '自然科學',
+        gradeBand: '國中',
+        astJson: ast,
+        visibility: 'private',
+        contentLicense: 'all_rights_reserved',
+      });
+      await tx.insert(sessions).values({
+        id: ids.session,
+        orgId: ids.org,
+        lessonId: ids.lesson,
+        lessonSnapshotJson: ast,
+        leadTeacherId: ids.teacher,
+        status: 'ended',
+        joinCode: `M${ids.session.slice(0, 5)}`.toUpperCase(),
+        pairingCode: `N${ids.session.slice(0, 5)}`.toUpperCase(),
+        pairingExpiresAt: new Date(Date.now() + 3600_000),
+        endedAt: options.endedAt,
+      });
+      if (options.participants === 'real') {
+        await tx.insert(sessionParticipants).values({
+          orgId: ids.org,
+          sessionId: ids.session,
+          userId: ids.student,
+          displayName: '學生',
+          anonAlias: 'S-01',
+          nodeRole: 'student',
+          isGuest: false,
+        });
+      }
+      if (options.participants === 'guestOnly') {
+        await tx.insert(sessionParticipants).values({
+          orgId: ids.org,
+          sessionId: ids.session,
+          userId: null,
+          displayName: '匿名訪客',
+          anonAlias: 'S-01',
+          nodeRole: 'student',
+          isGuest: true,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
+      }
+      if (options.flags !== null) {
+        await tx.insert(moduleFlags).values({ orgId: ids.org, scope: 'org', flags: options.flags });
+      }
+    });
+    return ids;
+  }
+
+  it('補償窗口為 24 小時：30 分鐘前結束仍會被撿到，超過 24 小時則不會', async () => {
+    const now = new Date();
+    const recent = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 30 * 60 * 1000),
+      flags: { portfolio_draft: true, parent_digest: true },
+      participants: 'real',
+    });
+    const stale = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 25 * 60 * 60 * 1000),
+      flags: { portfolio_draft: true, parent_digest: true },
+      participants: 'real',
+    });
+    const missing = await findMissingEndedSessions({ db, now: () => now });
+    expect(missing.some((item) => item.sessionId === recent.session)).toBe(true);
+    expect(missing.some((item) => item.sessionId === stale.session)).toBe(false);
+  });
+
+  it('無資格課堂不重複入列：全匿名學生或雙旗標皆 OFF 時掃描跳過', async () => {
+    const now = new Date();
+    const guestOnly = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 2 * 60 * 1000),
+      flags: { portfolio_draft: true, parent_digest: true },
+      participants: 'guestOnly',
+    });
+    const noStudents = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 2 * 60 * 1000),
+      flags: { portfolio_draft: true, parent_digest: true },
+      participants: 'none',
+    });
+    const flagsOff = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 2 * 60 * 1000),
+      flags: { portfolio_draft: false, parent_digest: false },
+      participants: 'real',
+    });
+    const oneFlagOn = await seedMinimalEndedSession({
+      endedAt: new Date(now.getTime() - 2 * 60 * 1000),
+      flags: { portfolio_draft: true, parent_digest: false },
+      participants: 'real',
+    });
+    const missing = await findMissingEndedSessions({ db, now: () => now });
+    const ids = new Set(missing.map((item) => item.sessionId));
+    expect(ids.has(guestOnly.session)).toBe(false);
+    expect(ids.has(noStudents.session)).toBe(false);
+    expect(ids.has(flagsOff.session)).toBe(false);
+    expect(ids.has(oneFlagOn.session)).toBe(true);
   });
 });

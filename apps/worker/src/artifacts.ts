@@ -953,21 +953,25 @@ export async function runArtifactGeneration(
   });
 }
 
-/** 補償掃描：找出近 10 分鐘已結束但尚無任何歷程草稿的課堂。 */
+/**
+ * 補償掃描：找出近 24 小時已結束、尚無任何歷程草稿、且具備產生資格
+ * （至少一位實名學生、且 portfolio_draft 或 parent_digest 至少一旗標開啟）的課堂。
+ * 無資格課堂在掃描端即跳過，避免每 30 秒重複入列。
+ */
 export async function findMissingEndedSessions(deps: {
   db: Database;
   now?: () => Date;
   windowMs?: number;
 }): Promise<Array<{ orgId: string; sessionId: string }>> {
   const now = (deps.now ?? (() => new Date()))();
-  const cutoff = new Date(now.getTime() - (deps.windowMs ?? 10 * 60 * 1000));
+  const cutoff = new Date(now.getTime() - (deps.windowMs ?? 24 * 60 * 60 * 1000));
   const orgRows = await deps.db.select({ id: organizations.id }).from(organizations);
   const out: Array<{ orgId: string; sessionId: string }> = [];
   for (const orgRow of orgRows) {
     const orgId = orgRow.id;
     const missing = await withTenantContext(deps.db, { orgId, userId: null }, async (tx) => {
       const ended = await tx
-        .select({ id: sessions.id })
+        .select({ id: sessions.id, courseId: sessions.courseId })
         .from(sessions)
         .where(and(eq(sessions.status, 'ended'), gte(sessions.endedAt, cutoff)));
       if (ended.length === 0) return [];
@@ -977,7 +981,45 @@ export async function findMissingEndedSessions(deps: {
         .from(aiArtifacts)
         .where(inArray(aiArtifacts.sessionId, ids));
       const have = new Set(existing.map((row) => row.sessionId));
-      return ids.filter((id) => !have.has(id));
+      const candidates = ended.filter((row) => !have.has(row.id));
+      if (candidates.length === 0) return [];
+
+      const flagRows = await tx.select().from(moduleFlags).where(eq(moduleFlags.orgId, orgId));
+      const orgFlags = ModuleFlagsSchema.parse({
+        ...DEFAULT_MODULE_FLAGS,
+        ...ModuleFlagsPatchSchema.parse(
+          flagRows.find((row) => row.scope === 'org')?.flags ?? {},
+        ),
+      });
+      const courseFlags = new Map<string, Record<string, boolean>>();
+      for (const row of flagRows) {
+        if (row.scope === 'course' && row.courseId) {
+          courseFlags.set(row.courseId, ModuleFlagsPatchSchema.parse(row.flags));
+        }
+      }
+
+      const candidateIds = candidates.map((row) => row.id);
+      const eligible = await tx
+        .select({ sessionId: sessionParticipants.sessionId })
+        .from(sessionParticipants)
+        .where(
+          and(
+            inArray(sessionParticipants.sessionId, candidateIds),
+            eq(sessionParticipants.nodeRole, 'student'),
+            isNotNull(sessionParticipants.userId),
+            eq(sessionParticipants.isGuest, false),
+          ),
+        );
+      const hasEligibleStudent = new Set(eligible.map((row) => row.sessionId));
+
+      return candidates
+        .filter((session) => {
+          if (!hasEligibleStudent.has(session.id)) return false;
+          const patch = session.courseId ? (courseFlags.get(session.courseId) ?? {}) : {};
+          const effective = ModuleFlagsSchema.parse({ ...orgFlags, ...patch });
+          return effective.portfolio_draft || effective.parent_digest;
+        })
+        .map((session) => session.id);
     });
     for (const sessionId of missing) out.push({ orgId, sessionId });
   }
