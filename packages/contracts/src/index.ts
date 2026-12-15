@@ -8,3 +8,4 @@ export * from './video-policy.js';
 export * from './video.js';
 export * from './ai-governance.js';
 export * from './m7-8.js';
+export * from './m8a.js';
