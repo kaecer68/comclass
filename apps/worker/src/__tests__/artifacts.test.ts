@@ -100,9 +100,15 @@ const ast = {
 describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
   const { db, pool } = createDb(dbUrl);
   const registryIds: string[] = [];
+  const createdOrgIds: string[] = [];
   afterAll(async () => {
     for (const id of registryIds) {
       await db.delete(aiTaskRegistry).where(eq(aiTaskRegistry.id, id)).catch(() => undefined);
+    }
+    for (const orgId of createdOrgIds) {
+      await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+        await tx.delete(organizations).where(eq(organizations.id, orgId));
+      }).catch(() => undefined);
     }
     await pool.end();
   });
@@ -123,6 +129,7 @@ describe('M8A worker 事件彙整與草稿生成（Task 4）', () => {
       recording: randomUUID(),
     };
     const stamp = ids.org.slice(0, 8);
+    createdOrgIds.push(ids.org);
     await db.insert(organizations).values({
       id: ids.org,
       slug: `m8a-w-${stamp}`,

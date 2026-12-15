@@ -309,7 +309,7 @@ function renderHtml(model: ExportModel): string {
       `<h2>AI 協作透明度</h2><ul><li>對話次數：${model.transparency.aiDialogueCount} 次</li><li>引導次數：${model.transparency.guidedCount} 次</li><li>自主修改次數：${model.transparency.selfRevisionCount} 次</li><li>${escapeHtml(model.transparency.explanations.dialogue)}${escapeHtml(model.transparency.explanations.guided)}${escapeHtml(model.transparency.explanations.revision)}</li></ul>`,
     );
   }
-  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><style>body{font-family:"Noto Sans CJK TC","Noto Sans CJK",sans-serif;font-size:12pt;line-height:1.6;color:#111;}h1{font-size:18pt;}h2{font-size:14pt;margin-top:16pt;}</style></head><body>${sections.join('\n')}</body></html>`;
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><style>body{font-family:"Noto Sans CJK TC","Noto Sans CJK",sans-serif;font-size:12pt;line-height:1.6;}h1{font-size:18pt;}h2{font-size:14pt;margin-top:16pt;}</style></head><body>${sections.join('\n')}</body></html>`;
 }
 
 async function defaultHtmlToPdf(html: string): Promise<Buffer> {

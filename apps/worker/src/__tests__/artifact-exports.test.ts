@@ -50,7 +50,13 @@ function makeStore(initial: Record<string, Uint8Array> = {}) {
 
 describe('M8A worker 匯出管線（Task 6）', () => {
   const { db, pool } = createDb(dbUrl);
+  const createdOrgIds: string[] = [];
   afterAll(async () => {
+    for (const orgId of createdOrgIds) {
+      await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+        await tx.delete(organizations).where(eq(organizations.id, orgId));
+      }).catch(() => undefined);
+    }
     await pool.end();
   });
 
@@ -67,6 +73,7 @@ describe('M8A worker 匯出管線（Task 6）', () => {
       session: randomUUID(),
       artifact: randomUUID(),
     };
+    createdOrgIds.push(ids.org);
     await db.insert(organizations).values({
       id: ids.org,
       slug: `m8a-e-${ids.org.slice(0, 8)}`,

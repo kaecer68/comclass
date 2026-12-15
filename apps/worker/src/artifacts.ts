@@ -226,7 +226,6 @@ function buildStudentComputed(input: {
   const reflectionWorkSeen = new Set<string>();
   const representativeWorks: PortfolioRepresentativeWork[] = [];
   let quizCount = 0;
-  let reflectionCount = 0;
 
   for (const block of blocks) {
     const payload = block.payload ?? {};
@@ -245,7 +244,6 @@ function buildStudentComputed(input: {
         }
       }
       if (blockExcerpts.length > 0 && include) {
-        reflectionCount += blockExcerpts.length;
         reflectionExcerpts.push(...blockExcerpts);
         if (!reflectionWorkSeen.has(block.id)) {
           reflectionWorkSeen.add(block.id);

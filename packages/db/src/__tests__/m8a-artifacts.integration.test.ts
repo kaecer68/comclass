@@ -100,6 +100,11 @@ describe('M8A ai_artifacts RLS、狀態機 trigger 與 published view', () => {
   });
 
   afterAll(async () => {
+    for (const orgId of [ORG_A, ORG_B]) {
+      await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+        await tx.delete(organizations).where(eq(organizations.id, orgId));
+      }).catch(() => undefined);
+    }
     await pool.end();
   });
 

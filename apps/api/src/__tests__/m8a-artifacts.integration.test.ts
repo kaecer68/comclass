@@ -7,6 +7,7 @@ import {
   auditLogs,
   createDb,
   moduleFlags,
+  organizations,
   parentStudentLinks,
   users,
   withTenantContext,
@@ -127,7 +128,13 @@ describe('M8A 學習歷程硬閘門 API（Task 5）', () => {
       enqueuedExports.push(input);
     },
   });
+  const createdOrgIds: string[] = [];
   afterAll(async () => {
+    for (const orgId of createdOrgIds) {
+      await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+        await tx.delete(organizations).where(eq(organizations.id, orgId));
+      }).catch(() => undefined);
+    }
     await app.close();
     await pool.end();
   });
@@ -147,6 +154,7 @@ describe('M8A 學習歷程硬閘門 API（Task 5）', () => {
     });
     expect(res.statusCode).toBe(201);
     const body = res.json();
+    createdOrgIds.push(body.user.orgId as string);
     return { token: body.token as string, orgId: body.user.orgId as string, userId: body.user.id as string };
   }
 

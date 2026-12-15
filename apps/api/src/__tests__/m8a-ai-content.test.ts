@@ -162,6 +162,9 @@ describe('M8A AI 內容與透明度（Task 3）', () => {
       });
       cleanup.push(async () => {
         await db.delete(aiTaskRegistry).where(eq(aiTaskRegistry.id, ids.registry));
+        await withTenantContext(db, { orgId: ids.org, userId: null }, async (tx) => {
+          await tx.delete(organizations).where(eq(organizations.id, ids.org));
+        }).catch(() => undefined);
       });
 
       const fakeLlm: LlmClient = {
