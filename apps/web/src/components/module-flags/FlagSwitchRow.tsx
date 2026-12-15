@@ -22,6 +22,7 @@ export function FlagSwitchRow({
   onToggle,
   onReset,
   disabled = false,
+  hideInheritLabel = false,
 }: {
   flagKey: ModuleFlagKey;
   checked: boolean;
@@ -29,6 +30,11 @@ export function FlagSwitchRow({
   onToggle: (flagKey: ModuleFlagKey, next: boolean) => void;
   onReset?: (flagKey: ModuleFlagKey) => void;
   disabled?: boolean;
+  /**
+   * 學校端頁面本身就是「全校預設」，再對每張卡標「繼承全校預設」是多餘的噪音；
+   * 只有班級微調頁才需要顯示繼承來源。
+   */
+  hideInheritLabel?: boolean;
 }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -58,7 +64,7 @@ export function FlagSwitchRow({
               </button>
             ) : null}
           </p>
-        ) : (
+        ) : hideInheritLabel ? null : (
           <p className="mt-1">
             <Chip>繼承全校預設</Chip>
           </p>

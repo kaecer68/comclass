@@ -150,6 +150,7 @@ export function ModuleFlagsPanel() {
               flagKey={flagKey}
               checked={Boolean(flags[flagKey])}
               source="inherit"
+              hideInheritLabel
               onToggle={(key, next) => void toggle(key, next)}
             />
           ))}

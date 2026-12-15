@@ -8,6 +8,7 @@ import {
   toApiModuleFlagKey,
   toApiModuleFlags,
   toModuleFlags,
+  toPartialModuleFlags,
 } from '../../lib/module-flags.js';
 import type { ModuleFlagKey, ModuleFlags } from '../../lib/module-flags.js';
 import { Card } from '../ui/Card.js';
@@ -40,7 +41,8 @@ export function CourseModuleFlagsPanel({ courses }: { courses: Course[] }) {
     try {
       const response = await apiClient.getCourseModuleFlags(courseId, token);
       setDefaults(toModuleFlags(response.defaultModuleFlags));
-      setOverrides(toModuleFlags(response.courseModuleFlags ?? {}));
+      // 只保留伺服器實際回傳的覆寫鍵；補滿 14 鍵會讓每張卡都誤標「本班覆寫」。
+      setOverrides(toPartialModuleFlags(response.courseModuleFlags ?? {}));
       setEffective(toModuleFlags(response.effectiveModuleFlags));
       setState('ready');
       setError(null);
@@ -68,7 +70,7 @@ export function CourseModuleFlagsPanel({ courses }: { courses: Course[] }) {
         },
         token,
       );
-      setOverrides(toModuleFlags(response.courseModuleFlags ?? {}));
+      setOverrides(toPartialModuleFlags(response.courseModuleFlags ?? {}));
       setEffective(toModuleFlags(response.effectiveModuleFlags));
     } catch (cause) {
       setOverrides(previous);
@@ -88,7 +90,7 @@ export function CourseModuleFlagsPanel({ courses }: { courses: Course[] }) {
         { moduleFlags: {}, resetKeys: [toApiModuleFlagKey(flagKey)] },
         token,
       );
-      setOverrides(toModuleFlags(response.courseModuleFlags ?? {}));
+      setOverrides(toPartialModuleFlags(response.courseModuleFlags ?? {}));
       setEffective(toModuleFlags(response.effectiveModuleFlags));
       toast.show({ title: '已恢復繼承學校預設', variant: 'success' });
     } catch (cause) {

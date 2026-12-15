@@ -189,6 +189,23 @@ export function toModuleFlags(raw: unknown): ModuleFlags {
   return mapApiFlags(raw, DEFAULT_MODULE_FLAGS);
 }
 
+/**
+ * 把 API 的旗標物件轉成「只含實際存在鍵」的前端旗標物件。
+ *
+ * - 用於「本班覆寫」判定：伺服器只回傳被覆寫的鍵，
+ *   若補滿 14 鍵會把每一張卡都誤標成「本班覆寫」。
+ */
+export function toPartialModuleFlags(raw: unknown): Partial<ModuleFlags> {
+  const result: Partial<ModuleFlags> = {};
+  if (!raw || typeof raw !== 'object') return result;
+  for (const [apiKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    const key = API_KEY_MAP[apiKey];
+    if (!key) continue;
+    if (typeof value === 'boolean') result[key] = value;
+  }
+  return result;
+}
+
 /** 前端旗標物件轉成 API 的旗標物件（PATCH 送出用） */
 export function toApiModuleFlags(flags: Partial<ModuleFlags>): Record<string, boolean> {
   const result: Record<string, boolean> = {};

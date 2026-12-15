@@ -61,7 +61,7 @@ export function CalendarMonthView({
           <div
             key={date.toISOString()}
             className={cx(
-              'min-h-[64px] min-w-0 rounded-code-cell border p-1',
+              'min-h-[64px] min-w-0 w-full overflow-hidden rounded-code-cell border p-1',
               inMonth ? 'bg-surface-canvas' : 'bg-surface-panel',
               isToday ? 'border-2 border-accent-primary' : 'border-border-subtle',
             )}
@@ -71,7 +71,7 @@ export function CalendarMonthView({
               onClick={() => onSelectDate?.(date)}
               aria-current={isToday ? 'date' : undefined}
               aria-label={`${formatCalendarDate(date)}，${dayEvents.length} 項活動`}
-              className="w-full rounded-control text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              className="w-full min-w-0 overflow-hidden rounded-control text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
             >
               <span
                 className={cx(
@@ -82,19 +82,19 @@ export function CalendarMonthView({
                 {date.getDate()}
               </span>
             </button>
-            <ul className="mt-1 grid gap-0.5">
+            <ul className="mt-1 grid min-w-0 w-full gap-0.5 overflow-hidden">
               {dayEvents.slice(0, 2).map((event) => (
-                <li key={event.id}>
+                <li key={event.id} className="min-w-0 w-full overflow-hidden">
                   <button
                     type="button"
                     onClick={() => onSelectEvent?.(event)}
-                    className="flex min-w-0 items-center gap-1 rounded-control text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                    className="flex min-w-0 w-full overflow-hidden rounded-control text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
                   >
                     <span
                       className={cx('h-2 w-2 shrink-0 rounded-full', calendarCategoryDot(event.category))}
                       aria-hidden="true"
                     />
-                    <span className="truncate text-meta text-text-primary" title={event.title}>
+                    <span className="min-w-0 flex-1 truncate text-meta text-text-primary" title={event.title}>
                       {event.title}
                     </span>
                   </button>

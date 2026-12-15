@@ -51,6 +51,9 @@ import {
 
 const PAGE_SIZE = 30;
 
+/** 附件安全掃描／語音轉寫的輪詢間隔（毫秒） */
+const ATTACHMENT_POLL_MS = 2000;
+
 type ListState = 'loading' | 'ready' | 'error';
 
 /**
@@ -253,6 +256,131 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
     });
   }, []);
 
+  /**
+   * 置頂狀態同步：訊息帶 pinId、detail.pins 去重（同一則訊息只留一筆置頂）。
+   */
+  const applyPin = useCallback((pin: CommunityPin) => {
+    setMessages((current) =>
+      current.map((message) =>
+        pin.targetType === 'message' && pin.targetMessageId && message.id === pin.targetMessageId
+          ? { ...message, pinId: pin.id }
+          : message,
+      ),
+    );
+    setDetail((current) => {
+      if (!current) return current;
+      const rest = current.pins.filter(
+        (item) =>
+          item.id !== pin.id &&
+          !(
+            pin.targetType === 'message' &&
+            pin.targetMessageId &&
+            item.targetMessageId === pin.targetMessageId
+          ),
+      );
+      return { ...current, pins: [...rest, pin] };
+    });
+  }, []);
+
+  const dropPin = useCallback((pinId: string) => {
+    setMessages((current) =>
+      current.map((message) => (message.pinId === pinId ? { ...message, pinId: null } : message)),
+    );
+    setDetail((current) =>
+      current ? { ...current, pins: current.pins.filter((pin) => pin.id !== pinId) } : current,
+    );
+  }, []);
+
+  /** 附件狀態更新（安全掃描／語音轉寫完成後同步到訊息與檔案庫） */
+  const applyAttachment = useCallback((attachment: CommunityAttachment) => {
+    setMessages((current) =>
+      current.map((message) =>
+        message.attachments.some((item) => item.id === attachment.id)
+          ? {
+              ...message,
+              attachments: message.attachments.map((item) =>
+                item.id === attachment.id ? attachment : item,
+              ),
+            }
+          : message,
+      ),
+    );
+    setFiles((current) =>
+      current.map((file) => (file.id === attachment.id ? attachment : file)),
+    );
+  }, []);
+
+  /** 尚未完成安全掃描／語音轉寫的附件 id（需要輪詢） */
+  const scanningAttachmentIds = useMemo(() => {
+    const ids = new Set<string>();
+    const track = (attachment: CommunityAttachment) => {
+      if (attachment.status === 'pending' || attachment.status === 'scanning') {
+        ids.add(attachment.id);
+      }
+    };
+    for (const message of messages) {
+      for (const attachment of message.attachments) track(attachment);
+    }
+    for (const file of files) track(file);
+    return [...ids].sort();
+  }, [files, messages]);
+
+  /** 待輪詢的附件 id（以 ref 保存，避免新訊息進來就重啟計時器） */
+  const scanningIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    scanningIdsRef.current = scanningAttachmentIds;
+  }, [scanningAttachmentIds]);
+
+  /**
+   * 仍在安全掃描／語音轉寫中的附件：每 2 秒輪詢一次 metadata，
+   * 讓「安全掃描中…」「語音處理中…」不會卡住不動。
+   */
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      for (const id of scanningIdsRef.current) {
+        void apiClient
+          .getCommunityAttachment(id, token)
+          .then((response) => {
+            if (cancelled) return;
+            applyAttachment(response);
+          })
+          .catch(() => undefined);
+      }
+    }, ATTACHMENT_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [applyAttachment, token]);
+
+  /**
+   * 置頂公告同步：伺服器回傳的 pinnedAnnouncement 為準；
+   * 當本地已載入的公告訊息更新（WS 或本地發布）時，以最新的公告訊息補正。
+   */
+  useEffect(() => {
+    const announcements = messages.filter((message) => message.kind === 'announcement');
+    if (announcements.length === 0) return;
+    const latest = announcements[announcements.length - 1];
+    if (!latest) return;
+    setDetail((current) => {
+      if (!current) return current;
+      const server = current.pinnedAnnouncement;
+      if (server && server.id === latest.id) return current;
+      if (server && server.createdAt > latest.createdAt) return current;
+      return {
+        ...current,
+        pinnedAnnouncement: {
+          id: latest.id,
+          content: latest.content,
+          senderDisplayName: latest.senderDisplayName,
+          createdAt: latest.createdAt,
+        },
+      };
+    });
+  }, [messages]);
+
   function handleServerMessage(message: CommunityServerMessage) {
     switch (message.type) {
       case 'community.message.created':
@@ -275,14 +403,10 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
         upsertMessage(message.message);
         break;
       case 'community.pin.created':
-        setDetail((current) =>
-          current ? { ...current, pins: [...current.pins, message.pin] } : current,
-        );
+        applyPin(message.pin);
         break;
       case 'community.pin.removed':
-        setDetail((current) =>
-          current ? { ...current, pins: current.pins.filter((pin) => pin.id !== message.pinId) } : current,
-        );
+        dropPin(message.pinId);
         break;
       case 'community.group.updated':
         setDetail((current) => (current ? { ...current, ...message.group } : current));
@@ -423,11 +547,12 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
       return;
     }
     try {
-      await apiClient.createCommunityPin(
+      const response = await apiClient.createCommunityPin(
         activeGroupId,
         { targetType: 'message', targetId: message.id },
         token,
       );
+      if (response?.pin) applyPin(response.pin);
       toast.show({ title: '已置頂訊息', variant: 'success' });
       await loadDetail(activeGroupId);
     } catch (cause) {
@@ -439,6 +564,7 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
     if (!activeGroupId || !token || !message.pinId) return;
     try {
       await apiClient.deleteCommunityPin(activeGroupId, message.pinId, token);
+      dropPin(message.pinId);
       toast.show({ title: '已撤銷置頂', variant: 'success' });
       await loadDetail(activeGroupId);
     } catch (cause) {
@@ -450,6 +576,7 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
     if (!activeGroupId || !token) return;
     try {
       await apiClient.deleteCommunityPin(activeGroupId, pin.id, token);
+      dropPin(pin.id);
       toast.show({ title: '已撤銷置頂', variant: 'success' });
       await loadDetail(activeGroupId);
     } catch (cause) {
@@ -606,19 +733,32 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
     if (!token) return;
     const ordered = [...groups].sort((a, b) => a.prefs.sortOrder - b.prefs.sortOrder);
     const index = ordered.findIndex((item) => item.id === group.id);
-    const target = direction === 'up' ? ordered[index - 1] : ordered[index + 1];
-    if (!target) return;
+    if (index < 0) return;
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= ordered.length) return;
+    const reordered = [...ordered];
+    const [moved] = reordered.splice(index, 1);
+    if (!moved) return;
+    reordered.splice(targetIndex, 0, moved);
+    /**
+     * 重新編號為連續索引 0..N-1。
+     * 既有 sortOrder 可能全部是 0（預設值），此時「交換兩個 0」不會換位；
+     * 只有在編號後才會真正移動。
+     */
+    const nextOrder = new Map(reordered.map((item, position) => [item.id, position]));
+    setGroups((current) =>
+      current.map((item) => {
+        const next = nextOrder.get(item.id);
+        if (next === undefined) return item;
+        return { ...item, prefs: { ...item.prefs, sortOrder: next } };
+      }),
+    );
     try {
-      await apiClient.updateCommunityPrefs(
-        group.id,
-        { sortOrder: target.prefs.sortOrder },
-        token,
-      );
-      await apiClient.updateCommunityPrefs(
-        target.id,
-        { sortOrder: group.prefs.sortOrder },
-        token,
-      );
+      for (const item of reordered) {
+        const next = nextOrder.get(item.id);
+        if (next === undefined || next === item.prefs.sortOrder) continue;
+        await apiClient.updateCommunityPrefs(item.id, { sortOrder: next }, token);
+      }
       await loadGroups();
     } catch (cause) {
       await loadGroups();
@@ -638,13 +778,11 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
           ...(input.name ? { name: input.name } : {}),
           kind: 'custom',
           memberIds: input.memberIds,
+          // 建立端點直接帶關閉期限：學生建群不得呼叫僅教師可用的 PATCH。
+          ...(input.autoCloseAt ? { autoCloseAt: input.autoCloseAt } : {}),
         },
         token,
       );
-      if (input.autoCloseAt) {
-        // 契約的建立端點沒有 autoCloseAt 欄位：建立後再以 PATCH 設定關閉期限。
-        await apiClient.updateCommunityGroup(group.id, { autoCloseAt: input.autoCloseAt }, token);
-      }
       setContactOpen(false);
       toast.show({ title: '已建立專屬群組', variant: 'success' });
       await loadGroups();
@@ -697,13 +835,16 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
   }) {
     if (!token || !teamCourseId) return;
     try {
-      const group = await apiClient.createCommunityGroup(
-        { name: input.name, courseId: teamCourseId, memberIds: input.memberIds },
+      await apiClient.createCommunityGroup(
+        {
+          name: input.name,
+          courseId: teamCourseId,
+          memberIds: input.memberIds,
+          // 學生建群：關閉期限在建群時一併送出，不事後呼叫教師專用的 PATCH。
+          ...(input.autoCloseAt ? { autoCloseAt: input.autoCloseAt } : {}),
+        },
         token,
       );
-      if (input.autoCloseAt) {
-        await apiClient.updateCommunityGroup(group.id, { autoCloseAt: input.autoCloseAt }, token);
-      }
       setTeamOpen(false);
       toast.show({ title: '已建立小組討論群', variant: 'success' });
       await loadGroups();
@@ -976,8 +1117,17 @@ export function CommunityWorkspace({ role }: { role: 'teacher' | 'student' }) {
                   onLoadMore={() => {
                     if (!activeGroupId) return;
                     setLoadingMoreFiles(true);
+                    // 分頁游標：以最後一筆的 createdAt 作為 before，避免重複載入同一頁。
+                    const oldest = files[files.length - 1];
                     void apiClient
-                      .listCommunityFiles(activeGroupId, { limit: PAGE_SIZE }, token)
+                      .listCommunityFiles(
+                        activeGroupId,
+                        {
+                          limit: PAGE_SIZE,
+                          ...(oldest ? { before: oldest.createdAt } : {}),
+                        },
+                        token,
+                      )
                       .then((result) => {
                         setFiles((current) => [...current, ...(result.files ?? [])]);
                         setHasMoreFiles(Boolean(result.hasMore));

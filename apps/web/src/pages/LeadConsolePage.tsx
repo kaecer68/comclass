@@ -83,6 +83,12 @@ export interface LeadConsoleViewProps {
   onBackToWorkspace?: () => void;
   /** 即時連線狀態，顯示在課堂外殼頁首 */
   connectionStatus?: SessionConnectionStatus;
+  /** 課堂結束後一鍵建立課堂交流群組（教師） */
+  onCreateCommunityGroup?: () => void;
+  /** 建立課堂交流群組進行中 */
+  communityGroupBusy?: boolean;
+  /** 建立課堂交流群組的錯誤訊息 */
+  communityGroupError?: string | null;
 }
 
 function orderedBlocks(state: ProjectedRoomState) {
@@ -257,6 +263,9 @@ export function LeadConsoleView({
   preClassSummary = null,
   onBackToWorkspace,
   connectionStatus = 'connected',
+  onCreateCommunityGroup,
+  communityGroupBusy = false,
+  communityGroupError = null,
 }: LeadConsoleViewProps) {
   const countdown = useCountdown(state.timer);
   const [aiSettings, setAiSettings] = useState<AiTutorSettings | null>(null);
@@ -875,6 +884,33 @@ export function LeadConsoleView({
     </>
   );
 
+  /**
+   * 課堂結束總結：老師下課後可以一鍵建立「課堂交流群組」，
+   * 學生在社群裡繼續提問（社群群組沒有 courseId，以 sessionId 連結）。
+   */
+  const endedSummary = readOnly ? (
+    <GlassPanel className="rounded-2xl p-4">
+      <h2 className="text-xl font-bold text-text-primary">課堂已結束</h2>
+      <p className="mt-1 text-sm text-text-secondary">
+        可一鍵建立課堂交流群組，讓學生在課後繼續討論與提問。
+      </p>
+      <div className="mt-3">
+        <Button
+          variant="secondary"
+          onClick={() => onCreateCommunityGroup?.()}
+          disabled={!onCreateCommunityGroup || communityGroupBusy}
+        >
+          {communityGroupBusy ? '建立中…' : '建立課堂交流群組'}
+        </Button>
+      </div>
+      {communityGroupError ? (
+        <p role="alert" className="mt-2 text-sm font-semibold text-accent-warn">
+          {communityGroupError}
+        </p>
+      ) : null}
+    </GlassPanel>
+  ) : null;
+
   if (isOnline) {
     const dockPrimary: DockAction[] = [
       {
@@ -1008,6 +1044,7 @@ export function LeadConsoleView({
           primary={
             <div className="flex min-h-[calc(100dvh-148px)] items-stretch gap-3 pb-20">
               <div className="flex min-w-0 flex-1 flex-col gap-3 pb-24">
+                {endedSummary}
                 <ProjectorStatusPanel
                   state={state}
                   disabled={readOnly}
@@ -1125,6 +1162,7 @@ export function LeadConsoleView({
         leaveDisabled={readOnly}
         primary={
           <div className="grid gap-3 pb-24">
+            {endedSummary}
             {/*
               遠距參與氣泡：>= 640px 浮動在視窗右下角；
               < 640px 為主區內的靜態列，避免浮動氣泡壓住授課操作按鈕。
@@ -1346,6 +1384,8 @@ export function LeadConsolePage() {
   const [wsConnected, setWsConnected] = useState(false);
   const whiteboardToken = readStoredSessionToken(`comclass.lead.${id}`);
   const [preClassSummary, setPreClassSummary] = useState<PreClassSummary | null>(null);
+  const [groupCreating, setGroupCreating] = useState(false);
+  const [groupError, setGroupError] = useState<string | null>(null);
   const whiteboards = useWhiteboardDocuments(
     id,
     whiteboardToken,
@@ -1387,6 +1427,25 @@ export function LeadConsolePage() {
     return () => ws.close();
   }, [id]);
 
+  /**
+   * 課堂結束後一鍵建立課堂交流群組：
+   * 建立成功後直接帶老師到教師交流群組頁面。
+   */
+  async function createSessionGroup() {
+    const token = getToken();
+    if (!token || !id) return;
+    setGroupCreating(true);
+    setGroupError(null);
+    try {
+      await apiClient.createCommunityGroup({ sessionId: id }, token);
+      navigate('/teacher/community');
+    } catch (cause) {
+      setGroupError(getErrorMessage(cause));
+    } finally {
+      setGroupCreating(false);
+    }
+  }
+
   if (!state) {
     return (
       <main className="grid min-h-screen place-items-center bg-surface-canvas p-6">
@@ -1413,6 +1472,9 @@ export function LeadConsolePage() {
           client?.send('control.end_session', {});
         });
       }}
+      onCreateCommunityGroup={groupCreating ? undefined : () => void createSessionGroup()}
+      communityGroupBusy={groupCreating}
+      communityGroupError={groupError}
     />
   );
 }

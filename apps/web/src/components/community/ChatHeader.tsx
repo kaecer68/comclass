@@ -10,6 +10,7 @@ import type { CommunitySocketStatus } from '../../lib/community-socket.js';
  * 對話標題列與教師工具列（M8.2 視覺規格 §3.4）。
  *
  * - 教師工具列只在使用者是教師／行政時渲染（學生的 DOM 裡不存在這些控制項）。
+ * - 「返回群組」鈕只給單欄（<lg）行動版使用；桌機雙欄本來就同時顯示群組清單。
  */
 export function ChatHeader({
   group,
@@ -41,7 +42,7 @@ export function ChatHeader({
             type="button"
             onClick={onBack}
             aria-label="返回群組清單"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-control border border-border-control px-3 text-body font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-control border border-border-control px-3 text-body font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary lg:hidden"
           >
             <AppIcon icon={ArrowLeft} className="h-5 w-5" />
             群組

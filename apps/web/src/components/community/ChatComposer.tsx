@@ -10,6 +10,12 @@ import { VoiceRecorder } from './VoiceRecorder.js';
  *
  * - 一般狀態：檔案／語音留言／文字輸入／送出。
  * - 唯讀狀態（關閉或公告模式）只顯示說明，不顯示送出控制項。
+ * - 版面（2026-12-16 修正）：
+ *   - `<lg`（手機）維持 sticky bottom，底部留白 = 底欄高度＋安全區，
+ *     輸入列浮在底欄之上，不被底欄裁切；輸入列仍在文件流內，
+ *     捲到最後時最後一則訊息會完整露出。
+ *   - `>=lg`（桌機）改為 `lg:static`：輸入列不再浮在對話之上，
+ *     不會壓住訊息列與訊息旁的操作鈕。
  */
 export function ChatComposer({
   disabled,
@@ -53,7 +59,7 @@ export function ChatComposer({
 
   if (recording) {
     return (
-      <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom))] bg-surface-elevated p-3">
+      <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+12px)] z-10 bg-surface-elevated p-3 lg:static lg:z-auto">
         <VoiceRecorder onCancel={onRecordingCancel} onSubmit={onRecordingSubmit} />
       </div>
     );
@@ -61,7 +67,7 @@ export function ChatComposer({
 
   if (disabled) {
     return (
-      <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom))] bg-surface-elevated p-3">
+      <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+12px)] z-10 bg-surface-elevated p-3 lg:static lg:z-auto">
         <p
           role="status"
           className="rounded-tile border border-accent-warn/30 bg-accent-warn-soft p-3 text-body font-semibold text-accent-warn"
@@ -73,7 +79,7 @@ export function ChatComposer({
   }
 
   return (
-    <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom))] bg-surface-elevated p-3">
+    <div className="sticky bottom-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+12px)] z-10 bg-surface-elevated p-3 lg:static lg:z-auto">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"

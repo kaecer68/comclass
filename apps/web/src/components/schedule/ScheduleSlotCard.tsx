@@ -9,6 +9,7 @@ import { AppIcon } from '../AppIcon.js';
  *
  * - 顏色來自個人偏好（courseColorKey），不代表上課類型。
  * - 上課類型一律「圖示 ＋ 文字」。
+ * - compact（單日清單）模式下不重複顯示班級名稱：外層卡片已經有班級名稱。
  */
 export function ScheduleSlotCard({
   item,
@@ -35,7 +36,9 @@ export function ScheduleSlotCard({
         'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
       )}
     >
-      <span className="block truncate text-body font-bold text-text-primary">{item.courseName}</span>
+      {compact ? null : (
+        <span className="block truncate text-body font-bold text-text-primary">{item.courseName}</span>
+      )}
       <span
         className={cx(
           'mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-0.5 text-meta font-semibold',

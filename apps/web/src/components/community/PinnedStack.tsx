@@ -12,6 +12,7 @@ import { StatusPill } from '../ui/Chip.js';
  *
  * - 教師置頂公告橫幅（bg-accent-lock-bg）。
  * - 置頂留言待處理條：教師可撤銷任何人的置頂，學生只能自撤。
+ * - 教師公告已在上方橫幅呈現，不列入「置頂留言待處理」（避免重複與錯誤的「等待教師處理」）。
  * - 兩條都不存在時整區不渲染。
  */
 export function PinnedStack({
@@ -31,12 +32,31 @@ export function PinnedStack({
   onRevoke?: (pin: CommunityPin) => void;
   onShowAnnouncements?: () => void;
 }) {
-  if (!pinnedAnnouncement && pins.length === 0) return null;
-
   const messageById = new Map(messages.map((message) => [message.id, message]));
   const attachmentById = new Map(
     messages.flatMap((message) => message.attachments.map((attachment) => [attachment.id, attachment] as const)),
   );
+
+  /**
+   * 教師公告本身就是置頂（伺服器會為公告建立一筆置頂），
+   * 不得同時出現在「置頂留言待處理」，否則會重複渲染，
+   * 學生端還會看到「等待教師處理」這種不該出現的字樣。
+   */
+  const announcementIds = new Set<string>();
+  for (const message of messages) {
+    if (message.kind === 'announcement') announcementIds.add(message.id);
+  }
+  if (pinnedAnnouncement) announcementIds.add(pinnedAnnouncement.id);
+  const pendingPins = pins.filter(
+    (pin) =>
+      !(
+        pin.targetType === 'message' &&
+        pin.targetMessageId &&
+        announcementIds.has(pin.targetMessageId)
+      ),
+  );
+
+  if (!pinnedAnnouncement && pendingPins.length === 0) return null;
 
   return (
     <div className="grid gap-2">
@@ -65,18 +85,18 @@ export function PinnedStack({
         </section>
       ) : null}
 
-      {pins.length > 0 ? (
+      {pendingPins.length > 0 ? (
         <section
           role="region"
           aria-label="待處理置頂留言"
           className="rounded-tile border border-role-student/25 bg-tag-sky-bg p-3"
         >
           <p className="text-body font-bold text-text-primary">
-            置頂留言待處理（{pins.length} 則）
+            置頂留言待處理（{pendingPins.length} 則）
           </p>
           <p className="mt-1 text-meta text-text-secondary">教師撤銷即代表已看到並處理</p>
           <ul className="mt-2 grid gap-2">
-            {pins.map((pin) => {
+            {pendingPins.map((pin) => {
               const message = pin.targetMessageId ? messageById.get(pin.targetMessageId) : undefined;
               const attachment = pin.targetAttachmentId
                 ? attachmentById.get(pin.targetAttachmentId)

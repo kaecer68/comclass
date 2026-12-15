@@ -94,8 +94,12 @@ export function SchedulePageView({ role }: { role: ScheduleViewerRole }) {
     void load();
   }, [load]);
 
+  /**
+   * 行政與教師都要載入可管理班級：
+   * 教師的排課表單需要班級下拉（只載入 school 會讓教師新增排課時選不到班級）。
+   */
   useEffect(() => {
-    if (!token || role !== 'school') return;
+    if (!token || role === 'student') return;
     void apiClient
       .listCourses(token)
       .then((rows) => setCourses(rows))

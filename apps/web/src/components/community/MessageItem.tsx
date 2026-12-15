@@ -113,6 +113,13 @@ export function MessageItem({
     );
   }
 
+  /**
+   * 自己訊息的氣泡依實際發言者角色分色（教師＝role-teacher、學生＝role-student），
+   * 不用「自己就一定是教師」的假設。
+   */
+  const ownBubbleClass =
+    message.senderRole === 'student' ? 'bg-role-student text-on-accent' : 'bg-role-teacher text-on-accent';
+
   const bubbleClass = cx(
     'min-w-0 max-w-[88%] rounded-tile px-3.5 py-3 text-name leading-relaxed break-words',
     isAnnouncement
@@ -120,7 +127,7 @@ export function MessageItem({
       : isDeleted
         ? 'w-full border border-dashed border-border-subtle bg-surface-canvas text-text-secondary italic'
         : isMine
-          ? 'bg-role-teacher text-on-accent'
+          ? ownBubbleClass
           : 'bg-surface-panel text-text-primary',
   );
 
@@ -133,7 +140,11 @@ export function MessageItem({
         ? 'bg-role-student'
         : 'bg-role-school';
 
-  const hasActions = !isDeleted && (isMine || message.senderRole === 'teacher');
+  /**
+   * 操作列的出現條件以「實際可做的動作」為準：
+   * 教師對學生訊息也要能置頂／撤銷置頂／移除，否則權限列有按鈕卻無動作。
+   */
+  const hasActions = !isDeleted && (canPin || canUnpin || canEdit || canRecall || canRemove);
 
   return (
     <article
