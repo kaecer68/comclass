@@ -192,17 +192,38 @@ async function resolveArtifactAccess(
     return 'teacher';
   }
   if (auth.role === 'student') {
+    if (
+      artifact.artifactType !== 'portfolio_draft' &&
+      artifact.artifactType !== 'rubric_assessment'
+    ) {
+      throw new AppError('NOT_FOUND', '找不到已發布的歷程', 404);
+    }
     if (artifact.studentUserId !== auth.sub || artifact.status !== 'published') {
       throw new AppError('NOT_FOUND', '找不到已發布的歷程', 404);
+    }
+    const session = await loadSession(tx, artifact.sessionId);
+    if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+    const effective = await readEffectiveModuleFlags(tx, auth.orgId, session.courseId);
+    if (!effective.portfolio_draft) {
+      throw new AppError('NOT_FOUND', '此課程未開啟歷程模組', 404);
     }
     return 'student';
   }
   if (auth.role === 'parent') {
+    if (artifact.artifactType !== 'parent_report') {
+      throw new AppError('NOT_FOUND', '找不到已發布的報告', 404);
+    }
     if (artifact.status !== 'published') {
       throw new AppError('NOT_FOUND', '找不到已發布的報告', 404);
     }
     if (!(await isApprovedParent(tx, auth.orgId, auth.sub, artifact.studentUserId))) {
       throw new AppError('FORBIDDEN', '未核准的親子連結', 403);
+    }
+    const session = await loadSession(tx, artifact.sessionId);
+    if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+    const effective = await readEffectiveModuleFlags(tx, auth.orgId, session.courseId);
+    if (!effective.parent_digest) {
+      throw new AppError('NOT_FOUND', '此課程未開啟家長報告', 404);
     }
     return 'parent';
   }
@@ -829,18 +850,7 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
       async (tx) => {
         const artifact = await loadArtifact(tx, params.data.id);
         if (!artifact) throw new AppError('NOT_FOUND', '找不到學習歷程', 404);
-        const access = await resolveArtifactAccess(tx, auth, artifact);
-        if (access !== 'teacher') {
-          const session = await loadSession(tx, artifact.sessionId);
-          if (!session) throw new AppError('NOT_FOUND', '找不到課堂', 404);
-          const effective = await readEffectiveModuleFlags(tx, auth.orgId, session.courseId);
-          if (access === 'student' && !effective.portfolio_draft) {
-            throw new AppError('NOT_FOUND', '此課程未開啟歷程模組', 404);
-          }
-          if (access === 'parent' && !effective.parent_digest) {
-            throw new AppError('NOT_FOUND', '此課程未開啟家長報告', 404);
-          }
-        }
+        await resolveArtifactAccess(tx, auth, artifact);
         const inserted = await tx
           .insert(aiArtifactExports)
           .values({
@@ -881,14 +891,22 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
       async (tx) => {
         const artifact = await loadArtifact(tx, params.data.id);
         if (!artifact) throw new AppError('NOT_FOUND', '找不到學習歷程', 404);
-        await resolveArtifactAccess(tx, auth, artifact);
+        const access = await resolveArtifactAccess(tx, auth, artifact);
         const rows = await tx
           .select()
           .from(aiArtifactExports)
           .where(eq(aiArtifactExports.artifactId, artifact.id))
           .orderBy(desc(aiArtifactExports.createdAt));
+        const visibleRows =
+          access === 'teacher'
+            ? rows
+            : rows.filter(
+                (row) =>
+                  artifact.publishedAt !== null &&
+                  row.createdAt.getTime() >= artifact.publishedAt.getTime(),
+              );
         const exports = [];
-        for (const row of rows) {
+        for (const row of visibleRows) {
           const url =
             row.status === 'ready' && row.s3Key && deps.media
               ? await deps.media.createDownload(row.s3Key)
@@ -923,7 +941,14 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
         if (!exp) throw new AppError('NOT_FOUND', '找不到匯出檔', 404);
         const artifact = await loadArtifact(tx, exp.artifactId);
         if (!artifact) throw new AppError('NOT_FOUND', '找不到學習歷程', 404);
-        await resolveArtifactAccess(tx, auth, artifact);
+        const access = await resolveArtifactAccess(tx, auth, artifact);
+        if (
+          access !== 'teacher' &&
+          (artifact.publishedAt === null ||
+            exp.createdAt.getTime() < artifact.publishedAt.getTime())
+        ) {
+          throw new AppError('NOT_FOUND', '找不到匯出檔', 404);
+        }
         if (exp.status !== 'ready' || !exp.s3Key) {
           throw new AppError('NOT_FOUND', '匯出檔尚未就緒', 404);
         }

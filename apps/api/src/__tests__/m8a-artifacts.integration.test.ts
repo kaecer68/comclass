@@ -642,4 +642,431 @@ describe('M8A 學習歷程硬閘門 API（Task 5）', () => {
     expect(parentOff.statusCode).toBe(200);
     expect(parentOff.json().items).toEqual([]);
   });
+
+  async function markExportReady(orgId: string, exportId: string): Promise<void> {
+    await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+      await tx
+        .update(aiArtifactExports)
+        .set({
+          status: 'ready',
+          s3Key: `artifacts/${exportId}.bin`,
+          sizeBytes: 128,
+        })
+        .where(eq(aiArtifactExports.id, exportId));
+    });
+  }
+
+  async function setupHardeningOrg(suffix: string) {
+    const teacher = await registerOrg(suffix);
+    const teacherH = { authorization: `Bearer ${teacher.token}` };
+    const student = await createUser(teacher.orgId, 'student', '小華');
+    const studentH = { authorization: `Bearer ${student.token}` };
+    const parent = await createUser(teacher.orgId, 'parent', '小華家長');
+    const parentH = { authorization: `Bearer ${parent.token}` };
+    await withTenantContext(db, { orgId: teacher.orgId, userId: null }, async (tx) => {
+      await tx.insert(parentStudentLinks).values({
+        orgId: teacher.orgId,
+        parentUserId: parent.id,
+        studentUserId: student.id,
+        status: 'approved',
+        approvedBy: teacher.userId,
+        approvedAt: new Date(),
+      });
+      await tx.insert(moduleFlags).values({
+        orgId: teacher.orgId,
+        scope: 'org',
+        flags: { portfolio_draft: true, parent_digest: true },
+      });
+    });
+    const { sessionId } = await createEndedSession(teacher, `硬閘門測試 ${suffix}`);
+    const seeded = await seedArtifacts(
+      teacher.orgId,
+      teacher.userId,
+      sessionId,
+      student.id,
+      '小華',
+    );
+    return { teacher, teacherH, student, studentH, parent, parentH, seeded };
+  }
+
+  it('(a) 發布前舊匯出檔對學生與家長不可見且下載 404；發布後新匯出可下載', async () => {
+    const f = await setupHardeningOrg('Ha');
+    const oldPf = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+      headers: f.teacherH,
+      payload: { format: 'pdf' },
+    });
+    expect(oldPf.statusCode).toBe(202);
+    const oldParent = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.teacherH,
+      payload: { format: 'pdf' },
+    });
+    expect(oldParent.statusCode).toBe(202);
+    const oldPfId = oldPf.json().id as string;
+    const oldParentId = oldParent.json().id as string;
+    await markExportReady(f.teacher.orgId, oldPfId);
+    await markExportReady(f.teacher.orgId, oldParentId);
+
+    // 未發布前修改內容與隱藏透明度
+    const editPf = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/artifacts/${f.seeded.portfolio.id}`,
+      headers: f.teacherH,
+      payload: { content: { ...portfolioContent, summary: '修改後的摘要。' } },
+    });
+    expect(editPf.statusCode).toBe(200);
+    const hideTransparency = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}`,
+      headers: f.teacherH,
+      payload: { transparencyHidden: true },
+    });
+    expect(hideTransparency.statusCode).toBe(200);
+
+    for (const id of [f.seeded.portfolio.id, f.seeded.parent.id]) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/approve`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/publish`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+    }
+
+    // 學生／家長看不到發布前舊匯出
+    const studentExports = await app.inject({
+      method: 'GET',
+      url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+      headers: f.studentH,
+    });
+    expect(studentExports.statusCode).toBe(200);
+    expect(studentExports.json().exports).toEqual([]);
+    const parentExports = await app.inject({
+      method: 'GET',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.parentH,
+    });
+    expect(parentExports.statusCode).toBe(200);
+    expect(parentExports.json().exports).toEqual([]);
+
+    // 直接打舊匯出下載 → 404
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${oldPfId}/download`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${oldParentId}/download`,
+          headers: f.parentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+
+    // 教師仍可看到舊匯出
+    const teacherExports = await app.inject({
+      method: 'GET',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.teacherH,
+    });
+    expect(
+      teacherExports.json().exports.map((row: { id: string }) => row.id),
+    ).toContain(oldParentId);
+
+    // 發布後新產出可被學生／家長看到並下載
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const newParentExport = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.parentH,
+      payload: { format: 'pdf' },
+    });
+    expect(newParentExport.statusCode).toBe(202);
+    const newParentId = newParentExport.json().id as string;
+    await markExportReady(f.teacher.orgId, newParentId);
+    const parentExportsAfter = await app.inject({
+      method: 'GET',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.parentH,
+    });
+    const parentIdsAfter = parentExportsAfter
+      .json()
+      .exports.map((row: { id: string }) => row.id) as string[];
+    expect(parentIdsAfter).toContain(newParentId);
+    expect(parentIdsAfter).not.toContain(oldParentId);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${newParentId}/download`,
+          headers: f.parentH,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const newPfExport = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+      headers: f.studentH,
+      payload: { format: 'pdf' },
+    });
+    expect(newPfExport.statusCode).toBe(202);
+    const newPfId = newPfExport.json().id as string;
+    await markExportReady(f.teacher.orgId, newPfId);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${newPfId}/download`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+
+  it('(b) 角色與 artifactType 不對齊時三個匯出端點皆回 404', async () => {
+    const f = await setupHardeningOrg('Hb');
+    for (const id of [
+      f.seeded.portfolio.id,
+      f.seeded.rubric.id,
+      f.seeded.parent.id,
+    ]) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/approve`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/publish`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+    }
+    async function teacherReadyExport(artifactId: string): Promise<string> {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/v1/artifacts/${artifactId}/exports`,
+        headers: f.teacherH,
+        payload: { format: 'pdf' },
+      });
+      expect(res.statusCode).toBe(202);
+      const id = res.json().id as string;
+      await markExportReady(f.teacher.orgId, id);
+      return id;
+    }
+    const parentExportId = await teacherReadyExport(f.seeded.parent.id);
+    const portfolioExportId = await teacherReadyExport(f.seeded.portfolio.id);
+    const rubricExportId = await teacherReadyExport(f.seeded.rubric.id);
+
+    // 學生偷打 parent_report 三端點皆 404
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+          headers: f.studentH,
+          payload: { format: 'pdf' },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${parentExportId}/download`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+
+    // 家長偷打 portfolio_draft 與 rubric_assessment 三端點皆 404
+    for (const [artifactId, exportId] of [
+      [f.seeded.portfolio.id, portfolioExportId],
+      [f.seeded.rubric.id, rubricExportId],
+    ] as const) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${artifactId}/exports`,
+            headers: f.parentH,
+            payload: { format: 'pdf' },
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/artifacts/${artifactId}/exports`,
+            headers: f.parentH,
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/artifact-exports/${exportId}/download`,
+            headers: f.parentH,
+          })
+        ).statusCode,
+      ).toBe(404);
+    }
+  });
+
+  it('(c) module_flags 關閉後學生／家長 GET exports 與 download 皆回 404', async () => {
+    const f = await setupHardeningOrg('Hc');
+    for (const id of [f.seeded.portfolio.id, f.seeded.parent.id]) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/approve`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/artifacts/${id}/publish`,
+            headers: f.teacherH,
+          })
+        ).statusCode,
+      ).toBe(200);
+    }
+    const pfExport = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+      headers: f.studentH,
+      payload: { format: 'pdf' },
+    });
+    expect(pfExport.statusCode).toBe(202);
+    const parentExport = await app.inject({
+      method: 'POST',
+      url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+      headers: f.parentH,
+      payload: { format: 'pdf' },
+    });
+    expect(parentExport.statusCode).toBe(202);
+    const pfExportId = pfExport.json().id as string;
+    const parentExportId = parentExport.json().id as string;
+    await markExportReady(f.teacher.orgId, pfExportId);
+    await markExportReady(f.teacher.orgId, parentExportId);
+
+    // 關閉前可讀可下載
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${pfExportId}/download`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${parentExportId}/download`,
+          headers: f.parentH,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const disable = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/module-flags',
+      headers: f.teacherH,
+      payload: { defaultModuleFlags: { portfolio_draft: false, parent_digest: false } },
+    });
+    expect(disable.statusCode).toBe(200);
+
+    // 關閉後 GET exports 與 download 皆 404
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifacts/${f.seeded.portfolio.id}/exports`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${pfExportId}/download`,
+          headers: f.studentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifacts/${f.seeded.parent.id}/exports`,
+          headers: f.parentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/artifact-exports/${parentExportId}/download`,
+          headers: f.parentH,
+        })
+      ).statusCode,
+    ).toBe(404);
+  });
 });
