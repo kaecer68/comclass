@@ -68,6 +68,9 @@ const TeacherStudentsPage = lazy(() =>
 const TeacherCommunityPage = lazy(() =>
   import('./pages/teacher/TeacherCommunityPage.js').then((m) => ({ default: m.TeacherCommunityPage })),
 );
+const TeacherPortfoliosPage = lazy(() =>
+  import('./pages/teacher/TeacherPortfoliosPage.js').then((m) => ({ default: m.TeacherPortfoliosPage })),
+);
 const StudentDashboardPage = lazy(() =>
   import('./pages/student/StudentDashboardPage.js').then((m) => ({ default: m.StudentDashboardPage })),
 );
@@ -240,6 +243,14 @@ export function App() {
         element={
           <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
             <TeacherImpactPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/teacher/portfolios"
+        element={
+          <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+            <TeacherPortfoliosPage />
           </RoleGuard>
         }
       />

@@ -111,10 +111,22 @@ export function spaceChips(
       { label: '我的班級', href: '/teacher/courses' },
       { label: '課堂管理', href: '/teacher/sessions' },
       { label: '班級學生', href: '/teacher/students' },
+      { label: '學習歷程審核', href: '/teacher/portfolios' },
     ];
   }
   return [];
 }
+
+/**
+ * M8A 四角色學習歷程入口（單一對照表）。
+ * 教師與學生走主導覽晶片；家長與學校行政走既有側邊欄（RoleShell）。
+ */
+export const PORTFOLIO_ROLE_ENTRIES = [
+  { role: 'teacher', label: '學習歷程審核', href: '/teacher/portfolios' },
+  { role: 'parent', label: '學習報告', href: '/parent/reports' },
+  { role: 'student', label: '個人歷程', href: '/student/portfolio' },
+  { role: 'school', label: '學習歷程治理', href: '/school/portfolios' },
+] as const;
 
 /** 依目前路徑決定所屬的導覽空間（視覺規格 §2.8） */
 export function spaceForPath(
