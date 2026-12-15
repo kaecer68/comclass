@@ -386,14 +386,47 @@ test.describe('M7.8 R3＋M8.2 社群、週課表、行事曆與模組開關', ()
         throw error;
       }
 
+      // 額外建立第二個群組以驗證個人排序
+      const secondGroupRes = await request.post(`${API_BASE}/api/v1/community/groups`, {
+        headers: auth(teacherToken),
+        data: { name: `課後討論 ${stamp}`, memberIds: [studentCreates[0]!.id] },
+      });
+      expect(secondGroupRes.ok()).toBeTruthy();
+
       // 5) 教師社群：進入群組、送出訊息、檢查教師控制項與五載具
       teacherContext = await newAuthedContext(browser, teacherToken);
       const teacherPage = teacherContext.page;
       await teacherPage.goto('/teacher/community');
       await expect(teacherPage.getByRole('heading', { name: '交流群組' })).toBeVisible();
+
+      // 群組排序：兩個 sortOrder 皆 0 時仍能交換並寫回連續索引
+      await teacherPage.getByRole('button', { name: '將 高一甲 交流班 交流群組 下移' }).click();
+      await expect
+        .poll(async () => {
+          const res = await request.get(`${API_BASE}/api/v1/community/groups`, {
+            headers: auth(teacherToken),
+          });
+          const body = (await res.json()) as { groups: Array<{ prefs: { sortOrder: number } }> };
+          return body.groups.map((g) => g.prefs.sortOrder).sort((a, b) => a - b);
+        })
+        .toEqual([0, 1]);
+
       await teacherPage.getByRole('button', { name: /高一甲 交流班 交流群組/ }).first().click();
       await expect(teacherPage.getByText('各位同學好，這是本課程的交流群組。').first()).toBeVisible();
       await expect(teacherPage.getByText('明天請帶課本與實驗紀錄本。').first()).toBeVisible();
+      const studentArticle = teacherPage
+        .locator('article')
+        .filter({ hasText: '老師好，請問作業範圍到第幾頁？' });
+      await expect(studentArticle.getByRole('button', { name: '置頂此訊息' })).toBeVisible();
+      await expect(
+        studentArticle.getByRole('button', { name: '移除此訊息（保留稽核紀錄）' }),
+      ).toBeVisible();
+      await studentArticle.getByRole('button', { name: '置頂此訊息' }).click();
+      await expect(
+        studentArticle.getByRole('button', { name: '撤銷此訊息的置頂' }),
+      ).toBeVisible();
+      await studentArticle.getByRole('button', { name: '撤銷此訊息的置頂' }).click();
+      await expect(studentArticle.getByRole('button', { name: '置頂此訊息' })).toBeVisible();
       for (const name of [
         '群組立即開課',
         '發布置頂公告',
@@ -410,6 +443,16 @@ test.describe('M7.8 R3＋M8.2 社群、週課表、行事曆與模組開關', ()
       await expect(teacherPage.getByText('課程講義.pdf').first()).toBeVisible();
       await teacherPage.getByRole('tab', { name: '即時對話' }).click();
       await captureViewports(teacherPage, 'community-teacher', report);
+
+      // 教師排課：新增排課表單可選到自己的班級
+      await teacherPage.goto('/teacher/schedules');
+      await expect(teacherPage.getByRole('heading', { name: '我的週課表' })).toBeVisible();
+      await teacherPage.getByRole('button', { name: '新增排課' }).click();
+      const scheduleDialog = teacherPage.getByRole('dialog');
+      await expect(
+        scheduleDialog.getByLabel('班級').locator('option', { hasText: '高一甲 交流班' }),
+      ).toHaveCount(1);
+      await scheduleDialog.getByRole('button', { name: '取消' }).click();
 
       // 6) 學生社群：無教師控制項、可送訊息、發起同班討論按鈕存在
       studentContext = await newAuthedContext(browser, student1Token);
@@ -449,6 +492,24 @@ test.describe('M7.8 R3＋M8.2 社群、週課表、行事曆與模組開關', ()
       await adminPage.goto('/school/calendar');
       await expect(adminPage.getByRole('heading', { name: '校務行事曆管理' })).toBeVisible();
       await expect(adminPage.getByText(`校慶運動會 ${stamp}`).first()).toBeVisible();
+      const calendarOverflow = await adminPage.evaluate((title) => {
+        const buttons = Array.from(document.querySelectorAll('button')).filter((button) =>
+          (button.textContent ?? '').includes(title),
+        );
+        return buttons.map((button) => {
+          const cell = button.closest('li')?.parentElement?.parentElement;
+          if (!cell) return { ok: false };
+          const buttonRect = button.getBoundingClientRect();
+          const cellRect = cell.getBoundingClientRect();
+          return {
+            ok:
+              buttonRect.left >= cellRect.left - 1 &&
+              buttonRect.right <= cellRect.right + 1,
+          };
+        });
+      }, `校慶運動會 ${stamp}`);
+      expect(calendarOverflow.length).toBeGreaterThan(0);
+      expect(calendarOverflow.every((entry) => entry.ok)).toBe(true);
       await adminPage.getByRole('button', { name: '同步到手機日曆' }).click();
       await expect(adminPage.getByRole('heading', { name: '同步到手機日曆' })).toBeVisible();
       await expect(adminPage.getByRole('button', { name: '複製 iPhone 訂閱網址' })).toBeVisible();
@@ -464,6 +525,7 @@ test.describe('M7.8 R3＋M8.2 社群、週課表、行事曆與模組開關', ()
       );
       await expect(adminPage.getByRole('switch', { name: /學習交流社群/ })).toBeVisible();
       await expect(adminPage.getByRole('button', { name: /一鍵套用高中職預設/ })).toBeVisible();
+      await expect(adminPage.getByText('繼承全校預設')).toHaveCount(0);
       await captureViewports(adminPage, 'school-module-flags', report);
 
       // 寫出視覺量測 JSON 供 M4 審查與進度文件引用
