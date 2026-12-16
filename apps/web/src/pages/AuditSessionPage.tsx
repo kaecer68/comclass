@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Eye, Presentation } from 'lucide-react';
 import { GlassPanel } from '@comclass/ui';
@@ -7,7 +7,7 @@ import {
   useWhiteboardDocuments,
   useWhiteboardOverlaySignal,
 } from '../lib/use-whiteboards.js';
-import { SessionWsClient } from '../lib/ws-client.js';
+import { useSessionWs } from '../lib/use-session-ws.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import {
   ClassLinkButton,
@@ -186,25 +186,15 @@ export function AuditSessionPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const [stored] = useState(() => (id ? readStoredAudit(id) : null));
-  const [state, setState] = useState<ProjectedRoomState | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
+  const { state, connected: wsConnected } = useSessionWs({
+    sessionId: id,
+    token: stored?.token,
+  });
   const whiteboards = useWhiteboardDocuments(
     id,
     stored?.token,
     state ? state.activeBlockId : null,
   );
-
-  useEffect(() => {
-    if (!stored || !id) return;
-    const client = new SessionWsClient({
-      sessionId: id,
-      token: stored.token,
-      onState: setState,
-      onConnectionChange: setWsConnected,
-    });
-    client.connect();
-    return () => client.close();
-  }, [id, stored]);
 
   if (!stored) {
     return (

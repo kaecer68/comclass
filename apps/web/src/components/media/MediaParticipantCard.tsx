@@ -20,7 +20,7 @@ function useTrackAttachment(track: AttachableTrack | undefined, className: strin
     element.className = className;
     container.replaceChildren(element);
     return () => {
-      // livekit-client 的 detach(element) 回傳單一元素；不帶參數才回傳陣列。
+      // 媒體傳輸層的 detach(element) 回傳單一元素；不帶參數才回傳陣列。
       const detached = track.detach(element);
       for (const item of Array.isArray(detached) ? detached : [detached]) {
         item.remove();

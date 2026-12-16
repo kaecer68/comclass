@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import { apiClient, getErrorMessage, getToken } from '../lib/api-client.js';
-import type { ProjectedRoomState } from '@comclass/contracts';
-import { SessionWsClient } from '../lib/ws-client.js';
+import { useSessionWs } from '../lib/use-session-ws.js';
 import { FieldSyncEngine, canSafelyLogout } from '@comclass/offline-sync';
 import type { UploadHttpClient } from '@comclass/offline-sync';
 
@@ -11,14 +10,13 @@ export function FieldPage() {
   const { id: sessionId = '' } = useParams();
   const toast = useToast();
   const [wsToken, setWsToken] = useState('');
-  const [room, setRoom] = useState<ProjectedRoomState | null>(null);
+  const { state: room } = useSessionWs({ sessionId, token: wsToken });
   const [pending, setPending] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [lastLocation, setLastLocation] = useState<{ lat: number; lng: number } | null>(null);
   const engineRef = useRef<FieldSyncEngine | null>(null);
-  const clientRef = useRef<SessionWsClient | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -71,9 +69,6 @@ export function FieldPage() {
 
   useEffect(() => {
     if (!wsToken) return;
-    const client = new SessionWsClient({ sessionId, token: wsToken, onState: setRoom });
-    client.connect();
-    clientRef.current = client;
     const http: UploadHttpClient = {
       init: (input) => apiClient.initFieldUpload(input, wsToken),
       sendChunk: (input) => apiClient.sendFieldChunk(input.assetId, input.offset, input.chunk, wsToken),
@@ -96,7 +91,6 @@ export function FieldPage() {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
-      client.close();
       engine.stop();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);

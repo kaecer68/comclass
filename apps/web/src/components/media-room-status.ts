@@ -1,14 +1,13 @@
-import type { RemoteParticipant } from 'livekit-client';
-
 export type TeacherMediaPresence = 'absent' | 'joined' | 'publishing';
 
-type TeacherParticipant = Pick<
-  RemoteParticipant,
-  'metadata' | 'isCameraEnabled' | 'isMicrophoneEnabled'
->;
+type TeacherParticipant = {
+  metadata?: string;
+  isCameraEnabled?: boolean;
+  isMicrophoneEnabled?: boolean;
+};
 
 export function isTeacherParticipant(
-  participant: Pick<RemoteParticipant, 'metadata'>,
+  participant: { metadata?: string },
 ): boolean {
   if (!participant.metadata) return false;
   try {
@@ -41,4 +40,23 @@ export function viewerMediaStatusText(presence: TeacherMediaPresence): string {
     return '老師已加入視訊，正在等待老師開啟攝影機／麥克風。';
   }
   return '老師已在視訊中；你目前是旁聽，若要發言請按「申請開麥發言」。';
+}
+
+export function mediaRoomStatusText(input: {
+  stage: 'idle' | 'joined';
+  canPublish: boolean;
+  micEnabled: boolean;
+  cameraEnabled: boolean;
+  teacherPresence: TeacherMediaPresence;
+}): string {
+  if (input.stage !== 'joined') {
+    return '加入後會等待老師上線；老師發布攝影機／麥克風時會自動顯示。';
+  }
+  if (!input.canPublish) return viewerMediaStatusText(input.teacherPresence);
+  if (input.micEnabled && input.cameraEnabled) {
+    return '已發布攝影機與麥克風；錄影會錄下這個房間。';
+  }
+  if (input.cameraEnabled) return '已發布攝影機；麥克風關閉。';
+  if (input.micEnabled) return '已發布麥克風；攝影機關閉。';
+  return '你已取得開麥權限，可以自己開啟麥克風或攝影機。';
 }

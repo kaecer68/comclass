@@ -3,7 +3,7 @@ import type { MediaLayout, MediaView } from './media-layout.js';
 /**
  * 參與者卡片需要的最小資訊。
  *
- * track 只用 attach／detach 兩個方法描述，讓這一層不必依賴 livekit-client，
+ * track 只用 attach／detach 兩個方法描述，讓這一層不必依賴底層媒體傳輸層，
  * 元件測試可以用假的 track 取代。
  */
 export interface AttachableTrack {
