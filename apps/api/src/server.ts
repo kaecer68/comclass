@@ -15,6 +15,7 @@ const IMPORT_QUEUE = 'comclass-import';
 const IMPACT_QUEUE = 'comclass-impact';
 const ARTIFACTS_QUEUE = 'comclass-artifacts';
 const COMMUNITY_QUEUE = 'comclass-community';
+const ASSIGNMENTS_QUEUE = 'comclass-assignments';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -61,6 +62,7 @@ const importQueue = new Queue(IMPORT_QUEUE, { connection: { url: env.REDIS_URL }
 const impactQueue = new Queue(IMPACT_QUEUE, { connection: { url: env.REDIS_URL } });
 const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS_URL } });
+const assignmentsQueue = new Queue(ASSIGNMENTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
@@ -97,6 +99,18 @@ const app = buildApiApp({
       jobId: `community-attachment-${attachmentId}`,
     });
   },
+  enqueueSubmissionScan: async ({ orgId, versionId }) => {
+    await assignmentsQueue.add('scan', { orgId, versionId }, {
+      removeOnComplete: true,
+      jobId: `assignment-version-${versionId}`,
+    });
+  },
+  enqueueAssignmentAttachmentScan: async ({ orgId, assignmentId, attachmentId }) => {
+    await assignmentsQueue.add('scan-attachment', { orgId, assignmentId, attachmentId }, {
+      removeOnComplete: true,
+      jobId: `assignment-attachment-${attachmentId}`,
+    });
+  },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
   },
@@ -122,6 +136,7 @@ async function shutdown(signal: string) {
   await importQueue.close();
   await artifactsQueue.close();
   await communityQueue.close();
+  await assignmentsQueue.close();
   await communityPublisher.quit();
   await pool.end();
   process.exit(0);

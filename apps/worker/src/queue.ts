@@ -15,12 +15,14 @@ import { processAttestation } from './impact.js';
 import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js';
 import { runArtifactExport } from './artifact-exports.js';
 import { cleanupExpiredCommunityAttachments, processCommunityAttachment } from './community.js';
+import { processAssignmentAttachment, processSubmissionVersion } from './assignments.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
 export const IMPACT_QUEUE = 'comclass-impact';
 export const ARTIFACTS_QUEUE = 'comclass-artifacts';
 export const COMMUNITY_QUEUE = 'comclass-community';
+export const ASSIGNMENTS_QUEUE = 'comclass-assignments';
 
 export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
@@ -282,6 +284,67 @@ export async function startCommunityWorker(deps: { db: ReturnType<typeof createD
     worker,
     async close() {
       clearInterval(maintenanceTimer);
+      await worker.close();
+    },
+  };
+}
+
+export async function startAssignmentsWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  if (env.NODE_ENV === 'production' && !env.CLAMAV_HOST) {
+    throw new Error('作業繳交強制需要 ClamAV：production 請設定 CLAMAV_HOST');
+  }
+  const scanner = env.CLAMAV_HOST
+    ? createClamAvScanner({ host: env.CLAMAV_HOST, port: env.CLAMAV_PORT })
+    : createAllowAllScanner();
+  const worker = new Worker(
+    ASSIGNMENTS_QUEUE,
+    async (job) => {
+      const data = job.data as {
+        orgId?: unknown;
+        versionId?: unknown;
+        assignmentId?: unknown;
+        attachmentId?: unknown;
+      };
+      if (typeof data.orgId !== 'string') {
+        throw new Error('作業工作參數錯誤');
+      }
+      if (typeof data.assignmentId === 'string' && typeof data.attachmentId === 'string') {
+        await processAssignmentAttachment(
+          db,
+          store,
+          { orgId: data.orgId, assignmentId: data.assignmentId, attachmentId: data.attachmentId },
+          scanner,
+        );
+        return;
+      }
+      if (typeof data.versionId !== 'string') {
+        throw new Error('作業繳交工作參數錯誤');
+      }
+      await processSubmissionVersion(
+        db,
+        store,
+        { orgId: data.orgId, versionId: data.versionId },
+        scanner,
+      );
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('assignment submission job failed', job?.id, error);
+  });
+  console.log('assignments worker started');
+  return {
+    worker,
+    async close() {
       await worker.close();
     },
   };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ParentChildSummary, ParentReportsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
+import { ParentAssignmentProgressPanel } from '../../components/assignments/ParentAssignmentProgressPanel.js';
 import { Card, PageTitleCard } from '../../components/ui/Card.js';
 import { useModuleFlags } from '../../components/ui/ModuleGate.js';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/StateViews.js';
@@ -283,6 +284,13 @@ function ParentReportsContent() {
               ))}
             </div>
           )}
+
+          {enabled && children.length > 0 && selectedStudentId ? (
+            <ParentAssignmentProgressPanel
+              studentId={selectedStudentId}
+              studentName={selectedChild?.displayName}
+            />
+          ) : null}
         </>
       )}
     </div>

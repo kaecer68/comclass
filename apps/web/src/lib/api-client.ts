@@ -113,6 +113,41 @@ import type {
   UpdateCalendarEventInput,
   UpdateOrgModuleFlagsInput,
   UpdateCourseModuleFlagsInput,
+  AiDraftAssignmentInput,
+  AssignmentAttachmentDownloadResponse,
+  AssignmentAttachmentInitInput,
+  AssignmentAttachmentInitResponse,
+  AiDraftAssignmentResponse,
+  AiPregradeRequest,
+  AiPregradeResponse,
+  Assignment,
+  CourseGradebookResponse,
+  CreateAssignmentInput,
+  ExcludePeerReviewInput,
+  ExcludePeerReviewResponse,
+  ExportAssignmentPortfolioResponse,
+  FinalizeSubmissionVersionResponse,
+  OverrideGradeResponse,
+  OverrideScoreWithAuditInput,
+  ParentAssignmentsResponse,
+  PeerReviewAllocateResponse,
+  PublishGradesResponse,
+  RemindMissingResponse,
+  ReturnSubmissionResponse,
+  SaveGradeDraftInput,
+  SaveGradeDraftResponse,
+  StudentAssignmentDetail,
+  StudentAssignmentsResponse,
+  StudentPeerReviewsResponse,
+  SubmissionVersion,
+  SubmissionVersionInitInput,
+  SubmissionVersionInitResponse,
+  SubmitPeerReviewInput,
+  SubmitPeerReviewResponse,
+  TeacherAssignmentsResponse,
+  TeacherDistributionDetail,
+  TeacherPeerReviewSummary,
+  UpdatePreviewMarkupInput,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -1586,7 +1621,284 @@ export const apiClient = {
       authToken,
     );
   },
+
+  /* ── M8.5-A 作業派發、批改、成績冊、互評 ───────────────────────────── */
+
+  /** 教師：作業列表（GET /api/v1/teacher/assignments） */
+  listTeacherAssignments(authToken?: string | null) {
+    return request<TeacherAssignmentsResponse>('/teacher/assignments', {}, authToken);
+  },
+
+  /** 教師：批改工作台詳情（GET /api/v1/teacher/distributions/:distId） */
+  getTeacherDistribution(distributionId: string, authToken?: string | null) {
+    return request<TeacherDistributionDetail>(
+      `/teacher/distributions/${distributionId}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：作業參考附件預簽名上傳（POST /api/v1/teacher/assignment-attachments/init-upload） */
+  initAssignmentAttachmentUpload(
+    input: AssignmentAttachmentInitInput,
+    authToken?: string | null,
+  ) {
+    return request<AssignmentAttachmentInitResponse>(
+      '/teacher/assignment-attachments/init-upload',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 作業附件下載（GET /api/v1/assignment-attachments/:assignmentId/:attachmentId/download） */
+  getAssignmentAttachmentDownload(
+    assignmentId: string,
+    attachmentId: string,
+    authToken?: string | null,
+  ) {
+    return request<AssignmentAttachmentDownloadResponse>(
+      `/assignment-attachments/${assignmentId}/${attachmentId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：指派作業（POST /api/v1/assignments） */
+  createAssignment(input: CreateAssignmentInput, authToken?: string | null) {
+    return request<Assignment>('/assignments', { method: 'POST', body: JSON.stringify(input) }, authToken);
+  },
+
+  /** 教師：AI 課綱草擬（POST /api/v1/assignments/ai-draft） */
+  aiDraftAssignment(input: AiDraftAssignmentInput, authToken?: string | null) {
+    return request<AiDraftAssignmentResponse>(
+      '/assignments/ai-draft',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：AI 初評草稿（POST /api/v1/teacher/distributions/:distId/ai-pregrade） */
+  aiPregrade(
+    distributionId: string,
+    input: AiPregradeRequest,
+    authToken?: string | null,
+  ) {
+    return request<AiPregradeResponse>(
+      `/teacher/distributions/${distributionId}/ai-pregrade`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：儲存批改草稿（POST /api/v1/teacher/distributions/:distId/grades/draft） */
+  saveGradeDraft(
+    distributionId: string,
+    input: SaveGradeDraftInput,
+    authToken?: string | null,
+  ) {
+    return request<SaveGradeDraftResponse>(
+      `/teacher/distributions/${distributionId}/grades/draft`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：退回訂正（POST /api/v1/teacher/distributions/:distId/submissions/:submissionId/return） */
+  returnSubmission(
+    distributionId: string,
+    submissionId: string,
+    reason: string,
+    authToken?: string | null,
+  ) {
+    return request<ReturnSubmissionResponse>(
+      `/teacher/distributions/${distributionId}/submissions/${submissionId}/return`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      authToken,
+    );
+  },
+
+  /** 教師：一鍵催繳缺交（POST /api/v1/teacher/distributions/:distId/remind-missing） */
+  remindMissing(distributionId: string, message?: string, authToken?: string | null) {
+    return request<RemindMissingResponse>(
+      `/teacher/distributions/${distributionId}/remind-missing`,
+      { method: 'POST', body: JSON.stringify(message ? { message } : {}) },
+      authToken,
+    );
+  },
+
+  /** 教師：統一發布已批改成績（POST /api/v1/teacher/distributions/:distId/publish-grades） */
+  publishGrades(distributionId: string, authToken?: string | null) {
+    return request<PublishGradesResponse>(
+      `/teacher/distributions/${distributionId}/publish-grades`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 教師：平時成績冊（GET /api/v1/teacher/courses/:courseId/gradebook） */
+  getCourseGradebook(courseId: string, authToken?: string | null) {
+    return request<CourseGradebookResponse>(
+      `/teacher/courses/${courseId}/gradebook`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：校務系統試算表（GET /api/v1/teacher/courses/:courseId/gradebook.csv） */
+  async downloadGradebookCsv(courseId: string, authToken?: string | null): Promise<Blob> {
+    const token = authToken ?? getToken();
+    const response = await fetch(`/api/v1/teacher/courses/${courseId}/gradebook.csv`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new ApiRequestError(response.status, 'INTERNAL_ERROR', '成績冊匯出失敗', 'unknown');
+    }
+    return response.blob();
+  },
+
+  /** 教師：事後修改分數（PATCH /api/v1/teacher/grade-entries/:id/override） */
+  overrideGrade(
+    gradeEntryId: string,
+    input: OverrideScoreWithAuditInput,
+    authToken?: string | null,
+  ) {
+    return request<OverrideGradeResponse>(
+      `/teacher/grade-entries/${gradeEntryId}/override`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：儲存手寫標記與旋轉角度（PATCH /api/v1/teacher/submission-versions/:versionId/markup） */
+  updatePreviewMarkup(
+    versionId: string,
+    input: UpdatePreviewMarkupInput,
+    authToken?: string | null,
+  ) {
+    return request<SubmissionVersion>(
+      `/teacher/submission-versions/${versionId}/markup`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：雙盲互評配對（POST /api/v1/teacher/distributions/:distId/peer-reviews/allocate） */
+  allocatePeerReviews(distributionId: string, authToken?: string | null) {
+    return request<PeerReviewAllocateResponse>(
+      `/teacher/distributions/${distributionId}/peer-reviews/allocate`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 教師：互評監控摘要（GET /api/v1/teacher/distributions/:distId/peer-reviews/summary） */
+  getPeerReviewSummary(distributionId: string, authToken?: string | null) {
+    return request<TeacherPeerReviewSummary>(
+      `/teacher/distributions/${distributionId}/peer-reviews/summary`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：排除／恢復離群互評（PATCH /api/v1/teacher/peer-reviews/:id/exclude） */
+  excludePeerReview(
+    reviewId: string,
+    input: ExcludePeerReviewInput,
+    authToken?: string | null,
+  ) {
+    return request<ExcludePeerReviewResponse>(
+      `/teacher/peer-reviews/${reviewId}/exclude`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 繳交版本短效簽名下載網址（GET /api/v1/submission-versions/:id/download） */
+  getSubmissionVersionDownload(versionId: string, authToken?: string | null) {
+    return request<{ url: string; expiresInSeconds: number; fileName: string }>(
+      `/submission-versions/${versionId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：作業列表（GET /api/v1/student/assignments） */
+  listStudentAssignments(authToken?: string | null) {
+    return request<StudentAssignmentsResponse>('/student/assignments', {}, authToken);
+  },
+
+  /** 學生：作業詳情（GET /api/v1/student/distributions/:distId） */
+  getStudentDistribution(distributionId: string, authToken?: string | null) {
+    return request<StudentAssignmentDetail>(
+      `/student/distributions/${distributionId}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：初始化上傳（POST /api/v1/student/distributions/:distId/submissions/init-upload） */
+  initSubmissionUpload(
+    distributionId: string,
+    input: SubmissionVersionInitInput,
+    authToken?: string | null,
+  ) {
+    return request<SubmissionVersionInitResponse>(
+      `/student/distributions/${distributionId}/submissions/init-upload`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：完成上傳並排入安全檢查（POST /api/v1/student/submission-versions/:versionId/finalize） */
+  finalizeSubmissionVersion(versionId: string, authToken?: string | null) {
+    return request<FinalizeSubmissionVersionResponse>(
+      `/student/submission-versions/${versionId}/finalize`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 學生：雙盲互評任務（GET /api/v1/student/distributions/:distId/peer-reviews） */
+  getStudentPeerReviews(distributionId: string, authToken?: string | null) {
+    return request<StudentPeerReviewsResponse>(
+      `/student/distributions/${distributionId}/peer-reviews`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：送出互評回饋（POST /api/v1/student/peer-reviews/:assignId） */
+  submitPeerReview(
+    peerReviewAssignmentId: string,
+    input: SubmitPeerReviewInput,
+    authToken?: string | null,
+  ) {
+    return request<SubmitPeerReviewResponse>(
+      `/student/peer-reviews/${peerReviewAssignmentId}`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：加入學習歷程草稿（POST /api/v1/student/distributions/:distId/export-portfolio） */
+  exportAssignmentPortfolio(distributionId: string, authToken?: string | null) {
+    return request<ExportAssignmentPortfolioResponse>(
+      `/student/distributions/${distributionId}/export-portfolio`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 家長：孩子作業與評量進度（GET /api/v1/parent/children/:studentId/assignments） */
+  listParentAssignments(studentId: string, authToken?: string | null) {
+    return request<ParentAssignmentsResponse>(
+      `/parent/children/${studentId}/assignments`,
+      {},
+      authToken,
+    );
+  },
 };
+
 
 
 export function getErrorMessage(error: unknown): string {

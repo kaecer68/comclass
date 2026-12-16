@@ -12,3 +12,4 @@ export * from './ai-llm.js';
 export * from './m8a.js';
 export * from './m8a-prompts.js';
 export * from './community.js';
+export * from './assignments.js';

@@ -1,0 +1,2780 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網｜非同步教學與學習積木 互動原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-canvas: #f4f7f9;
+      --surface-elevated: #ffffff;
+      --surface-panel: #e5edf3;
+      --border-subtle: #c7d5e0;
+      --border-control: #6b8296;
+      --text-primary: #102331;
+      --text-secondary: #4c6272;
+      --on-accent: #ffffff;
+      --accent-primary: #0f766e;
+      --accent-lock: #b45309;
+      --accent-lock-bg: #fef3c7;
+      --accent-lock-strong: #92400e;
+      --accent-live: #15803d;
+      --accent-live-soft: rgba(21, 128, 61, 0.12);
+      --accent-warn: #b91c1c;
+      --accent-warn-soft: rgba(185, 28, 28, 0.12);
+
+      --role-teacher: #0f766e;
+      --role-teacher-soft: rgba(15, 118, 110, 0.10);
+      --role-teacher-strong: #0b625c;
+      --role-student: #0369a1;
+      --role-student-soft: rgba(3, 105, 161, 0.10);
+      --role-student-strong: #075985;
+      --role-school: #334155;
+      --role-school-soft: rgba(51, 65, 85, 0.10);
+      --role-parent: #b45309;
+      --role-parent-soft: rgba(180, 83, 9, 0.12);
+      --role-parent-strong: #92400e;
+
+      --tag-emerald-bg: #d1fae5;
+      --tag-emerald-fg: #065f46;
+      --tag-sky-bg: #e0f2fe;
+      --tag-sky-fg: #075985;
+      --tag-amber-bg: #fef3c7;
+      --tag-amber-fg: #92400e;
+      --tag-violet-bg: #ede9fe;
+      --tag-violet-fg: #5b21b6;
+
+      --shadow-card: 0 2px 8px rgba(16, 35, 49, 0.06);
+      --shadow-raised: 0 10px 28px rgba(16, 35, 49, 0.10);
+      --shadow-overlay: 0 20px 48px rgba(16, 35, 49, 0.18);
+      --overlay-scrim: rgba(16, 35, 49, 0.62);
+
+      --radius-card: 20px;
+      --radius-tile: 18px;
+      --radius-control: 14px;
+      --radius-pill: 999px;
+
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --topbar-height: 64px;
+      --rail-width: 72px;
+      --tabbar-height: 66px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--surface-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      overflow-x: clip;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--text-primary);
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform 0.18s var(--ease-spring), background-color 0.18s var(--ease-spring), border-color 0.18s var(--ease-spring);
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    /* ── Top Bar ── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      min-height: var(--topbar-height);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.125rem;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--role-teacher);
+      color: var(--on-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.125rem;
+      flex-shrink: 0;
+    }
+
+    .proto-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .role-switcher {
+      display: inline-flex;
+      background: var(--surface-panel);
+      padding: 4px;
+      border-radius: var(--radius-control);
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .role-tab {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .role-tab[aria-pressed="true"] {
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      box-shadow: var(--shadow-card);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      min-width: 48px;
+      padding: 0 16px;
+      border-radius: var(--radius-control);
+      font-weight: 700;
+      font-size: 0.9375rem;
+      border: 1px solid var(--border-control);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .btn-sm {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 0 12px;
+      font-size: 0.875rem;
+    }
+
+    .btn-primary {
+      background: var(--role-teacher);
+      border-color: var(--role-teacher);
+      color: var(--on-accent);
+    }
+
+    .btn-student {
+      background: var(--role-student);
+      border-color: var(--role-student);
+      color: var(--on-accent);
+    }
+
+    .btn-warn {
+      background: var(--accent-warn);
+      border-color: var(--accent-warn);
+      color: var(--on-accent);
+    }
+
+    .btn-soft {
+      background: var(--surface-panel);
+      border-color: var(--border-subtle);
+    }
+
+    .btn-ai {
+      background: var(--tag-violet-bg);
+      border-color: rgba(91, 33, 182, 0.35);
+      color: var(--tag-violet-fg);
+    }
+
+    .btn:disabled {
+      background: var(--surface-panel);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+      cursor: not-allowed;
+    }
+
+    .identity-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 4px 12px 4px 6px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elevated);
+      font-weight: 700;
+      font-size: 0.875rem;
+      white-space: nowrap;
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--on-accent);
+      font-weight: 800;
+      font-size: 0.9375rem;
+      flex-shrink: 0;
+    }
+
+    .avatar-teacher { background: var(--role-teacher); }
+    .avatar-student { background: var(--role-student); }
+    .avatar-parent { background: var(--role-parent); }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.75rem;
+      font-weight: 800;
+    }
+    .role-badge-teacher { background: var(--role-teacher-soft); color: var(--role-teacher-strong); }
+    .role-badge-student { background: var(--role-student-soft); color: var(--role-student-strong); }
+    .role-badge-parent { background: var(--role-parent-soft); color: var(--role-parent-strong); }
+
+    /* ── Shell Layout ── */
+    .shell {
+      display: flex;
+      min-height: calc(100dvh - var(--topbar-height));
+      width: 100%;
+    }
+
+    .rail {
+      width: var(--rail-width);
+      flex-shrink: 0;
+      background: var(--surface-elevated);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 6px;
+      gap: 8px;
+    }
+
+    .rail-item {
+      width: 60px;
+      min-height: 56px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding: 6px 2px;
+      text-align: center;
+    }
+
+    .rail-item[aria-current="page"] {
+      background: var(--role-teacher-soft);
+      color: var(--role-teacher-strong);
+      border-color: rgba(15, 118, 110, 0.28);
+    }
+
+    .shell[data-role="student"] .rail-item[aria-current="page"] {
+      background: var(--role-student-soft);
+      color: var(--role-student-strong);
+      border-color: rgba(3, 105, 161, 0.28);
+    }
+
+    .shell[data-role="parent"] .rail-item[aria-current="page"] {
+      background: var(--role-parent-soft);
+      color: var(--role-parent-strong);
+      border-color: rgba(180, 83, 9, 0.28);
+    }
+
+    .tabbar { display: none; }
+
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      padding: 16px 20px 36px;
+      max-width: 1280px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    @media (max-width: 899px) {
+      .topbar {
+        position: static;
+        padding: 10px 12px;
+      }
+      .proto-controls { width: 100%; }
+      .role-switcher {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .role-tab {
+        padding: 0 6px;
+        font-size: 0.8125rem;
+      }
+      .rail { display: none; }
+      .main-area {
+        padding: 12px 12px calc(var(--tabbar-height) + 28px);
+      }
+      .tabbar {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        height: var(--tabbar-height);
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(20px);
+        border-top: 1px solid var(--border-subtle);
+        justify-content: space-around;
+        align-items: center;
+        padding: 4px 8px;
+      }
+      .tabbar-item {
+        min-height: 48px;
+        min-width: 56px;
+        border: none;
+        background: transparent;
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: var(--text-secondary);
+        padding: 4px 8px;
+      }
+      .tabbar-item[aria-current="page"] {
+        color: var(--role-teacher-strong);
+        background: var(--role-teacher-soft);
+      }
+      .shell[data-role="student"] .tabbar-item[aria-current="page"] {
+        color: var(--role-student-strong);
+        background: var(--role-student-soft);
+      }
+      .shell[data-role="parent"] .tabbar-item[aria-current="page"] {
+        color: var(--role-parent-strong);
+        background: var(--role-parent-soft);
+      }
+    }
+
+    /* ── Sub-chips & Cards ── */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .subchips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 48px;
+      min-width: 48px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-control);
+      background: var(--surface-elevated);
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .chip[aria-selected="true"], .chip[aria-pressed="true"] {
+      background: var(--role-teacher-soft);
+      border-color: var(--role-teacher);
+      color: var(--role-teacher-strong);
+    }
+
+    .shell[data-role="student"] .chip[aria-selected="true"],
+    .shell[data-role="student"] .chip[aria-pressed="true"] {
+      background: var(--role-student-soft);
+      border-color: var(--role-student);
+      color: var(--role-student-strong);
+    }
+
+    .card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .tile {
+      background: var(--surface-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-tile);
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .pill-live { background: var(--accent-live-soft); color: var(--accent-live); }
+    .pill-lock { background: var(--accent-lock-bg); color: var(--accent-lock-strong); }
+    .pill-warn { background: var(--accent-warn-soft); color: var(--accent-warn); }
+    .pill-neutral { background: var(--surface-panel); color: var(--text-secondary); }
+    .pill-student { background: var(--tag-sky-bg); color: var(--tag-sky-fg); }
+    .pill-teacher { background: var(--tag-emerald-bg); color: var(--tag-emerald-fg); }
+    .pill-ai { background: var(--tag-violet-bg); color: var(--tag-violet-fg); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 899px) {
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .row-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .helper-text {
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    /* ── Teacher SpeedGrader ── */
+    .assign-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+    }
+
+    .assign-card {
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: var(--radius-tile);
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elevated);
+      min-height: 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .assign-card[aria-pressed="true"] {
+      border-color: var(--role-teacher);
+      background: var(--role-teacher-soft);
+    }
+
+    /* ── 4-Level Horizontal Compact Criteria + Single-line Expanded Behavior Description ── */
+    .criteria-row {
+      padding: 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-tile);
+      background: var(--surface-canvas);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .criteria-levels {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    @media (max-width: 520px) {
+      .criteria-levels {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .level-btn {
+      min-height: 48px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border-control);
+      background: var(--surface-elevated);
+      font-size: 0.875rem;
+      font-weight: 800;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .level-btn[aria-pressed="true"] {
+      background: var(--role-teacher);
+      border-color: var(--role-teacher);
+      color: var(--on-accent);
+    }
+
+    .level-desc {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-elevated);
+      border-left: 3px solid var(--role-teacher);
+      font-size: 0.875rem;
+      color: var(--text-primary);
+    }
+
+    /* ── Interactive Preview Workspace (Rotate / Zoom / Annotate) ── */
+    .preview-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      border-radius: var(--radius-control);
+      background: var(--surface-panel);
+    }
+
+    .preview-stage {
+      position: relative;
+      min-height: 280px;
+      border-radius: var(--radius-tile);
+      border: 1px solid var(--border-subtle);
+      background: #e9eff4;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .preview-stage.is-annotating {
+      cursor: crosshair;
+      border-color: var(--accent-warn);
+    }
+
+    .preview-sheet {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: var(--shadow-card);
+      padding: 14px;
+      transition: transform 0.28s var(--ease-spring);
+      transform-origin: center center;
+    }
+
+    .preview-stage.is-annotating .preview-sheet {
+      cursor: crosshair;
+      outline: 2px dashed var(--accent-warn);
+      outline-offset: 2px;
+    }
+
+    .annotation-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: var(--accent-warn);
+      color: var(--on-accent);
+      border: 2px solid var(--surface-elevated);
+      border-radius: var(--radius-pill);
+      padding: 2px 10px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      box-shadow: var(--shadow-card);
+      min-height: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .phrase-chip {
+      min-height: 48px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px dashed var(--border-control);
+      background: var(--surface-elevated);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    textarea, input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background: var(--surface-elevated);
+    }
+
+    /* ── Gradebook Responsive ── */
+    .grade-table-wrap { width: 100%; overflow-x: auto; }
+    .grade-table { width: 100%; border-collapse: collapse; }
+    .grade-table th, .grade-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: left;
+    }
+    .grade-cards-mobile { display: none; }
+    @media (max-width: 899px) {
+      .grade-table-wrap { display: none; }
+      .grade-cards-mobile { display: grid; gap: 10px; }
+    }
+
+    /* ── Errorlog Flashcard ── */
+    .mask-box {
+      border-radius: var(--radius-tile);
+      border: 1px dashed var(--border-control);
+      background: var(--surface-panel);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--surface-panel);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--role-teacher);
+      transition: width 0.35s var(--ease-spring);
+    }
+
+    /* ── Self-directed Timeline ── */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 680px) {
+      .stepper { grid-template-columns: minmax(0, 1fr); }
+    }
+    .step-node {
+      padding: 12px;
+      border-radius: var(--radius-tile);
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elevated);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .step-node.is-active {
+      border-color: var(--role-student);
+      background: var(--role-student-soft);
+    }
+
+    /* ── Modal & Toast ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: var(--overlay-scrim);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.is-open { display: flex; }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 620px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: var(--surface-elevated);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-overlay);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 82px;
+      z-index: 70;
+      background: var(--text-primary);
+      color: var(--on-accent);
+      padding: 12px 16px;
+      border-radius: var(--radius-control);
+      box-shadow: var(--shadow-raised);
+      font-weight: 700;
+      font-size: 0.9375rem;
+      display: none;
+      max-width: min(360px, calc(100vw - 32px));
+    }
+    .toast.is-show { display: block; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <span class="brand-badge" aria-hidden="true">聯</span>
+      <span>班聯網 教學與學習原型</span>
+    </div>
+
+    <div class="proto-controls" aria-label="原型模擬切換">
+      <div class="role-switcher" role="group" aria-label="身分切換">
+        <button type="button" class="role-tab" id="btn-role-teacher" aria-pressed="true" onclick="setRole('teacher')">教師（林老師）</button>
+        <button type="button" class="role-tab" id="btn-role-student" aria-pressed="false" onclick="setRole('student')">學生（王小明）</button>
+        <button type="button" class="role-tab" id="btn-role-parent" aria-pressed="false" onclick="setRole('parent')">家長（王媽媽）</button>
+      </div>
+      <button type="button" class="btn btn-soft" id="btn-open-flags" onclick="openModal('modal-flags')">模擬學校模組開關</button>
+    </div>
+
+    <div class="identity-pill" id="identity-pill" aria-live="polite">
+      <span class="avatar avatar-teacher" id="identity-avatar" aria-hidden="true">林</span>
+      <span id="identity-name">林老師</span>
+      <span class="role-badge role-badge-teacher" id="identity-badge">教師</span>
+    </div>
+  </header>
+
+  <div class="shell" id="app-shell" data-role="teacher">
+    <nav class="rail" aria-label="主導覽列" id="desktop-rail"></nav>
+    <main class="main-area" id="main-area" tabindex="-1"></main>
+    <nav class="tabbar" aria-label="行動主導覽列" id="mobile-tabbar"></nav>
+  </div>
+
+  <!-- 模擬學校模組開關 Modal -->
+  <div class="modal-backdrop" id="modal-flags" role="dialog" aria-modal="true" aria-labelledby="modal-flags-title">
+    <div class="modal-panel">
+      <div class="row-between">
+        <h2 class="page-title" id="modal-flags-title">模擬學校模組開關</h2>
+        <button type="button" class="btn" onclick="closeModal('modal-flags')">關閉</button>
+      </div>
+      <p class="helper-text">學校開啟或關閉功能模組後，老師與學生介面上的頁籤和按鈕會即時跟著調整。</p>
+      <div class="stack" id="flags-list"></div>
+    </div>
+  </div>
+
+  <!-- 動態互動 Modal -->
+  <div class="modal-backdrop" id="modal-dynamic" role="dialog" aria-modal="true" aria-labelledby="modal-dynamic-title">
+    <div class="modal-panel" id="modal-dynamic-body"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const CRITERIA_DEFS = [
+      {
+        field: 'logic',
+        title: '1. 實驗變因與設計邏輯',
+        levels: [
+          { score: 10, label: '優良', desc: '能完整區分操縱、應變與控制變因，實驗步驟可重複驗證。' },
+          { score: 8, label: '精熟', desc: '主要變因設定正確，實驗步驟大體清楚合理。' },
+          { score: 6, label: '基礎', desc: '能列出部分變因，但控制變因仍有遺漏。' },
+          { score: 4, label: '待加強', desc: '尚未掌握變因控制概念，步驟較為片段。' },
+        ],
+      },
+      {
+        field: 'analysis',
+        title: '2. 數據表格與誤差分析',
+        levels: [
+          { score: 10, label: '優良', desc: '表格單位精確，能具體計算趨勢並分析實驗誤差來源。' },
+          { score: 8, label: '精熟', desc: '數據紀錄完整正確，有嘗試推論趨勢但誤差分析略少。' },
+          { score: 6, label: '基礎', desc: '有紀錄數據但缺部分單位或運算過程不完整。' },
+          { score: 4, label: '待加強', desc: '缺少有效數據整理或圖表無法對應實驗紀錄。' },
+        ],
+      },
+      {
+        field: 'reflection',
+        title: '3. 結論表達與生活應用',
+        levels: [
+          { score: 10, label: '優良', desc: '能結合生活情境說明科學原理，反思具深度與改進方向。' },
+          { score: 8, label: '精熟', desc: '結論切合數據結果，並能提出具體學習心得。' },
+          { score: 6, label: '基礎', desc: '能寫出簡單結論，但與實驗數據連結較弱。' },
+          { score: 4, label: '待加強', desc: '結論與實驗過程脫節，或僅簡短幾字帶過。' },
+        ],
+      },
+    ];
+
+    const state = {
+      role: 'teacher',
+      teacherTab: 'assignments',
+      studentTab: 'assignments',
+      flags: {
+        peerReview: true,
+        errorLog: true,
+        selfPlan: true,
+        aiAssist: true,
+      },
+      assignments: [
+        {
+          id: 'a1',
+          title: '單元三：牛頓第二運動定律實驗報告',
+          unit: '第三單元・力與運動',
+          classes: ['高一甲', '高一乙'],
+          isGroup: false,
+          dueLabel: '12/18（五）23:59 截止',
+          allowLate: true,
+          showStandardToStudents: true,
+        },
+        {
+          id: 'a2',
+          title: '跨單元分組專題：校園節能減碳行動方案',
+          unit: '綜合探究專題',
+          classes: ['高一甲'],
+          isGroup: true,
+          dueLabel: '12/22（二）23:59 截止',
+          allowLate: true,
+          showStandardToStudents: true,
+        },
+      ],
+      selectedAssignmentId: 'a1',
+      teacherFilter: 'all', // all | pending | graded | missing | returned
+      missingReminded: false,
+      submissions: [
+        {
+          id: 's-ming',
+          studentName: '王小明',
+          seat: '08 號',
+          groupLabel: null,
+          groupMembers: [],
+          status: '待批改（已交 v3）',
+          filterState: 'pending',
+          late: false,
+          version: 3,
+          fileName: '高一甲_王小明_手寫實驗單.jpg',
+          fileSize: '1.8 MB',
+          uploadedAt: '12/15 21:14',
+          previewMode: 'photo', // photo | pdf
+          rotation: -90, // 故意預設拍歪 90 度，讓老師用旋轉紐轉正體驗！
+          zoom: 1,
+          annotateMode: false,
+          pins: [{ x: 64, y: 38, text: '① 單位請補上 m/s²' }],
+          previewText: '實驗假設：當外力固定時，滑車質量越大，加速度越小。實測三組數據（m=200g/400g/600g）呈現反比趨勢，並已補上摩擦力校正紀錄。',
+          versions: [
+            { ver: 3, time: '12/15 21:14', file: '高一甲_王小明_手寫實驗單.jpg', note: '補上誤差分析與照片' },
+            { ver: 2, time: '12/15 19:40', file: '高一甲_王小明_實驗v2.pdf', note: '更新數據表格' },
+            { ver: 1, time: '12/14 22:05', file: '高一甲_王小明_實驗v1.pdf', note: '初稿' },
+          ],
+          rubric: { logic: 10, analysis: 8, reflection: 8 },
+          aiSuggested: false,
+          comment: '控制變因寫得很清楚，誤差來源也有討論到！',
+          gradeState: 'draft', // draft | published | returned
+          historyOpen: false,
+        },
+        {
+          id: 's-mei',
+          studentName: '陳小美',
+          seat: '15 號',
+          groupLabel: null,
+          groupMembers: [],
+          status: '待批改（遲交 v1）',
+          filterState: 'pending',
+          late: true,
+          version: 1,
+          fileName: '陳小美_實驗報告.pdf',
+          fileSize: '940 KB',
+          uploadedAt: '12/16 00:18（遲交）',
+          previewMode: 'pdf',
+          rotation: 0,
+          zoom: 1,
+          annotateMode: false,
+          pins: [],
+          previewText: '實驗記錄了五次推力測試，表格已完成，並討論木塊在桌面的靜摩擦力誤差，尚待補齊加速度斜率計算步驟。',
+          versions: [
+            { ver: 1, time: '12/16 00:18', file: '陳小美_實驗報告.pdf', note: '首次上傳（遲交 18 分鐘）' },
+          ],
+          rubric: { logic: 8, analysis: 6, reflection: 8 },
+          aiSuggested: false,
+          comment: '',
+          gradeState: 'draft',
+          historyOpen: false,
+        },
+        {
+          id: 's-hua',
+          studentName: '林小華（第 2 組代表）',
+          seat: '22 號',
+          groupLabel: '第 2 組（林小華、周小安）',
+          groupMembers: [
+            { name: '22 號 林小華', score: 28 },
+            { name: '19 號 周小安', score: 28 },
+          ],
+          status: '已批改（草稿 v2）',
+          filterState: 'graded',
+          late: false,
+          version: 2,
+          fileName: '第2組_實驗v2.pdf',
+          fileSize: '2.4 MB',
+          uploadedAt: '12/15 17:02',
+          previewMode: 'pdf',
+          rotation: 0,
+          zoom: 1,
+          annotateMode: false,
+          pins: [],
+          previewText: '完整紀錄五組砝碼質量對加速度之線性關係，附圖表與日常生活煞車距離討論。',
+          versions: [
+            { ver: 2, time: '12/15 17:02', file: '第2組_實驗v2.pdf', note: '補齊生活應用' },
+            { ver: 1, time: '12/14 20:11', file: '第2組_實驗v1.pdf', note: '初稿' },
+          ],
+          rubric: { logic: 10, analysis: 10, reflection: 8 },
+          aiSuggested: false,
+          comment: '生活案例連結非常深刻，表格整齊！',
+          gradeState: 'draft',
+          historyOpen: false,
+        },
+      ],
+      missingStudents: [
+        { seat: '03 號', name: '吳大宇', note: '尚未開啟作業頁' },
+        { seat: '11 號', name: '蔡佳穎', note: '草稿未送出' },
+        { seat: '29 號', name: '黃柏翰', note: '尚未繳交檔案' },
+      ],
+      selectedSubIdx: 0,
+      rubricShowScore: true,
+      gradeAuditLogs: [
+        { time: '12/15 16:40', actor: '林老師', student: '林小華', before: '24', after: '28', reason: '補交附錄數據頁經確認符合規準' },
+      ],
+      peerAnomalies: [
+        {
+          id: 'pa1',
+          targetAlias: '作品 #B2（陳小美）',
+          reviewerRealName: '張小豪（31 號）',
+          type: '敷衍警示',
+          detail: '各項皆勾優良，但具體建議僅填「還不錯」（3 字）',
+          excluded: false,
+        },
+        {
+          id: 'pa2',
+          targetAlias: '作品 #A1（王小明）',
+          reviewerRealName: '李小芳（04 號）',
+          type: '離群給分',
+          detail: '此筆評估遠低於其餘同學（落差超過 2 個等第）',
+          excluded: false,
+        },
+      ],
+      newAssignDraft: {
+        title: '',
+        classes: ['高一甲'],
+        dueDate: '2026-12-24',
+        dueTime: '23:59',
+        allowLate: true,
+        description: '',
+        hasAttachment: false,
+        aiTags: [],
+        layer2Open: false,
+        mode: 'individual', // individual | group
+        gradingMode: 'four_level', // none | points | four_level
+        showStandardToStudents: true,
+        enablePeerReview: false,
+        criteriaPreviewOpen: false,
+        criteriaDraft: [
+          { id: 'logic', title: '1. 實驗變因與設計邏輯', excellent: '能完整區分操縱、應變與控制變因，實驗步驟可重複驗證。' },
+          { id: 'analysis', title: '2. 數據表格與誤差分析', excellent: '表格單位精確，能具體計算趨勢並分析實驗誤差來源。' },
+          { id: 'reflection', title: '3. 結論表達與生活應用', excellent: '能結合生活情境說明科學原理，反思具深度與改進方向。' },
+        ],
+      },
+      studentAssignment: {
+        a1Version: 2,
+        a1FileName: '王小明_牛頓第二運動定律v2.pdf',
+        a1Time: '12/15 19:40',
+        a1PendingFile: null,
+        a1ScanState: 'idle', // idle | scanning | ready
+        showStandardOpen: false,
+        peerDone: 1,
+        peerTotal: 2,
+        peerSubmittedThisSession: false,
+      },
+      errorItems: [
+        {
+          id: 'e1',
+          unit: '牛頓運動定律',
+          reason: '觀念不清',
+          question: '質量 2kg 物體在光滑水平面受 6N 水平力與 2N 阻力，求加速度？',
+          hintLevel: 0,
+          hints: [
+            '提示 1：先把兩個水平力畫出箭頭方向，計算的是「合力」。',
+            '提示 2：合力 F = 6N − 2N = 4N，接著代回 F = m × a。',
+            '提示 3：a = 4N ÷ 2kg；注意寫上單位 m/s²。',
+          ],
+          answer: '正確答案：2 m/s²（合力為 6 − 2 = 4N，再除以 2kg）',
+          myNote: '我一開始忘記扣掉反方向的 2N 阻力，直接拿 6÷2！',
+          streak: 1,
+          revealed: false,
+        },
+        {
+          id: 'e2',
+          unit: '直線運動圖形',
+          reason: '題意誤讀',
+          question: 'v-t 圖中圖線在時間軸下方形成面積 12，代表物體移動的位移為何？',
+          hintLevel: 0,
+          hints: [
+            '提示 1：注意題目問的是「位移」還是「路徑長」。',
+            '提示 2：時間軸下方表示速度為負值（反方向運動）。',
+            '提示 3：位移具備方向性，應加上負號。',
+          ],
+          answer: '正確答案：-12 m（向負方向移動 12 公尺）',
+          myNote: '沒看清楚問位移而不是路徑長。',
+          streak: 0,
+          revealed: false,
+        },
+        {
+          id: 'e3',
+          unit: '極端天氣',
+          reason: '忘了公式',
+          question: '飽和蒸氣壓隨溫度上升如何變化？相對濕度在夜間降溫時通常如何變化？',
+          hintLevel: 0,
+          hints: ['提示 1：暖空氣能容納的水氣比冷空氣多。'],
+          answer: '正確答案：飽和蒸氣壓上升；水氣量不變下，降溫使相對濕度上升。',
+          myNote: '記得先看分母（飽和水氣量）變小。',
+          streak: 2,
+          revealed: false,
+        },
+      ],
+      errorReasonFilter: '全部',
+      selfPlans: [
+        {
+          id: 'sp-ming',
+          studentName: '王小明',
+          topic: '高中物理常見誤區之微動畫模擬製作',
+          stage: '期中檢核（進行中）',
+          helpFlag: false,
+          teacherReview: '期初計畫書已備查 ✓',
+          logs: [
+            { week: '第 6 週', status: '調整方向', text: '發現原本 3D 動畫太耗時，改用 2D 互動受力圖讓同學更能拖曳體驗。', media: 'demo-sketch.png' },
+            { week: '第 3 週', status: '進度順暢', text: '整理完 5 個段考最常錯的力學題型作為腳本素材。', media: '' },
+          ],
+        },
+        {
+          id: 'sp-mei',
+          studentName: '陳小美',
+          topic: '校園太陽能板發電效率與陰影實測',
+          stage: '期中檢核（需要協助）',
+          helpFlag: true,
+          teacherReview: '等待老師檢核',
+          logs: [
+            { week: '第 7 週', status: '卡關求救', text: '連續兩週陰天測不到最高值電流，不確定資料樣本太少該怎麼補救分析。', media: '數據表草稿' },
+          ],
+        },
+        {
+          id: 'sp-kai',
+          studentName: '張凱文',
+          topic: '整理台灣鄉鎮圖書館活動開放資料視覺化',
+          stage: '期中檢核（需要協助）',
+          helpFlag: true,
+          teacherReview: '等待老師檢核',
+          logs: [
+            { week: '第 6 週', status: '卡關求救', text: '部分網頁資料不易擷取，想詢問是否改用政府開放資料集。', media: '' },
+          ],
+        },
+      ],
+      selectedPlanId: 'sp-mei',
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('is-show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('is-show'), 2600);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add('is-open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('is-open');
+    }
+
+    function setRole(role) {
+      state.role = role;
+      document.getElementById('app-shell').setAttribute('data-role', role);
+      ['teacher', 'student', 'parent'].forEach((r) => {
+        document.getElementById(`btn-role-${r}`).setAttribute('aria-pressed', String(r === role));
+      });
+      const avatar = document.getElementById('identity-avatar');
+      const name = document.getElementById('identity-name');
+      const badge = document.getElementById('identity-badge');
+      avatar.className = `avatar avatar-${role}`;
+      badge.className = `role-badge role-badge-${role}`;
+      if (role === 'teacher') {
+        avatar.textContent = '林';
+        name.textContent = '林老師';
+        badge.textContent = '教師';
+      } else if (role === 'student') {
+        avatar.textContent = '王';
+        name.textContent = '王小明';
+        badge.textContent = '學生';
+      } else {
+        avatar.textContent = '媽';
+        name.textContent = '王媽媽';
+        badge.textContent = '家長';
+      }
+      renderAll();
+    }
+
+    function renderFlagsModal() {
+      const defs = [
+        { key: 'peerReview', label: '同儕互評', desc: '探究報告雙盲互評與教師異常監控' },
+        { key: 'errorLog', label: '個人錯題本與自我評測', desc: '自動收錄錯題、翻牌重練與班級錯題熱區' },
+        { key: 'selfPlan', label: '自主學習計畫', desc: '108 課綱三節點審核與 30 秒輕量打卡' },
+        { key: 'aiAssist', label: 'AI 學習引導與備課減負', desc: '依 108 課綱草擬規準、初評草稿（確認才計分）與解題引導' },
+      ];
+      document.getElementById('flags-list').innerHTML = defs.map((d) => `
+        <div class="tile row-between">
+          <div style="flex:1;min-width:180px;">
+            <div style="font-weight:800;">${d.label}</div>
+            <p class="helper-text">${d.desc}</p>
+          </div>
+          <button type="button" class="btn ${state.flags[d.key] ? 'btn-primary' : ''}" onclick="toggleFlag('${d.key}')">
+            ${state.flags[d.key] ? '已開啟' : '已關閉'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function toggleFlag(key) {
+      state.flags[key] = !state.flags[key];
+      if (!state.flags.peerReview && state.teacherTab === 'peer') state.teacherTab = 'assignments';
+      if (!state.flags.selfPlan && state.teacherTab === 'selfplan') state.teacherTab = 'assignments';
+      if (!state.flags.errorLog && state.teacherTab === 'errorhot') state.teacherTab = 'assignments';
+      if (!state.flags.errorLog && state.studentTab === 'errorlog') state.studentTab = 'assignments';
+      if (!state.flags.selfPlan && state.studentTab === 'selfplan') state.studentTab = 'assignments';
+      renderFlagsModal();
+      renderAll();
+      showToast('已更新學校模組設定');
+    }
+
+    function renderNav() {
+      const items = state.role === 'parent'
+        ? [
+            { icon: '🏠', label: '總覽', tab: '首頁', active: false },
+            { icon: '📋', label: '學習報告', tab: '報告', active: true },
+          ]
+        : [
+            { icon: '🏠', label: '首頁', tab: '首頁', active: false },
+            { icon: '💬', label: '進班交流', tab: '交流', active: false },
+            { icon: '📚', label: '內容生態', tab: '生態', active: false },
+            { icon: state.role === 'student' ? '🎓' : '👥', label: state.role === 'student' ? '我的學習' : '班級管理', tab: state.role === 'student' ? '我的' : '班級', active: true },
+          ];
+
+      document.getElementById('desktop-rail').innerHTML = items.map((item) => `
+        <button type="button" class="rail-item" ${item.active ? 'aria-current="page"' : ''} onclick="${item.active ? '' : `showToast('此原型聚焦「${state.role === 'teacher' ? '班級管理' : state.role === 'student' ? '我的學習' : '學習報告'}」流程')`}">
+          <span style="font-size:1.25rem;" aria-hidden="true">${item.icon}</span>
+          <span>${item.label}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('mobile-tabbar').innerHTML = items.map((item) => `
+        <button type="button" class="tabbar-item" ${item.active ? 'aria-current="page"' : ''} onclick="${item.active ? '' : `showToast('此原型聚焦作業與學習積木流程')`}">
+          <span aria-hidden="true">${item.icon}</span>
+          <span>${item.tab}</span>
+        </button>
+      `).join('');
+    }
+
+    function filteredSubmissions() {
+      if (state.teacherFilter === 'all') return state.submissions;
+      return state.submissions.filter((s) => s.filterState === state.teacherFilter);
+    }
+
+    function renderTeacher() {
+      const chips = [
+        { id: 'assignments', label: '作業與批改' },
+        ...(state.flags.peerReview ? [{ id: 'peer', label: '同儕互評監控' }] : []),
+        { id: 'gradebook', label: '平時成績冊' },
+        ...(state.flags.selfPlan ? [{ id: 'selfplan', label: '自主學習審核' }] : []),
+        ...(state.flags.errorLog ? [{ id: 'errorhot', label: '班級錯題熱區' }] : []),
+      ];
+
+      let bodyHtml = '';
+      if (state.teacherTab === 'assignments') {
+        const pendingCount = state.submissions.filter((s) => s.filterState === 'pending').length;
+        const gradedCount = state.submissions.filter((s) => s.filterState === 'graded').length;
+        const returnedCount = state.submissions.filter((s) => s.filterState === 'returned').length;
+        const missingCount = state.missingStudents.length;
+        const allCount = state.submissions.length + missingCount;
+        const draftCount = state.submissions.filter((s) => s.gradeState === 'draft').length;
+        const publishedAll = draftCount === 0;
+
+        const list = filteredSubmissions();
+        let activeSub = list.length > 0 ? state.submissions[state.selectedSubIdx] : null;
+        if (state.teacherFilter !== 'missing' && list.length > 0 && !list.includes(activeSub)) {
+          activeSub = list[0];
+          state.selectedSubIdx = state.submissions.indexOf(activeSub);
+        }
+
+        bodyHtml = `
+          <div class="stack">
+            <!-- 作業列表卡片 -->
+            <div class="assign-strip">
+              ${state.assignments.map((a) => `
+                <button type="button" class="assign-card" aria-pressed="${a.id === state.selectedAssignmentId}" onclick="state.selectedAssignmentId='${a.id}';renderAll()">
+                  <div class="row-between">
+                    <span style="font-size:0.75rem;color:var(--text-secondary);font-weight:700;">${a.unit}</span>
+                    <span class="pill ${a.isGroup ? 'pill-student' : 'pill-neutral'}">${a.isGroup ? '分組作業' : '個人作業'}</span>
+                  </div>
+                  <div style="font-weight:800;font-size:0.9375rem;">${a.title}</div>
+                  <div class="row-wrap">
+                    <span class="pill pill-teacher">${a.classes.join('、')}</span>
+                    <span class="pill pill-neutral">${a.dueLabel}</span>
+                    <span class="pill ${a.allowLate ? 'pill-live' : 'pill-lock'}">${a.allowLate ? '允許遲交' : '截止鎖定'}</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- 頂部狀態篩選條（五顆數字膠囊：全部｜待批改｜已批改｜已退回｜缺交） -->
+            <div class="card row-between">
+              <div class="row-wrap" role="group" aria-label="批改狀態篩選">
+                <button type="button" class="chip" aria-pressed="${state.teacherFilter === 'all'}" onclick="state.teacherFilter='all';renderAll()">全部（${allCount}）</button>
+                <button type="button" class="chip" aria-pressed="${state.teacherFilter === 'pending'}" onclick="state.teacherFilter='pending';renderAll()">待批改（${pendingCount}）</button>
+                <button type="button" class="chip" aria-pressed="${state.teacherFilter === 'graded'}" onclick="state.teacherFilter='graded';renderAll()">已批改（${gradedCount}）</button>
+                <button type="button" class="chip" aria-pressed="${state.teacherFilter === 'returned'}" onclick="state.teacherFilter='returned';renderAll()">已退回（${returnedCount}）</button>
+                <button type="button" class="chip" aria-pressed="${state.teacherFilter === 'missing'}" onclick="state.teacherFilter='missing';renderAll()">缺交（${missingCount}）</button>
+              </div>
+              <div class="row-wrap">
+                <span class="pill ${publishedAll ? 'pill-live' : 'pill-lock'}">${publishedAll ? '已統一發布至學生與家長端 ✓' : `草稿未曝光（${draftCount} 份待發布）`}</span>
+                <button type="button" class="btn btn-primary" onclick="publishAllGrades()">統一發布已批改成績（${state.submissions.length} 份）</button>
+              </div>
+            </div>
+
+            ${state.teacherFilter === 'missing' ? `
+              <!-- 缺交名單與一鍵催繳 -->
+              <section class="card stack" aria-label="缺交名單">
+                <div class="row-between">
+                  <div>
+                    <h2 style="margin:0;font-size:1.125rem;font-weight:800;">未繳交名單（缺交 ${missingCount} 人）</h2>
+                    <p class="helper-text">可一次發送課堂與交流群提醒給所有尚未繳交的同學。</p>
+                  </div>
+                  <button type="button" class="btn ${state.missingReminded ? 'btn-soft' : 'btn-warn'}" ${state.missingReminded ? 'disabled' : ''} onclick="sendMissingReminder()">
+                    ${state.missingReminded ? '已發送催繳提醒 ✓' : `一鍵發送催繳提醒（${missingCount} 人）`}
+                  </button>
+                </div>
+                <div class="assign-strip">
+                  ${state.missingStudents.map((m) => `
+                    <div class="tile row-between">
+                      <div>
+                        <div style="font-weight:800;">${m.seat} ${m.name}</div>
+                        <p class="helper-text">${m.note}</p>
+                      </div>
+                      <span class="pill pill-warn">尚未繳交</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </section>
+            ` : list.length === 0 ? `
+              <section class="card stack" aria-label="篩選空狀態" style="text-align:center;padding:28px 20px;">
+                ${state.teacherFilter === 'pending' ? `
+                  <h2 style="margin:0;font-size:1.25rem;font-weight:800;">🎉 本次作業已全數批改完成</h2>
+                  <p class="helper-text" style="font-size:0.9375rem;">所有待批改作業皆已處理完畢，可點擊右上方或下方按鈕統一發布，讓學生與家長同步收到回饋。</p>
+                  <div class="row-wrap" style="justify-content:center;margin-top:6px;">
+                    <button type="button" class="btn btn-primary" onclick="publishAllGrades()">統一發布已批改成績</button>
+                    <button type="button" class="btn btn-soft" onclick="state.teacherFilter='all';renderAll()">查看全部學生</button>
+                  </div>
+                ` : `
+                  <h2 style="margin:0;font-size:1.125rem;font-weight:800;">目前沒有符合此狀態的作業</h2>
+                  <p class="helper-text">切換其他狀態膠囊即可檢視學生名單。</p>
+                `}
+              </section>
+            ` : `
+              <!-- 學生切換列 -->
+              <div class="card row-between">
+                <div class="row-wrap">
+                  <button type="button" class="btn" onclick="stepFilteredStudent(-1)" ${list.indexOf(activeSub) <= 0 ? 'disabled' : ''}>← 上一位</button>
+                  <label class="sr-only" for="teacher-student-select">選擇批改學生</label>
+                  <select id="teacher-student-select" style="width:auto;min-width:230px;" onchange="selectSubById(this.value)">
+                    ${list.map((s) => `
+                      <option value="${s.id}" ${s.id === activeSub.id ? 'selected' : ''}>${s.seat} ${s.studentName}・${s.status}</option>
+                    `).join('')}
+                  </select>
+                  <button type="button" class="btn" onclick="stepFilteredStudent(1)" ${list.indexOf(activeSub) >= list.length - 1 ? 'disabled' : ''}>下一位 →</button>
+                </div>
+                <span class="helper-text">左覽、右評、上篩選：批改完點「儲存並看下一位」不必跳頁</span>
+              </div>
+
+              <!-- 雙欄批改工作台（左覽、右評） -->
+              <div class="grid-2">
+                <!-- 左欄：作業預覽（支援拍照旋轉、縮放、簡易標記） -->
+                <section class="card stack" aria-label="作業內容預覽">
+                  <div class="row-between">
+                    <div>
+                      <div style="font-weight:800;font-size:1.0625rem;">${activeSub.studentName}（${activeSub.seat}）</div>
+                      <div style="font-size:0.8125rem;color:var(--text-secondary);">${activeSub.fileName}・${activeSub.fileSize}</div>
+                    </div>
+                    <div class="row-wrap">
+                      <span class="pill pill-teacher">最新版 v${activeSub.version}（目前批改依據）</span>
+                      ${activeSub.late ? '<span class="pill pill-warn">遲交</span>' : ''}
+                    </div>
+                  </div>
+                  <div class="row-wrap">
+                    <span class="pill pill-live">檔案已安全上傳 ✓</span>
+                    <span class="pill pill-neutral">上傳於 ${activeSub.uploadedAt}</span>
+                  </div>
+
+                  <!-- 預覽工具列：切換模式／左右旋轉 90°／縮放／簡易標記 -->
+                  <div class="preview-toolbar" role="toolbar" aria-label="作業預覽檢視工具">
+                    <button type="button" class="btn btn-sm ${activeSub.previewMode === 'photo' ? 'btn-primary' : ''}" onclick="setPreviewMode('photo')">手寫拍照</button>
+                    <button type="button" class="btn btn-sm ${activeSub.previewMode === 'pdf' ? 'btn-primary' : ''}" onclick="setPreviewMode('pdf')">報告內文</button>
+                    <button type="button" class="btn btn-sm" onclick="rotatePreview(-90)" aria-label="向左旋轉 90 度">↺ 左轉 90°</button>
+                    <button type="button" class="btn btn-sm" onclick="rotatePreview(90)" aria-label="向右旋轉 90 度">↻ 右轉 90°</button>
+                    <button type="button" class="btn btn-sm" onclick="zoomPreview(-0.15)" aria-label="縮小預覽">－</button>
+                    <span style="font-size:0.8125rem;font-weight:800;min-width:44px;text-align:center;">${Math.round(activeSub.zoom * 100)}%</span>
+                    <button type="button" class="btn btn-sm" onclick="zoomPreview(0.15)" aria-label="放大預覽">＋</button>
+                    <button type="button" class="btn btn-sm ${activeSub.annotateMode ? 'btn-warn' : ''}" onclick="toggleAnnotateMode()">✏️ 簡易標記${activeSub.annotateMode ? '中' : ''}</button>
+                  </div>
+
+                  <!-- 預覽舞台（紅圈標記定位於紙張內部百分比座標，旋轉／縮放零跑位） -->
+                  <div class="preview-stage ${activeSub.annotateMode ? 'is-annotating' : ''}" id="preview-stage">
+                    <div class="preview-sheet" id="preview-sheet" onclick="handleSheetClick(event)" style="transform: rotate(${activeSub.rotation}deg) scale(${activeSub.zoom});">
+                      ${activeSub.previewMode === 'photo' ? `
+                        <div class="row-between" style="border-bottom:1px solid var(--border-subtle);padding-bottom:6px;margin-bottom:8px;">
+                          <strong style="font-size:0.875rem;">紙本實驗紀錄拍照（角度 ${activeSub.rotation}°）</strong>
+                          <span style="font-size:0.75rem;color:var(--text-secondary);">高一甲 ${activeSub.studentName}</span>
+                        </div>
+                        <svg viewBox="0 0 320 150" width="100%" height="140" role="img" aria-label="手寫牛頓實驗圖表照片">
+                          <rect x="0" y="0" width="320" height="150" fill="#fcfdff" stroke="#c7d5e0" rx="8"></rect>
+                          <line x1="36" y1="125" x2="295" y2="125" stroke="#334155" stroke-width="2"></line>
+                          <line x1="36" y1="20" x2="36" y2="125" stroke="#334155" stroke-width="2"></line>
+                          <path d="M 48 34 Q 115 88 280 114" fill="none" stroke="#0f766e" stroke-width="3"></path>
+                          <circle cx="72" cy="56" r="4" fill="#0369a1"></circle>
+                          <circle cx="145" cy="92" r="4" fill="#0369a1"></circle>
+                          <circle cx="245" cy="110" r="4" fill="#0369a1"></circle>
+                          <text x="48" y="24" font-size="11" fill="#102331" font-weight="bold">質量 m 與加速度 a 實測曲線（手寫拍照）</text>
+                          <text x="150" y="142" font-size="10" fill="#4c6272">質量 m (g)</text>
+                        </svg>
+                        <p style="margin:6px 0 0;font-size:0.8125rem;color:var(--text-secondary);">${activeSub.previewText}</p>
+                      ` : `
+                        <div style="font-size:0.8125rem;font-weight:800;color:var(--text-secondary);margin-bottom:6px;">報告全文檢視（鎖定最新版 v${activeSub.version}）</div>
+                        <p style="margin:0;">${activeSub.previewText}</p>
+                      `}
+                      ${activeSub.pins.map((p, idx) => `
+                        <button type="button" class="annotation-pin" style="left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%) rotate(${-activeSub.rotation}deg);" onclick="event.stopPropagation();removePin(${idx})" title="點擊移除標記">
+                          ${p.text} ✕
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+                  ${activeSub.annotateMode ? '<p class="helper-text" style="color:var(--accent-warn);font-weight:700;">提示：點擊紙張畫面可將紅圈釘在字跡相對座標上；旋轉或縮放都不會跑位。</p>' : ''}
+
+                  ${activeSub.groupLabel ? `
+                    <!-- 分組作業個別組員分數微調 -->
+                    <div class="tile stack" style="gap:8px;background:var(--role-student-soft);">
+                      <div class="row-between">
+                        <strong>分組套用：${activeSub.groupLabel}</strong>
+                        <button type="button" class="btn btn-sm btn-soft" onclick="applyScoreToGroup()">批改分數套用全組</button>
+                      </div>
+                      ${activeSub.groupMembers.map((gm, gIdx) => `
+                        <div class="row-between" style="font-size:0.875rem;">
+                          <span>${gm.name}</span>
+                          <div class="row-wrap">
+                            <strong>${gm.score} 分</strong>
+                            <button type="button" class="btn btn-sm" onclick="adjustGroupMember(${gIdx}, -1)">－1</button>
+                            <button type="button" class="btn btn-sm" onclick="adjustGroupMember(${gIdx}, 1)">＋1</button>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
+                  <div>
+                    <button type="button" class="btn btn-soft" style="width:100%;justify-content:space-between;" onclick="toggleHistory()">
+                      <span>繳交歷史紀錄（共 ${activeSub.versions.length} 版・唯讀封存）</span>
+                      <span>${activeSub.historyOpen ? '收合 ▲' : '展開查看舊版 ▼'}</span>
+                    </button>
+                    ${activeSub.historyOpen ? `
+                      <div class="stack" style="margin-top:8px;">
+                        ${activeSub.versions.map((v) => `
+                          <div class="tile row-between" style="padding:10px 12px;">
+                            <div>
+                              <div style="font-weight:700;font-size:0.875rem;">v${v.ver}・${v.file}</div>
+                              <p class="helper-text">${v.time}・${v.note}</p>
+                            </div>
+                            <span class="pill ${v.ver === activeSub.version ? 'pill-teacher' : 'pill-neutral'}">${v.ver === activeSub.version ? '批改版' : '舊版僅查閱'}</span>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                </section>
+
+                <!-- 右欄：AI 初評協作 + 4 級制精簡評分規準 -->
+                <section class="card stack" aria-label="評分規準與回饋面板">
+                  <div class="row-between">
+                    <div>
+                      <div style="font-weight:800;font-size:1.0625rem;">評分規準與批改回饋</div>
+                      <p class="helper-text">點選 4 級制等第，下方展開該等級具體表現描述</p>
+                    </div>
+                    <button type="button" class="btn btn-soft" onclick="state.rubricShowScore=!state.rubricShowScore;renderAll()">
+                      ${state.rubricShowScore ? `目前總分：${totalScoreOf(activeSub)} / 30` : '目前模式：僅質性等第'}
+                    </button>
+                  </div>
+
+                  ${state.flags.aiAssist ? `
+                    <div class="tile row-between" style="background:var(--tag-violet-bg);border-color:rgba(91,33,182,0.22);">
+                      <div style="flex:1;min-width:190px;">
+                        <div style="font-weight:800;color:var(--tag-violet-fg);">AI 初評與評語協作</div>
+                        <p class="helper-text" style="color:var(--tag-violet-fg);">僅供老師參考，確認後才計分</p>
+                      </div>
+                      <button type="button" class="btn btn-ai" id="btn-ai-pregrade" onclick="runAiPregrade()">✨ AI 依規準產出初評草稿</button>
+                    </div>
+                  ` : ''}
+
+                  ${CRITERIA_DEFS.map((c) => {
+                    const selectedScore = activeSub.rubric[c.field];
+                    const selectedLevel = c.levels.find((l) => l.score === selectedScore) || c.levels[1];
+                    return `
+                      <div class="criteria-row">
+                        <div class="row-between">
+                          <span style="font-weight:800;font-size:0.9375rem;">${c.title}</span>
+                          ${activeSub.aiSuggested ? '<span class="pill pill-ai">AI 建議等第</span>' : ''}
+                        </div>
+                        <div class="criteria-levels" role="group" aria-label="${c.title}">
+                          ${c.levels.map((lv) => `
+                            <button type="button" class="level-btn" aria-pressed="${selectedScore === lv.score}" onclick="setRubricScore('${c.field}', ${lv.score})">
+                              <span>${lv.label}</span>
+                              ${state.rubricShowScore ? `<span style="font-size:0.75rem;opacity:0.86;">${lv.score}</span>` : ''}
+                            </button>
+                          `).join('')}
+                        </div>
+                        <p class="level-desc"><strong>${selectedLevel.label}表現：</strong>${selectedLevel.desc}</p>
+                      </div>
+                    `;
+                  }).join('')}
+
+                  <div>
+                    <div style="font-weight:800;font-size:0.875rem;margin-bottom:6px;">常用評語片語（點一下直接帶入）</div>
+                    <div class="row-wrap">
+                      ${['控制變因明確，推論有據。', '請補上圖表單位與誤差說明。', '照片建議轉正再上傳更清楚。', '建議用一句話總結實驗定律。'].map((phrase) => `
+                        <button type="button" class="phrase-chip" onclick="insertPhrase('${phrase}')">＋ ${phrase}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label for="teacher-comment-box" style="display:block;font-weight:800;font-size:0.875rem;margin-bottom:6px;">給學生的具體評語</label>
+                    <textarea id="teacher-comment-box" rows="3" oninput="updateTeacherComment(this.value)" placeholder="寫下優點或下次改進方向…">${activeSub.comment}</textarea>
+                  </div>
+
+                  <div class="row-between" style="align-items:flex-start;">
+                    <div class="stack" style="gap:4px;">
+                      <button type="button" class="btn" onclick="returnForCorrection()">退回訂正</button>
+                      <p class="helper-text">退回後舊版紀錄會自動保留</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="saveAndNext()">儲存草稿並看下一位</button>
+                  </div>
+                </section>
+              </div>
+            `}
+          </div>
+        `;
+      } else if (state.teacherTab === 'peer') {
+        bodyHtml = `
+          <div class="stack">
+            <div class="card row-between">
+              <div>
+                <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">雙盲同儕互評監控｜單元三實驗報告</h2>
+                <p class="helper-text">學生之間雙盲匿名（僅見作品 #A1）；教師端可看實名對照並介入異常。預設不直接計入總分。</p>
+              </div>
+              <span class="pill pill-live">已配對 32 份・每人 2 份</span>
+            </div>
+
+            <div class="card stack">
+              <div class="row-between">
+                <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">⚠️ 系統偵測之異常互評警示（2 筆）</h2>
+                <span class="pill pill-lock">防止人情全滿或惡意低分</span>
+              </div>
+              ${state.peerAnomalies.map((item) => `
+                <div class="tile row-between" style="${item.excluded ? 'opacity:0.6;' : ''}">
+                  <div style="flex:1;min-width:220px;">
+                    <div class="row-wrap" style="margin-bottom:4px;">
+                      <span class="pill ${item.excluded ? 'pill-neutral' : 'pill-warn'}">${item.type}</span>
+                      <strong>${item.targetAlias}</strong>
+                      <span style="font-size:0.875rem;color:var(--text-secondary);">評閱者（實名）：${item.reviewerRealName}</span>
+                    </div>
+                    <div style="font-size:0.875rem;">${item.detail}</div>
+                  </div>
+                  <button type="button" class="btn ${item.excluded ? 'btn-soft' : 'btn-warn'}" onclick="toggleExcludeAnomaly('${item.id}')">
+                    ${item.excluded ? '已排除（點此恢復）' : '排除此筆不計參考'}
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.teacherTab === 'gradebook') {
+        const rows = buildFullGradebookRows();
+        bodyHtml = `
+          <div class="stack">
+            <div class="card row-between">
+              <div>
+                <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">平時成績冊與校務系統匯出（全班 ${rows.length} 人完整名單）</h2>
+                <p class="helper-text">以班級全體學生名單為主軸，自動納入缺交學生並將分組作業展開為每位組員獨立成績，匯出試算表不漏人。</p>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="exportGradeCsv()">匯出校務系統試算表</button>
+            </div>
+
+            <div class="card">
+              <div class="grade-table-wrap">
+                <table class="grade-table">
+                  <thead>
+                    <tr>
+                      <th>座號／姓名</th>
+                      <th>繳交型態</th>
+                      <th>單元三：實驗報告</th>
+                      <th>狀態</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map((r) => `
+                      <tr>
+                        <td><strong>${r.label}</strong></td>
+                        <td><span class="pill ${r.groupBadge ? 'pill-student' : 'pill-neutral'}">${r.groupBadge || '個人'}</span></td>
+                        <td><strong>${r.scoreText}</strong></td>
+                        <td><span class="pill ${r.pillTone}">${r.statusText}</span></td>
+                        <td>
+                          ${r.editable ? `<button type="button" class="btn btn-soft" onclick="${r.onEdit}">修改分數（留稽核）</button>` : `<span class="helper-text">未交不可評分</span>`}
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div class="grade-cards-mobile">
+                ${rows.map((r) => `
+                  <div class="tile row-between">
+                    <div>
+                      <div style="font-weight:800;">${r.label}</div>
+                      <div style="font-size:0.875rem;">成績：<strong>${r.scoreText}</strong>・${r.statusText}</div>
+                    </div>
+                    ${r.editable ? `<button type="button" class="btn btn-soft" onclick="${r.onEdit}">修改分數</button>` : '<span class="pill pill-warn">未繳交</span>'}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="card stack">
+              <h2 style="margin:0;font-size:1rem;font-weight:800;">成績修改稽核紀錄</h2>
+              ${state.gradeAuditLogs.map((log) => `
+                <div class="tile row-between" style="padding:10px 12px;">
+                  <div><strong>${log.student}</strong>：${log.before} → <strong>${log.after}</strong>（${log.reason}）</div>
+                  <span style="font-size:0.8125rem;color:var(--text-secondary);">${log.time}・${log.actor}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.teacherTab === 'selfplan') {
+        const urgentPlans = state.selfPlans.filter((p) => p.helpFlag);
+        const normalPlans = state.selfPlans.filter((p) => !p.helpFlag);
+        const activePlan = state.selfPlans.find((p) => p.id === state.selectedPlanId) || state.selfPlans[0];
+        bodyHtml = `
+          <div class="stack">
+            <div class="card stack">
+              <div class="row-between">
+                <div>
+                  <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">🟠 卡關求救優先名單（置頂 ${urgentPlans.length} 位）</h2>
+                  <p class="helper-text">學生在 30 秒打卡勾選「卡關求救」會自動浮到最上方，老師不必逐一翻找 35 人流水帳。</p>
+                </div>
+                <span class="pill pill-lock">期中關鍵節點把關</span>
+              </div>
+              <div class="assign-strip">
+                ${[...urgentPlans, ...normalPlans].map((p) => `
+                  <button type="button" class="assign-card" aria-pressed="${p.id === activePlan.id}" onclick="state.selectedPlanId='${p.id}';renderAll()">
+                    <div class="row-between">
+                      <strong>${p.studentName}</strong>
+                      <span class="pill ${p.helpFlag ? 'pill-warn' : 'pill-live'}">${p.helpFlag ? '🟠 卡關求救' : '🟢 進度順暢'}</span>
+                    </div>
+                    <div style="font-size:0.875rem;font-weight:700;">${p.topic}</div>
+                    <p class="helper-text">${p.stage}</p>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div class="row-between">
+                <div>
+                  <div style="font-weight:800;font-size:1.0625rem;">${activePlan.studentName}｜${activePlan.topic}</div>
+                  <p class="helper-text">審核狀態：${activePlan.teacherReview}</p>
+                </div>
+                <div class="row-wrap">
+                  <button type="button" class="btn btn-soft" onclick="reviewSelfPlan('${activePlan.id}','建議補充期中替代樣本反思')">退回補充反思</button>
+                  <button type="button" class="btn btn-primary" onclick="reviewSelfPlan('${activePlan.id}','已同意備查並解除求救 ✓')">同意備查</button>
+                </div>
+              </div>
+              <div class="stack">
+                ${activePlan.logs.map((l) => `
+                  <div class="tile">
+                    <div class="row-wrap" style="margin-bottom:4px;">
+                      <span class="pill ${l.status === '卡關求救' ? 'pill-warn' : 'pill-neutral'}">${l.week}・${l.status}</span>
+                      ${l.media ? `<span class="pill pill-student">附件：${l.media}</span>` : ''}
+                    </div>
+                    <p style="margin:0;">${l.text}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.teacherTab === 'errorhot') {
+        const hotConcepts = [
+          { concept: '牛頓第二定律：合力方向與阻力扣除', count: 24, total: 35, pct: 69 },
+          { concept: 'v-t 圖時間軸下方位移正負號判斷', count: 17, total: 35, pct: 49 },
+          { concept: '飽和蒸氣壓與降溫相對濕度關係', count: 11, total: 35, pct: 31 },
+        ];
+        bodyHtml = `
+          <div class="stack">
+            <div class="card row-between">
+              <div>
+                <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">班級錯題熱區（補救教學導航）</h2>
+                <p class="helper-text">個人錯題筆記屬學生隱私，此處僅提供匿名彙整的班級高錯率觀念，協助老師開課複習。</p>
+              </div>
+              <span class="pill pill-teacher">隱私邊界保護 ✓</span>
+            </div>
+            <div class="card stack">
+              ${hotConcepts.map((c) => `
+                <div class="tile stack" style="gap:6px;">
+                  <div class="row-between">
+                    <strong>${c.concept}</strong>
+                    <span class="pill pill-warn">${c.count} / ${c.total} 位同學曾答錯（${c.pct}%）</span>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill" style="width:${c.pct}%;"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="page-header">
+          <h1 class="page-title">班級管理｜高一甲 自然科學探究</h1>
+          <button type="button" class="btn btn-primary" id="btn-new-assignment" onclick="openNewAssignmentModal()">＋ 指派新作業</button>
+        </div>
+        <div class="subchips" role="tablist" aria-label="班級管理分頁">
+          ${chips.map((c) => `
+            <button type="button" role="tab" class="chip" aria-selected="${state.teacherTab === c.id}" onclick="state.teacherTab='${c.id}';renderAll()">${c.label}</button>
+          `).join('')}
+        </div>
+        ${bodyHtml}
+      `;
+    }
+
+    function totalScoreOf(sub) {
+      return sub.rubric.logic + sub.rubric.analysis + sub.rubric.reflection;
+    }
+
+    function renderStudent() {
+      const chips = [
+        { id: 'assignments', label: '作業與互評' },
+        ...(state.flags.errorLog ? [{ id: 'errorlog', label: '錯題本與自評' }] : []),
+        ...(state.flags.selfPlan ? [{ id: 'selfplan', label: '自主學習' }] : []),
+      ];
+
+      let bodyHtml = '';
+      if (state.studentTab === 'assignments') {
+        const sa = state.studentAssignment;
+        bodyHtml = `
+          <div class="stack">
+            <section class="card stack" aria-label="進行中作業">
+              <div class="row-between">
+                <div>
+                  <div style="font-size:0.8125rem;color:var(--text-secondary);font-weight:700;">第三單元・力與運動</div>
+                  <h2 style="margin:2px 0 0;font-size:1.125rem;font-weight:800;">牛頓第二運動定律實驗報告</h2>
+                </div>
+                <span class="pill pill-neutral">12/18（五）23:59 截止</span>
+              </div>
+
+              <!-- 分段狀態膠囊（取消混合百分比進度條） -->
+              <div class="row-wrap" aria-label="作業狀態分段指示">
+                <span class="pill pill-live">你的任務：已繳交 v${sa.a1Version} ✓</span>
+                ${state.flags.peerReview ? `<span class="pill ${sa.peerDone >= sa.peerTotal ? 'pill-live' : 'pill-lock'}">同儕互評：${sa.peerDone >= sa.peerTotal ? `${sa.peerDone}/${sa.peerTotal} 完成 ✓` : `待完成 ${sa.peerDone}/${sa.peerTotal}`}</span>` : ''}
+                <span class="pill pill-neutral">教師進度：批改中（發布後會通知）</span>
+              </div>
+
+              <!-- 繳交前自檢：評分標準 -->
+              <div>
+                <button type="button" class="btn btn-soft" style="width:100%;justify-content:space-between;" onclick="state.studentAssignment.showStandardOpen=!state.studentAssignment.showStandardOpen;renderAll()">
+                  <span>查看本次作業評分標準（繳交前自檢）</span>
+                  <span>${sa.showStandardOpen ? '收合 ▲' : '展開查看 ▼'}</span>
+                </button>
+                ${sa.showStandardOpen ? `
+                  <div class="stack" style="margin-top:8px;">
+                    ${CRITERIA_DEFS.map((c) => `
+                      <div class="tile">
+                        <div style="font-weight:800;margin-bottom:4px;">${c.title}</div>
+                        <p class="helper-text">優良標準：${c.levels[0].desc}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- 繳交證明（已收件） -->
+              <div class="tile row-between" style="background:var(--surface-elevated);">
+                <div>
+                  <div style="font-weight:800;">繳交證明（已收件）｜鎖定最新版 v${sa.a1Version}</div>
+                  <p class="helper-text">目前批改依據：${sa.a1FileName}・已於 ${sa.a1Time} 確認檔案已安全上傳 ✓</p>
+                </div>
+                <button type="button" class="btn btn-soft" onclick="openStudentPreviewModal()">預覽老師看到的畫面</button>
+              </div>
+
+              <!-- 防吃檔上傳與重新繳交 -->
+              <div class="tile stack" style="gap:10px;">
+                <div style="font-weight:800;font-size:0.9375rem;">需要訂正或上傳新版嗎？（舊版會自動收折，不會混淆批改）</div>
+                <div class="row-wrap">
+                  <button type="button" class="btn" onclick="simulateStudentUpload()">
+                    ${sa.a1ScanState === 'scanning' ? '安全檢查中…' : sa.a1ScanState === 'ready' ? `檔案已安全上傳：${sa.a1PendingFile} ✓` : '選擇檔案重新繳交'}
+                  </button>
+                  <button type="button" class="btn btn-student" ${sa.a1ScanState !== 'ready' ? 'disabled' : ''} onclick="confirmStudentSubmit()">確認繳交新版</button>
+                </div>
+              </div>
+            </section>
+
+            ${state.flags.peerReview ? `
+              <section class="card stack" aria-label="雙盲同儕互評">
+                <div class="row-between">
+                  <div>
+                    <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">雙盲同儕互評｜作品 #A4</h2>
+                    <p class="helper-text">雙盲匿名觀摩，回饋不會直接扣對方成績，最終皆由老師依評分標準計分。</p>
+                  </div>
+                  <span class="pill pill-student">跨組匿名保護中</span>
+                </div>
+                ${sa.peerSubmittedThisSession ? `
+                  <div class="tile pill-live" style="padding:14px;">你已完成作品 #A4 的互評回饋（2 亮點＋1 建議）✓</div>
+                ` : `
+                  <div class="tile" style="background:var(--surface-elevated);">
+                    <div style="font-weight:800;font-size:0.875rem;margin-bottom:4px;">作品 #A4 摘錄</div>
+                    <p style="margin:0;font-size:0.9375rem;">「我們測量了三種不同傾斜角度下的滑車加速度，發現 sin θ 與加速度呈正比，但表格忘記標示角度單位。」</p>
+                  </div>
+                  <div class="grid-2">
+                    <div>
+                      <label for="peer-hl-1" style="display:block;font-weight:800;font-size:0.875rem;margin-bottom:4px;">亮點 1</label>
+                      <input id="peer-hl-1" type="text" value="斜面角度變因設計得很明確" />
+                    </div>
+                    <div>
+                      <label for="peer-hl-2" style="display:block;font-weight:800;font-size:0.875rem;margin-bottom:4px;">亮點 2</label>
+                      <input id="peer-hl-2" type="text" value="有發現正比趨勢" />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="peer-adv" style="display:block;font-weight:800;font-size:0.875rem;margin-bottom:4px;">1 個具體建議（至少 10 字，禁止敷衍）</label>
+                    <input id="peer-adv" type="text" value="建議把角度的度數單位與數據平均次數補進表格，圖表會更容易看懂。" />
+                  </div>
+                  <div class="row-between">
+                    <p class="helper-text">班級人數達 5 人以上才會呈現匿名回饋摘要，避免猜測。</p>
+                    <button type="button" class="btn btn-student" onclick="submitPeerFeedback()">送出互評回饋</button>
+                  </div>
+                `}
+              </section>
+            ` : ''}
+
+            <section class="card stack" aria-label="已發布回饋作業">
+              <div class="row-between">
+                <div>
+                  <div style="font-size:0.8125rem;color:var(--text-secondary);font-weight:700;">第二單元・已發布教師回饋</div>
+                  <h2 style="margin:2px 0 0;font-size:1.0625rem;font-weight:800;">水循環與極端降雨閱讀筆記</h2>
+                </div>
+                <span class="pill pill-teacher">總分：27 / 30</span>
+              </div>
+              <div class="tile" style="background:var(--tag-emerald-bg);color:var(--tag-emerald-fg);border-color:rgba(5,150,105,0.25);">
+                <div style="font-weight:800;margin-bottom:4px;">老師給你的具體回饋（優先顯示）</div>
+                <p style="margin:0;">「能連結莫拉克風災案例分析地形抬升降雨，非常用心！下次可以試著加上台灣東西部降雨量比較表，論證會更紮實。」</p>
+              </div>
+            </section>
+          </div>
+        `;
+      } else if (state.studentTab === 'errorlog') {
+        const todoCount = state.errorItems.filter((e) => e.streak === 0).length;
+        const reviewCount = state.errorItems.filter((e) => e.streak === 1).length;
+        const masteredCount = state.errorItems.filter((e) => e.streak >= 2).length;
+        const reasons = ['全部', '觀念不清', '計算粗心', '題意誤讀', '忘了公式'];
+        const visibleErrors = state.errorItems.filter(
+          (e) => state.errorReasonFilter === '全部' || e.reason === state.errorReasonFilter,
+        );
+
+        bodyHtml = `
+          <div class="stack">
+            <div class="card row-between">
+              <div class="row-wrap" aria-label="錯題斬題戰績">
+                <span class="pill pill-warn" id="stat-todo">待攻克（${todoCount} 題）</span>
+                <span class="pill pill-lock" id="stat-review">複習中 1/2（${reviewCount} 題）</span>
+                <span class="pill pill-live" id="stat-mastered">已斬除 🏆（${masteredCount} 題）</span>
+              </div>
+              <button type="button" class="btn btn-student" onclick="openSnapErrorModal()">＋ 5 秒快拍新增錯題</button>
+            </div>
+
+            <div class="row-wrap" role="group" aria-label="錯因篩選">
+              ${reasons.map((r) => `
+                <button type="button" class="chip" aria-pressed="${state.errorReasonFilter === r}" onclick="state.errorReasonFilter='${r}';renderAll()">${r}</button>
+              `).join('')}
+            </div>
+
+            <div class="stack">
+              ${visibleErrors.map((item) => {
+                const mastered = item.streak >= 2;
+                return `
+                  <article class="card stack" data-error-id="${item.id}">
+                    <div class="row-between">
+                      <div class="row-wrap">
+                        <span class="pill pill-neutral">${item.unit}</span>
+                        <span class="pill pill-student">${item.reason}</span>
+                      </div>
+                      <span class="pill ${mastered ? 'pill-live' : 'pill-lock'}" data-streak-badge="${item.id}">
+                        ${mastered ? '已斬除 🏆' : `連對進度 ${item.streak}/2`}
+                      </span>
+                    </div>
+                    <p style="margin:0;font-weight:700;font-size:1rem;">${item.question}</p>
+
+                    <div class="mask-box">
+                      ${!item.revealed ? `
+                        <div style="font-weight:700;color:var(--text-secondary);">解答與訂正註記已遮蔽，先獨立想一遍再翻牌，避免「看過以為會了」</div>
+                        ${state.flags.aiAssist && item.hintLevel > 0 ? `
+                          <div class="stack" style="gap:6px;">
+                            ${item.hints.slice(0, item.hintLevel).map((h) => `
+                              <div class="tile" style="background:var(--surface-elevated);padding:10px 12px;font-size:0.9375rem;">💡 ${h}</div>
+                            `).join('')}
+                          </div>
+                        ` : ''}
+                        <div class="row-wrap">
+                          ${state.flags.aiAssist ? `
+                            <button type="button" class="btn btn-soft" onclick="nextHint('${item.id}')" ${item.hintLevel >= item.hints.length ? 'disabled' : ''}>
+                              ${item.hintLevel >= item.hints.length ? '學習引導提示已全開（不直接給答案）' : `看學習引導提示（${item.hintLevel}/${item.hints.length}）`}
+                            </button>
+                          ` : ''}
+                          <button type="button" class="btn btn-student" onclick="revealError('${item.id}')">翻開解析與答案</button>
+                        </div>
+                      ` : `
+                        <div class="tile" style="background:var(--surface-elevated);">
+                          <div style="font-weight:800;color:var(--accent-live);">${item.answer}</div>
+                          <div style="margin-top:4px;font-size:0.875rem;color:var(--text-secondary);">我的錯因備忘：${item.myNote}</div>
+                        </div>
+                        <div class="row-wrap">
+                          <button type="button" class="btn" onclick="resetError('${item.id}')">蓋回再想一次</button>
+                          <button type="button" class="btn btn-primary" onclick="markCorrect('${item.id}')" ${mastered ? 'disabled' : ''}>
+                            ${mastered ? '此題已斬除歸檔 ✓' : '我獨立答對了（+1 斬題）'}
+                          </button>
+                        </div>
+                      `}
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.studentTab === 'selfplan') {
+        const myPlan = state.selfPlans.find((p) => p.id === 'sp-ming');
+        bodyHtml = `
+          <div class="stack">
+            <div class="card stack">
+              <div class="row-between">
+                <div>
+                  <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">${myPlan.topic}</h2>
+                  <p class="helper-text">108 課綱自主學習成長工作區（隨時可修改與記錄，期末才整理轉歷程、不提前鎖死）</p>
+                </div>
+                <button type="button" class="btn btn-student" onclick="openPortfolioExportPreview()">加入學習歷程草稿</button>
+              </div>
+              <div class="stepper">
+                <div class="step-node">
+                  <strong>① 期初計畫書</strong>
+                  <span class="pill pill-live" style="align-self:flex-start;">已備查 ✓</span>
+                </div>
+                <div class="step-node is-active">
+                  <strong>② 期中檢核（目前階段）</strong>
+                  <span class="pill pill-student" style="align-self:flex-start;">第 7 / 18 週</span>
+                </div>
+                <div class="step-node">
+                  <strong>③ 期末成果與反思</strong>
+                  <span class="pill pill-neutral" style="align-self:flex-start;">開放編輯中</span>
+                </div>
+              </div>
+            </div>
+
+            <section class="card stack" aria-label="30 秒輕量打卡">
+              <h3 style="margin:0;font-size:1rem;font-weight:800;">30 秒輕量打卡（只需填一句話＋選一個狀態）</h3>
+              <div>
+                <label for="selfplan-text" style="display:block;font-weight:800;font-size:0.875rem;margin-bottom:4px;">這週完成了什麼，或卡在哪裡？</label>
+                <input id="selfplan-text" type="text" placeholder="例如：測試碰撞模擬時，動量守恆公式一直算出負值…" />
+              </div>
+              <div class="row-between">
+                <div class="row-wrap">
+                  <label for="selfplan-status" style="font-weight:800;font-size:0.875rem;">目前狀態：</label>
+                  <select id="selfplan-status" style="width:auto;">
+                    <option value="進度順暢">🟢 進度順暢</option>
+                    <option value="卡關求救">🟠 卡關求救（會置頂通知老師）</option>
+                    <option value="調整方向">🔵 調整方向</option>
+                  </select>
+                </div>
+                <button type="button" class="btn btn-student" onclick="submitSelfPlanLog()">送出本週打卡</button>
+              </div>
+            </section>
+
+            <section class="card stack" aria-label="成長歷程時間軸">
+              <h3 style="margin:0;font-size:1rem;font-weight:800;">我的週紀錄時間軸</h3>
+              ${myPlan.logs.map((l) => `
+                <div class="tile">
+                  <div class="row-wrap" style="margin-bottom:4px;">
+                    <span class="pill ${l.status === '卡關求救' ? 'pill-warn' : 'pill-neutral'}">${l.week}・${l.status}</span>
+                  </div>
+                  <p style="margin:0;">${l.text}</p>
+                </div>
+              `).join('')}
+            </section>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="page-header">
+          <h1 class="page-title">我的學習｜王小明（高一甲）</h1>
+        </div>
+        <div class="subchips" role="tablist" aria-label="我的學習分頁">
+          ${chips.map((c) => `
+            <button type="button" role="tab" class="chip" aria-selected="${state.studentTab === c.id}" onclick="state.studentTab='${c.id}';renderAll()">${c.label}</button>
+          `).join('')}
+        </div>
+        ${bodyHtml}
+      `;
+    }
+
+    function renderParent() {
+      const myPlan = state.selfPlans.find((p) => p.id === 'sp-ming');
+      return `
+        <div class="page-header">
+          <h1 class="page-title">家長學習報告｜子女：王小明（高一甲）</h1>
+        </div>
+        <div class="stack">
+          <div class="card row-between" style="border-color:rgba(180,83,9,0.35);background:var(--role-parent-soft);">
+            <div>
+              <div style="font-weight:800;color:var(--role-parent-strong);">隱私與親師溝通保護</div>
+              <p class="helper-text" style="color:var(--text-primary);">僅顯示老師已統一發布的評語與評分標準達成摘要；不顯示未發布草稿分數、同儕互評明細與其他同學資料。</p>
+            </div>
+            <span class="pill pill-lock">已核准親子綁定 ✓</span>
+          </div>
+
+          <section class="card stack" aria-label="本週作業進度摘要">
+            <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">本週作業繳交與評語摘要</h2>
+            <div class="tile row-between">
+              <div>
+                <div style="font-weight:800;">單元三：牛頓第二運動定律實驗報告</div>
+                <p class="helper-text">繳交狀態：準時繳交（v3）・老師批改中（發布後會同步摘要）</p>
+              </div>
+              <span class="pill pill-live">已收件 ✓</span>
+            </div>
+            <div class="tile row-between">
+              <div>
+                <div style="font-weight:800;">單元二：水循環與極端降雨閱讀筆記</div>
+                <p class="helper-text">教師評語：「能連結莫拉克風災案例分析地形抬升降雨，非常用心！」</p>
+              </div>
+              <span class="pill pill-neutral">已發布回饋</span>
+            </div>
+          </section>
+
+          ${state.flags.selfPlan ? `
+            <section class="card stack" aria-label="自主學習里程碑">
+              <h2 style="margin:0;font-size:1.0625rem;font-weight:800;">108 課綱自主學習進度</h2>
+              <div class="tile row-between">
+                <div>
+                  <div style="font-weight:800;">${myPlan.topic}</div>
+                  <p class="helper-text">目前階段：${myPlan.stage}・${myPlan.teacherReview}</p>
+                </div>
+                <span class="pill pill-live">期初已備查 ✓</span>
+              </div>
+            </section>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    /* ── Teacher Actions ── */
+    function stepFilteredStudent(delta) {
+      const list = filteredSubmissions();
+      const active = state.submissions[state.selectedSubIdx];
+      const idx = list.indexOf(active);
+      const next = idx + delta;
+      if (next >= 0 && next < list.length) {
+        state.selectedSubIdx = state.submissions.indexOf(list[next]);
+        renderAll();
+      }
+    }
+
+    function selectSubById(id) {
+      const idx = state.submissions.findIndex((s) => s.id === id);
+      if (idx >= 0) {
+        state.selectedSubIdx = idx;
+        renderAll();
+      }
+    }
+
+    function sendMissingReminder() {
+      state.missingReminded = true;
+      renderAll();
+      showToast(`已發送課堂與交流群提醒給 ${state.missingStudents.length} 位尚未繳交同學 ✓`);
+    }
+
+    function setPreviewMode(mode) {
+      state.submissions[state.selectedSubIdx].previewMode = mode;
+      renderAll();
+    }
+
+    function rotatePreview(deg) {
+      state.submissions[state.selectedSubIdx].rotation += deg;
+      renderAll();
+    }
+
+    function zoomPreview(delta) {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.zoom = Math.max(0.7, Math.min(1.45, Number((sub.zoom + delta).toFixed(2))));
+      renderAll();
+    }
+
+    function toggleAnnotateMode() {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.annotateMode = !sub.annotateMode;
+      renderAll();
+    }
+
+    function handleSheetClick(event) {
+      const sub = state.submissions[state.selectedSubIdx];
+      if (!sub.annotateMode) return;
+      const el = event.currentTarget;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = (event.clientX - cx) / sub.zoom;
+      const dy = (event.clientY - cy) / sub.zoom;
+      const rad = (-sub.rotation * Math.PI) / 180;
+      const localX = dx * Math.cos(rad) - dy * Math.sin(rad) + el.offsetWidth / 2;
+      const localY = dx * Math.sin(rad) + dy * Math.cos(rad) + el.offsetHeight / 2;
+      const x = Math.max(5, Math.min(95, Math.round((localX / el.offsetWidth) * 100)));
+      const y = Math.max(5, Math.min(95, Math.round((localY / el.offsetHeight) * 100)));
+      sub.pins.push({ x, y, text: `${sub.pins.length + 1 === 2 ? '②' : '●'} 老師標記` });
+      renderAll();
+    }
+
+    function removePin(idx) {
+      state.submissions[state.selectedSubIdx].pins.splice(idx, 1);
+      renderAll();
+    }
+
+    function setRubricScore(field, score) {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.rubric[field] = score;
+      sub.aiSuggested = false;
+      renderAll();
+    }
+
+    function runAiPregrade() {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.rubric = { logic: 10, analysis: 8, reflection: 10 };
+      sub.aiSuggested = true;
+      sub.comment = 'AI 初評草稿（請確認）：能妥善控制滑車實驗變因並討論摩擦力校正，數據呈現反比趨勢；建議再於圖表座標補齊單位 m/s² 即可更完整。';
+      renderAll();
+      showToast('已產出 AI 初評草稿（僅供參考，確認後才計分）');
+    }
+
+    function applyScoreToGroup() {
+      const sub = state.submissions[state.selectedSubIdx];
+      const total = totalScoreOf(sub);
+      sub.groupMembers.forEach((gm) => { gm.score = total; });
+      renderAll();
+      showToast(`已將 ${total} 分套用至全組組員`);
+    }
+
+    function adjustGroupMember(gIdx, delta) {
+      const member = state.submissions[state.selectedSubIdx].groupMembers[gIdx];
+      if (member) {
+        member.score = Math.max(0, Math.min(30, member.score + delta));
+        renderAll();
+      }
+    }
+
+    function insertPhrase(phrase) {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.comment = sub.comment ? `${sub.comment} ${phrase}` : phrase;
+      renderAll();
+    }
+
+    function updateTeacherComment(val) {
+      state.submissions[state.selectedSubIdx].comment = val;
+    }
+
+    function toggleHistory() {
+      const sub = state.submissions[state.selectedSubIdx];
+      sub.historyOpen = !sub.historyOpen;
+      renderAll();
+    }
+
+    function saveAndNext() {
+      const current = state.submissions[state.selectedSubIdx];
+      const listBefore = filteredSubmissions();
+      const idxBefore = listBefore.indexOf(current);
+      current.filterState = 'graded';
+      current.status = `已批改（草稿 v${current.version}）`;
+      const listAfter = filteredSubmissions();
+      if (listAfter.length > 0) {
+        const nextCandidate =
+          state.teacherFilter === 'pending'
+            ? listAfter[0]
+            : listAfter[Math.min(idxBefore + 1, listAfter.length - 1)];
+        state.selectedSubIdx = state.submissions.indexOf(nextCandidate);
+      }
+      renderAll();
+      showToast(`已儲存 ${current.studentName} 的批改草稿`);
+    }
+
+    function returnForCorrection() {
+      const current = state.submissions[state.selectedSubIdx];
+      current.filterState = 'returned';
+      current.gradeState = 'returned';
+      current.status = `已退回訂正（v${current.version}）`;
+      renderAll();
+      showToast(`已退回給 ${current.studentName} 訂正（已移出待批改）`);
+    }
+
+    function publishAllGrades() {
+      state.submissions.forEach((s) => { s.gradeState = 'published'; });
+      renderAll();
+      showToast('已統一發布全班成績與評語至學生及家長端！');
+    }
+
+    function toggleExcludeAnomaly(id) {
+      const item = state.peerAnomalies.find((a) => a.id === id);
+      if (item) {
+        item.excluded = !item.excluded;
+        renderAll();
+        showToast(item.excluded ? '已排除該筆異常互評' : '已恢復計入參考');
+      }
+    }
+
+    function openEditScoreModal(idx) {
+      const sub = state.submissions[idx];
+      const currentTotal = totalScoreOf(sub);
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">修改分數（${sub.studentName}）</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">取消</button>
+        </div>
+        <div>
+          <label for="edit-score-val" style="display:block;font-weight:800;margin-bottom:4px;">調整後總分（0–30）</label>
+          <input id="edit-score-val" type="number" min="0" max="30" value="${currentTotal}" />
+        </div>
+        <div>
+          <label for="edit-score-reason" style="display:block;font-weight:800;margin-bottom:4px;">修改理由（必填，將永久留存稽核）</label>
+          <input id="edit-score-reason" type="text" placeholder="例如：補測分數複核調整" />
+        </div>
+        <button type="button" class="btn btn-primary" onclick="confirmScoreEdit(${idx})">確認修改並留存稽核</button>
+      `;
+      openModal('modal-dynamic');
+    }
+
+    function confirmScoreEdit(idx) {
+      const val = Number(document.getElementById('edit-score-val').value);
+      const reason = document.getElementById('edit-score-reason').value.trim();
+      if (!reason) {
+        showToast('請填寫修改理由才能儲存稽核');
+        return;
+      }
+      const sub = state.submissions[idx];
+      const before = totalScoreOf(sub);
+      const clamped = Math.max(0, Math.min(30, val));
+      const base = Math.floor(clamped / 3);
+      sub.rubric = { logic: base, analysis: base, reflection: clamped - base * 2 };
+      state.gradeAuditLogs.unshift({
+        time: '剛剛',
+        actor: '林老師',
+        student: sub.studentName,
+        before: String(before),
+        after: String(clamped),
+        reason,
+      });
+      closeModal('modal-dynamic');
+      renderAll();
+      showToast(`已更新 ${sub.studentName} 分數並寫入稽核`);
+    }
+
+    function buildFullGradebookRows() {
+      const rows = [];
+      state.submissions.forEach((s, subIdx) => {
+        if (s.groupMembers && s.groupMembers.length > 0) {
+          s.groupMembers.forEach((gm, gIdx) => {
+            rows.push({
+              label: gm.name,
+              groupBadge: '第 2 組（展開獨立）',
+              scoreText: `${gm.score} / 30`,
+              statusText: s.gradeState === 'published' ? '已發布' : '草稿',
+              pillTone: s.gradeState === 'published' ? 'pill-live' : 'pill-lock',
+              editable: true,
+              onEdit: `openEditGroupMemberModal(${subIdx}, ${gIdx})`,
+            });
+          });
+        } else {
+          rows.push({
+            label: `${s.seat} ${s.studentName}`,
+            groupBadge: '',
+            scoreText: s.filterState === 'returned' ? '退回訂正中' : `${totalScoreOf(s)} / 30`,
+            statusText: s.filterState === 'returned' ? '已退回' : s.gradeState === 'published' ? '已發布' : '草稿',
+            pillTone: s.filterState === 'returned' ? 'pill-warn' : s.gradeState === 'published' ? 'pill-live' : 'pill-lock',
+            editable: true,
+            onEdit: `openEditScoreModal(${subIdx})`,
+          });
+        }
+      });
+      state.missingStudents.forEach((m) => {
+        rows.push({
+          label: `${m.seat} ${m.name}`,
+          groupBadge: '',
+          scoreText: '未交（—）',
+          statusText: '未繳交',
+          pillTone: 'pill-warn',
+          editable: false,
+          onEdit: '',
+        });
+      });
+      return rows;
+    }
+
+    function openEditGroupMemberModal(subIdx, gIdx) {
+      const member = state.submissions[subIdx].groupMembers[gIdx];
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">調整組員成績（${member.name}）</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">取消</button>
+        </div>
+        <div>
+          <label for="edit-group-score-val" style="display:block;font-weight:800;margin-bottom:4px;">調整後總分（0–30）</label>
+          <input id="edit-group-score-val" type="number" min="0" max="30" value="${member.score}" />
+        </div>
+        <div>
+          <label for="edit-group-score-reason" style="display:block;font-weight:800;margin-bottom:4px;">修改理由（必填，將永久留存稽核）</label>
+          <input id="edit-group-score-reason" type="text" placeholder="例如：口頭報告貢獻度微調" />
+        </div>
+        <button type="button" class="btn btn-primary" onclick="confirmGroupMemberEdit(${subIdx}, ${gIdx})">確認修改並留存稽核</button>
+      `;
+      openModal('modal-dynamic');
+    }
+
+    function confirmGroupMemberEdit(subIdx, gIdx) {
+      const val = Number(document.getElementById('edit-group-score-val').value);
+      const reason = document.getElementById('edit-group-score-reason').value.trim();
+      if (!reason) {
+        showToast('請填寫修改理由才能儲存稽核');
+        return;
+      }
+      const member = state.submissions[subIdx].groupMembers[gIdx];
+      const before = member.score;
+      const clamped = Math.max(0, Math.min(30, val));
+      member.score = clamped;
+      state.gradeAuditLogs.unshift({
+        time: '剛剛',
+        actor: '林老師',
+        student: member.name,
+        before: String(before),
+        after: String(clamped),
+        reason,
+      });
+      closeModal('modal-dynamic');
+      renderAll();
+      showToast(`已更新 ${member.name} 分數並寫入稽核`);
+    }
+
+    function exportGradeCsv() {
+      const count = buildFullGradebookRows().length;
+      showToast(`已匯出全班 ${count} 位學生（含分組展開與缺交）試算表，可直接對接校務成績系統`);
+    }
+
+    /* ── 指派新作業（漸進式揭露：第一層 10 秒必填 + 第二層折疊進階 + AI 108 課綱隱藏結構減負） ── */
+    function openNewAssignmentModal() {
+      renderNewAssignmentModal();
+      openModal('modal-dynamic');
+    }
+
+    function renderNewAssignmentModal() {
+      const d = state.newAssignDraft;
+      const allClasses = ['高一甲', '高一乙', '高一丙', '高一丁'];
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">指派新作業</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">取消</button>
+        </div>
+
+        <!-- 第一層：10 秒快速派發核心必填 -->
+        <div class="stack">
+          <div>
+            <label for="new-assign-title" style="display:block;font-weight:800;margin-bottom:4px;">作業標題</label>
+            <input id="new-assign-title" type="text" value="${d.title}" oninput="state.newAssignDraft.title=this.value" placeholder="例如：單元四：動量守恆與安全氣囊設計觀察" />
+          </div>
+
+          <div>
+            <div style="font-weight:800;margin-bottom:6px;">同時指派班級（可複選跨班）</div>
+            <div class="row-wrap">
+              ${allClasses.map((cls) => `
+                <button type="button" class="chip" aria-pressed="${d.classes.includes(cls)}" onclick="toggleAssignClass('${cls}')">
+                  ${d.classes.includes(cls) ? '✓ ' : ''}${cls}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label for="new-assign-date" style="display:block;font-weight:800;margin-bottom:4px;">截止日期</label>
+              <input id="new-assign-date" type="date" value="${d.dueDate}" onchange="state.newAssignDraft.dueDate=this.value" />
+            </div>
+            <div>
+              <label for="new-assign-time" style="display:block;font-weight:800;margin-bottom:4px;">截止時間</label>
+              <input id="new-assign-time" type="time" value="${d.dueTime}" onchange="state.newAssignDraft.dueTime=this.value" />
+            </div>
+          </div>
+
+          <div class="row-wrap">
+            <button type="button" class="chip" aria-pressed="${d.allowLate}" onclick="state.newAssignDraft.allowLate=true;renderNewAssignmentModal()">允許遲交（自動標註遲交）</button>
+            <button type="button" class="chip" aria-pressed="${!d.allowLate}" onclick="state.newAssignDraft.allowLate=false;renderNewAssignmentModal()">截止即鎖定</button>
+          </div>
+
+          <div>
+            <div class="row-between" style="margin-bottom:4px;">
+              <label for="new-assign-desc" style="font-weight:800;">作業說明與任務要求</label>
+              ${state.flags.aiAssist ? `
+                <button type="button" class="btn btn-sm btn-ai" id="btn-ai-draft-assign" onclick="aiDraftAssignment()">✨ AI 依 108 課綱幫我草擬任務與評分規準</button>
+              ` : ''}
+            </div>
+            <textarea id="new-assign-desc" rows="3" oninput="state.newAssignDraft.description=this.value" placeholder="用自然語言寫下作業目標或問題情境即可，不必手動填素養編碼表…">${d.description}</textarea>
+          </div>
+
+          ${d.aiTags.length > 0 ? `
+            <div class="tile" style="background:var(--tag-violet-bg);border-color:rgba(91,33,182,0.22);">
+              <div style="font-weight:800;font-size:0.875rem;color:var(--tag-violet-fg);margin-bottom:6px;">AI 已從說明建議對應 108 課綱素養標籤（點擊可勾選確認或移除）</div>
+              <div class="row-wrap">
+                ${d.aiTags.map((tag, idx) => `
+                  <button type="button" class="chip" aria-pressed="${tag.checked}" onclick="toggleAiTag(${idx})">
+                    ${tag.checked ? '✓ ' : ''}${tag.label}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="row-wrap">
+            <button type="button" class="btn btn-soft" onclick="state.newAssignDraft.hasAttachment=!state.newAssignDraft.hasAttachment;renderNewAssignmentModal()">
+              ${d.hasAttachment ? '✓ 已附加：實驗學習單範本.pdf（點此移除）' : '＋ 附加學習單或範本連結'}
+            </button>
+          </div>
+        </div>
+
+        <!-- 第二層：折疊進階設定（分組・評分規準・同儕互評） -->
+        <div>
+          <button type="button" class="btn btn-soft" id="btn-toggle-layer2" style="width:100%;justify-content:space-between;" onclick="state.newAssignDraft.layer2Open=!state.newAssignDraft.layer2Open;renderNewAssignmentModal()">
+            <span>進階設定：分組・評分規準・同儕互評</span>
+            <span>${d.layer2Open ? '收合 ▲' : '展開設定 ▼'}</span>
+          </button>
+
+          ${d.layer2Open ? `
+            <div class="tile stack" style="margin-top:10px;">
+              <div>
+                <div style="font-weight:800;font-size:0.875rem;margin-bottom:6px;">繳交型態</div>
+                <div class="row-wrap">
+                  <button type="button" class="chip" aria-pressed="${d.mode === 'individual'}" onclick="state.newAssignDraft.mode='individual';renderNewAssignmentModal()">個人作業</button>
+                  <button type="button" class="chip" aria-pressed="${d.mode === 'group'}" onclick="state.newAssignDraft.mode='group';renderNewAssignmentModal()">分組作業（批改一次套用全組）</button>
+                </div>
+              </div>
+
+              <div>
+                <div style="font-weight:800;font-size:0.875rem;margin-bottom:6px;">評分方式</div>
+                <div class="row-wrap">
+                  <button type="button" class="chip" aria-pressed="${d.gradingMode === 'none'}" onclick="state.newAssignDraft.gradingMode='none';renderNewAssignmentModal()">不計分（純評語）</button>
+                  <button type="button" class="chip" aria-pressed="${d.gradingMode === 'points'}" onclick="state.newAssignDraft.gradingMode='points';renderNewAssignmentModal()">自訂總分</button>
+                  <button type="button" class="chip" aria-pressed="${d.gradingMode === 'four_level'}" onclick="state.newAssignDraft.gradingMode='four_level';renderNewAssignmentModal()">4 級制評分規準</button>
+                </div>
+              </div>
+
+              ${d.gradingMode === 'four_level' ? `
+                <div class="tile stack" style="background:var(--surface-elevated);gap:8px;">
+                  <button type="button" class="btn btn-soft" id="btn-toggle-criteria-preview" style="width:100%;justify-content:space-between;" onclick="state.newAssignDraft.criteriaPreviewOpen=!state.newAssignDraft.criteriaPreviewOpen;renderNewAssignmentModal()">
+                    <span>預覽／微調 3 向度評分規準（4 級制）</span>
+                    <span>${d.criteriaPreviewOpen ? '收合 ▲' : '展開微調 ▼'}</span>
+                  </button>
+                  ${d.criteriaPreviewOpen ? `
+                    <div class="stack" style="gap:10px;">
+                      <p class="helper-text">可於派發前修改向度名稱與優良表現描述；精熟／基礎／待加強將自動對齊。</p>
+                      ${d.criteriaDraft.map((item, idx) => `
+                        <div class="tile stack" style="gap:6px;padding:10px;">
+                          <label for="criteria-title-${idx}" style="font-size:0.8125rem;font-weight:800;">向度標題</label>
+                          <input id="criteria-title-${idx}" type="text" value="${item.title}" oninput="state.newAssignDraft.criteriaDraft[${idx}].title=this.value" />
+                          <label for="criteria-desc-${idx}" style="font-size:0.8125rem;font-weight:800;">優良等級表現描述</label>
+                          <input id="criteria-desc-${idx}" type="text" value="${item.excellent}" oninput="state.newAssignDraft.criteriaDraft[${idx}].excellent=this.value" />
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              <label class="row-wrap" style="min-height:48px;cursor:pointer;">
+                <input type="checkbox" style="width:22px;height:22px;" ${d.showStandardToStudents ? 'checked' : ''} onchange="state.newAssignDraft.showStandardToStudents=this.checked" />
+                <span style="font-weight:700;">發布時同步顯示評分標準供學生自檢</span>
+              </label>
+
+              ${state.flags.peerReview ? `
+                <label class="row-wrap" style="min-height:48px;cursor:pointer;">
+                  <input type="checkbox" style="width:22px;height:22px;" ${d.enablePeerReview ? 'checked' : ''} onchange="state.newAssignDraft.enablePeerReview=this.checked" />
+                  <span style="font-weight:700;">開啟雙盲同儕互評（每人觀摩 2 份，預設不計入總分）</span>
+                </label>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+
+        <button type="button" class="btn btn-primary" onclick="createNewAssignment()">派發至 ${d.classes.join('、') || '班級'}</button>
+      `;
+    }
+
+    function toggleAssignClass(cls) {
+      const list = state.newAssignDraft.classes;
+      const idx = list.indexOf(cls);
+      if (idx >= 0) {
+        if (list.length > 1) list.splice(idx, 1);
+      } else {
+        list.push(cls);
+      }
+      renderNewAssignmentModal();
+    }
+
+    function toggleAiTag(idx) {
+      state.newAssignDraft.aiTags[idx].checked = !state.newAssignDraft.aiTags[idx].checked;
+      renderNewAssignmentModal();
+    }
+
+    function aiDraftAssignment() {
+      const d = state.newAssignDraft;
+      if (!d.title.trim()) d.title = '單元四：動量守恆與防撞氣囊探究';
+      d.description = '請化身汽車安全工程師，透過生雞蛋或水球防撞實驗，記錄緩衝時間與撞擊力變化，提出一個能減少破損率的改良設計與數據反思。';
+      d.aiTags = [
+        { label: '自-U-A2 系統思考與解決問題', checked: true },
+        { label: '自-U-B1 符號運用與溝通表達', checked: true },
+        { label: '自-U-C2 人際關係與團隊合作', checked: true },
+      ];
+      d.layer2Open = true;
+      d.gradingMode = 'four_level';
+      d.criteriaPreviewOpen = true;
+      d.criteriaDraft = [
+        { id: 'logic', title: '1. 緩衝問題拆解與假設', excellent: '能明確點出延長撞擊時間減少受力原理，並提出可測試的設計假設。' },
+        { id: 'analysis', title: '2. 實測數據紀錄與誤差分析', excellent: '完整比較不同緩衝材質之破損率差異，並分析失敗實驗原因。' },
+        { id: 'reflection', title: '3. 防撞改良設計與反思', excellent: '能據數據迭代改良結構，並連結真實汽車安全氣囊應用。' },
+      ];
+      d.showStandardToStudents = true;
+      renderNewAssignmentModal();
+      showToast('已依 108 課綱草擬探究任務、素養標籤與 3 向度評分規準 ✨');
+    }
+
+    function createNewAssignment() {
+      const d = state.newAssignDraft;
+      const title = d.title.trim() || '單元四：動量守恆生活觀察';
+      state.assignments.unshift({
+        id: `a-${Date.now()}`,
+        title,
+        unit: '新派發單元',
+        classes: [...d.classes],
+        isGroup: d.mode === 'group',
+        dueLabel: `${d.dueDate.slice(5).replace('-', '/')} ${d.dueTime} 截止`,
+        allowLate: d.allowLate,
+        showStandardToStudents: d.showStandardToStudents,
+      });
+      state.selectedAssignmentId = state.assignments[0].id;
+      closeModal('modal-dynamic');
+      renderAll();
+      showToast(`已派發「${title}」至 ${d.classes.join('、')} ✓`);
+    }
+
+    function reviewSelfPlan(planId, msg) {
+      const plan = state.selfPlans.find((p) => p.id === planId);
+      if (plan) {
+        plan.teacherReview = msg;
+        if (msg.includes('同意備查')) plan.helpFlag = false;
+        renderAll();
+        showToast(`${plan.studentName}：${msg}`);
+      }
+    }
+
+    /* ── Student Actions ── */
+    function simulateStudentUpload() {
+      state.studentAssignment.a1ScanState = 'scanning';
+      renderAll();
+      setTimeout(() => {
+        state.studentAssignment.a1ScanState = 'ready';
+        state.studentAssignment.a1PendingFile = '王小明_牛頓第二運動定律v3_訂正.pdf';
+        renderAll();
+        showToast('檔案已安全上傳 ✓ 可點擊確認繳交新版');
+      }, 250);
+    }
+
+    function confirmStudentSubmit() {
+      const sa = state.studentAssignment;
+      sa.a1Version += 1;
+      sa.a1FileName = sa.a1PendingFile || `王小明_牛頓第二運動定律v${sa.a1Version}.pdf`;
+      sa.a1Time = '剛剛';
+      sa.a1PendingFile = null;
+      sa.a1ScanState = 'idle';
+      renderAll();
+      showToast(`已確認繳交 v${sa.a1Version}！已開立繳交證明（已收件）`);
+    }
+
+    function openStudentPreviewModal() {
+      const sa = state.studentAssignment;
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">老師看到的畫面預覽</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">關閉</button>
+        </div>
+        <div class="pill pill-live" style="align-self:flex-start;">確認非空白檔案・最新版 v${sa.a1Version} 已鎖定</div>
+        <div class="tile" style="background:var(--surface-canvas);">
+          <div style="font-weight:800;margin-bottom:6px;">檔案：${sa.a1FileName}</div>
+          <p style="margin:0;">實驗假設：當外力固定時，滑車質量越大，加速度越小。實測三組數據呈現反比趨勢，並已補齊摩擦力校正紀錄。</p>
+        </div>
+      `;
+      openModal('modal-dynamic');
+    }
+
+    function submitPeerFeedback() {
+      state.studentAssignment.peerSubmittedThisSession = true;
+      state.studentAssignment.peerDone = 2;
+      renderAll();
+      showToast('已送出雙盲互評回饋！互評進度更新為 2/2 ✓');
+    }
+
+    function nextHint(id) {
+      const item = state.errorItems.find((e) => e.id === id);
+      if (item && item.hintLevel < item.hints.length) {
+        item.hintLevel += 1;
+        renderAll();
+      }
+    }
+
+    function revealError(id) {
+      const item = state.errorItems.find((e) => e.id === id);
+      if (item) {
+        item.revealed = true;
+        renderAll();
+      }
+    }
+
+    function resetError(id) {
+      const item = state.errorItems.find((e) => e.id === id);
+      if (item) {
+        item.revealed = false;
+        renderAll();
+      }
+    }
+
+    function markCorrect(id) {
+      const item = state.errorItems.find((e) => e.id === id);
+      if (item && item.streak < 2) {
+        item.streak += 1;
+        item.revealed = false;
+        renderAll();
+        showToast(item.streak >= 2 ? '太棒了！連對 2 次，此題已斬除歸檔 🏆' : '獨立答對 +1！再對一次即可斬除');
+      }
+    }
+
+    function openSnapErrorModal() {
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">5 秒快拍新增錯題（零抄題）</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">取消</button>
+        </div>
+        <div class="tile" style="background:var(--surface-panel);">
+          <div style="font-weight:800;">📷 考卷截圖：段考第 14 題（電阻並聯計算）.jpg</div>
+          <div style="font-size:0.8125rem;color:var(--accent-live);font-weight:700;">檔案已安全上傳並保護照片隱私 ✓</div>
+        </div>
+        <div>
+          <label for="snap-reason" style="display:block;font-weight:800;margin-bottom:4px;">點選 1 個錯因標籤</label>
+          <select id="snap-reason">
+            <option>計算粗心</option>
+            <option>觀念不清</option>
+            <option>題意誤讀</option>
+            <option>忘了公式</option>
+          </select>
+        </div>
+        <div>
+          <label for="snap-unit" style="display:block;font-weight:800;margin-bottom:4px;">單元</label>
+          <input id="snap-unit" type="text" value="電學與歐姆定律" />
+        </div>
+        <button type="button" class="btn btn-student" onclick="addSnappedError()">加入錯題本（免抄題）</button>
+      `;
+      openModal('modal-dynamic');
+    }
+
+    function addSnappedError() {
+      const reason = document.getElementById('snap-reason').value;
+      const unit = document.getElementById('snap-unit').value.trim() || '未分類單元';
+      state.errorItems.unshift({
+        id: `e-${Date.now()}`,
+        unit,
+        reason,
+        question: '[拍照題目] 段考第 14 題：兩個 6Ω 電阻並聯後總電阻為何？',
+        hintLevel: 0,
+        hints: ['提示 1：並聯總電阻會比單一電阻更小，使用倒數相加。'],
+        answer: '正確答案：3 Ω（1/R = 1/6 + 1/6）',
+        myNote: '忘記最後把分數倒數回來！',
+        streak: 0,
+        revealed: false,
+      });
+      closeModal('modal-dynamic');
+      renderAll();
+      showToast('已加入待攻克錯題！');
+    }
+
+    function submitSelfPlanLog() {
+      const input = document.getElementById('selfplan-text');
+      const status = document.getElementById('selfplan-status').value;
+      const text = input.value.trim();
+      if (!text) {
+        showToast('請輸入一句進度或卡關描述');
+        return;
+      }
+      const myPlan = state.selfPlans.find((p) => p.id === 'sp-ming');
+      myPlan.logs.unshift({ week: '第 7 週', status, text, media: '' });
+      if (status === '卡關求救') {
+        myPlan.helpFlag = true;
+        myPlan.stage = '期中檢核（需要協助）';
+      } else {
+        myPlan.helpFlag = false;
+      }
+      renderAll();
+      showToast(status === '卡關求救' ? '已送出打卡並置頂至教師端「卡關求救名單」🟠' : '已完成本週 30 秒打卡 ✓');
+    }
+
+    function openPortfolioExportPreview() {
+      const myPlan = state.selfPlans.find((p) => p.id === 'sp-ming');
+      document.getElementById('modal-dynamic-body').innerHTML = `
+        <div class="row-between">
+          <h2 class="page-title" id="modal-dynamic-title">學習歷程草稿預覽</h2>
+          <button type="button" class="btn" onclick="closeModal('modal-dynamic')">關閉</button>
+        </div>
+        <div class="pill pill-live" style="align-self:flex-start;">系統自動彙整歷程，免手動排版調格式 ✓</div>
+        <div class="tile stack" style="background:var(--surface-canvas);">
+          <div><strong>主題：</strong>${myPlan.topic}</div>
+          <div><strong>歷程轉折摘要：</strong>共累積 ${myPlan.logs.length} 週紀錄，含從 3D 轉向 2D 受力互動圖之調整反思。</div>
+          <div><strong>下一步：</strong>將送至「學習檔案」草稿箱，期末由教師認證後即可匯出檔案。</div>
+        </div>
+        <button type="button" class="btn btn-student" onclick="closeModal('modal-dynamic');showToast('已加入學習歷程草稿箱 ✓')">確認加入學習歷程草稿</button>
+      `;
+      openModal('modal-dynamic');
+    }
+
+    function renderAll() {
+      renderNav();
+      renderFlagsModal();
+      const main = document.getElementById('main-area');
+      if (state.role === 'teacher') main.innerHTML = renderTeacher();
+      else if (state.role === 'student') main.innerHTML = renderStudent();
+      else main.innerHTML = renderParent();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -27,7 +27,18 @@ export interface MediaService {
     attachmentId: string;
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
-  createDownload(key: string): Promise<string>;
+  createAssignmentUpload?(input: {
+    orgId: string;
+    distributionId: string;
+    versionId: string;
+    mimeType: string;
+  }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
+  createAssignmentAttachmentUpload?(input: {
+    orgId: string;
+    attachmentId: string;
+    mimeType: string;
+  }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
+  createDownload(key: string, downloadFileName?: string): Promise<string>;
   putTempObject(input: { key: string; body: Buffer }): Promise<void>;
   getTempObject(key: string): Promise<Buffer>;
   deleteTempObjects(prefix: string): Promise<void>;
@@ -95,10 +106,47 @@ export function createMediaService(input: {
       );
       return { key, uploadUrl, expiresInSeconds };
     },
-    async createDownload(key) {
+    async createAssignmentUpload({ orgId, distributionId, versionId, mimeType }) {
+      const key = `quarantine/assignments/${orgId}/${distributionId}/${versionId}`;
+      const expiresInSeconds = 300;
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ContentType: mimeType,
+        }),
+        { expiresIn: expiresInSeconds },
+      );
+      return { key, uploadUrl, expiresInSeconds };
+    },
+    async createAssignmentAttachmentUpload({ orgId, attachmentId, mimeType }) {
+      const key = `quarantine/assignments/attachments/${orgId}/${attachmentId}`;
+      const expiresInSeconds = 300;
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ContentType: mimeType,
+        }),
+        { expiresIn: expiresInSeconds },
+      );
+      return { key, uploadUrl, expiresInSeconds };
+    },
+    async createDownload(key, downloadFileName) {
+      const safeName = downloadFileName
+        ? downloadFileName.replace(/["\\\r\n]/g, '_')
+        : undefined;
       return getSignedUrl(
         client,
-        new GetObjectCommand({ Bucket: input.bucket, Key: key }),
+        new GetObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ...(safeName
+            ? { ResponseContentDisposition: `attachment; filename="${safeName}"` }
+            : {}),
+        }),
         { expiresIn: 300 },
       );
     },

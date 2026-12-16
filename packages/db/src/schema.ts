@@ -4,6 +4,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   time,
   primaryKey,
@@ -1075,4 +1076,251 @@ export const communityGroupUserPrefs = pgTable(
       table.sortOrder,
     ),
   ],
+);
+
+export const rubricTemplates = pgTable(
+  'rubric_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    title: text('title').notNull(),
+    visibility: text('visibility').$type<'private' | 'school' | 'public'>().notNull().default('private'),
+    criteria: jsonb('criteria').$type<unknown[]>().notNull().default([]),
+    usageCount: integer('usage_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('rubric_templates_org_owner_idx').on(table.orgId, table.ownerId, table.updatedAt),
+    index('rubric_templates_org_visibility_idx').on(table.orgId, table.visibility),
+  ],
+);
+
+export const assignments = pgTable(
+  'assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    teacherId: uuid('teacher_id').notNull(),
+    lessonId: uuid('lesson_id'),
+    title: text('title').notNull(),
+    unitName: text('unit_name'),
+    description: text('description').notNull().default(''),
+    attachments: jsonb('attachments').$type<unknown[]>().notNull().default([]),
+    competencyTags: jsonb('competency_tags').$type<string[]>().notNull().default([]),
+    submissionMode: text('submission_mode').$type<'individual' | 'group'>().notNull().default('individual'),
+    gradingMode: text('grading_mode').$type<'none' | 'points' | 'four_level'>().notNull().default('four_level'),
+    maxScore: numeric('max_score', { precision: 6, scale: 2, mode: 'number' }).notNull().default(30),
+    rubricSnapshot: jsonb('rubric_snapshot').$type<Record<string, unknown> | null>(),
+    showRubricToStudents: boolean('show_rubric_to_students').notNull().default(true),
+    peerReviewEnabled: boolean('peer_review_enabled').notNull().default(false),
+    peerReviewCount: integer('peer_review_count').notNull().default(2),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('assignments_org_teacher_idx').on(table.orgId, table.teacherId, table.createdAt)],
+);
+
+export const assignmentDistributions = pgTable(
+  'assignment_distributions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    assignmentId: uuid('assignment_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    allowLate: boolean('allow_late').notNull().default(true),
+    gradesPublishedAt: timestamp('grades_published_at', { withTimezone: true }),
+    peerReviewDueAt: timestamp('peer_review_due_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('assignment_distributions_assignment_course_uq').on(table.assignmentId, table.courseId),
+    index('assignment_distributions_org_course_due_idx').on(table.orgId, table.courseId, table.dueAt),
+  ],
+);
+
+export const assignmentGroups = pgTable(
+  'assignment_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    distributionId: uuid('distribution_id').notNull(),
+    groupName: text('group_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('assignment_groups_distribution_name_uq').on(table.distributionId, table.groupName),
+    index('assignment_groups_org_dist_idx').on(table.orgId, table.distributionId),
+  ],
+);
+
+export const assignmentGroupMembers = pgTable(
+  'assignment_group_members',
+  {
+    orgId: uuid('org_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    isRepresentative: boolean('is_representative').notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.studentId], name: 'assignment_group_members_pk' }),
+    index('assignment_group_members_org_student_idx').on(table.orgId, table.studentId),
+  ],
+);
+
+export const submissions = pgTable(
+  'submissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    distributionId: uuid('distribution_id').notNull(),
+    studentId: uuid('student_id'),
+    groupId: uuid('group_id'),
+    currentVersionNo: integer('current_version_no').notNull().default(1),
+    status: text('status').$type<'submitted' | 'returned'>().notNull().default('submitted'),
+    returnReason: text('return_reason'),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    isLate: boolean('is_late').notNull().default(false),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('uq_submissions_individual')
+      .on(table.distributionId, table.studentId)
+      .where(sql`student_id IS NOT NULL`),
+    uniqueIndex('uq_submissions_group')
+      .on(table.distributionId, table.groupId)
+      .where(sql`group_id IS NOT NULL`),
+    index('submissions_org_dist_status_idx').on(table.orgId, table.distributionId, table.status),
+  ],
+);
+
+export const submissionVersions = pgTable(
+  'submission_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    submissionId: uuid('submission_id').notNull(),
+    versionNo: integer('version_no').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    fileName: text('file_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }).notNull(),
+    originalKey: text('original_key'),
+    s3Key: text('s3_key'),
+    contentSha256: text('content_sha256'),
+    scanStatus: text('scan_status')
+      .$type<'pending' | 'scanning' | 'ready' | 'failed' | 'quarantined' | 'deleted'>()
+      .notNull()
+      .default('pending'),
+    scanResult: text('scan_result'),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
+    exifStripped: boolean('exif_stripped').notNull().default(false),
+    previewText: text('preview_text'),
+    studentNote: text('student_note'),
+    rotationDeg: integer('rotation_deg').notNull().default(0),
+    annotations: jsonb('annotations').$type<unknown[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('submission_versions_submission_version_uq').on(table.submissionId, table.versionNo),
+    index('submission_versions_org_submission_idx').on(table.orgId, table.submissionId, table.versionNo),
+  ],
+);
+
+export const gradeEntries = pgTable(
+  'grade_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    distributionId: uuid('distribution_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    submissionId: uuid('submission_id'),
+    rubricSelections: jsonb('rubric_selections').$type<Record<string, unknown>>().notNull().default({}),
+    baseScore: numeric('base_score', { precision: 6, scale: 2, mode: 'number' }),
+    individualAdjustment: numeric('individual_adjustment', { precision: 6, scale: 2, mode: 'number' }).notNull().default(0),
+    finalScore: numeric('final_score', { precision: 6, scale: 2, mode: 'number' }),
+    teacherComment: text('teacher_comment').notNull().default(''),
+    aiPregradeDraft: jsonb('ai_pregrade_draft').$type<Record<string, unknown> | null>(),
+    gradingStatus: text('grading_status').$type<'ungraded' | 'draft' | 'published'>().notNull().default('ungraded'),
+    gradedBy: uuid('graded_by'),
+    gradedAt: timestamp('graded_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('grade_entries_distribution_student_uq').on(table.distributionId, table.studentId),
+    index('grade_entries_org_dist_status_idx').on(table.orgId, table.distributionId, table.gradingStatus),
+  ],
+);
+
+export const gradeAuditLogs = pgTable(
+  'grade_audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    gradeEntryId: uuid('grade_entry_id').notNull(),
+    actorId: uuid('actor_id').notNull(),
+    beforeScore: numeric('before_score', { precision: 6, scale: 2, mode: 'number' }),
+    afterScore: numeric('after_score', { precision: 6, scale: 2, mode: 'number' }),
+    reason: text('reason').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('grade_audit_logs_org_entry_idx').on(table.orgId, table.gradeEntryId, table.createdAt)],
+);
+
+export const peerReviewAssignments = pgTable(
+  'peer_review_assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    distributionId: uuid('distribution_id').notNull(),
+    reviewerStudentId: uuid('reviewer_student_id').notNull(),
+    targetSubmissionId: uuid('target_submission_id').notNull(),
+    blindLabel: text('blind_label').notNull(),
+    status: text('status').$type<'pending' | 'completed'>().notNull().default('pending'),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('peer_review_assignments_reviewer_target_uq').on(
+      table.reviewerStudentId,
+      table.targetSubmissionId,
+    ),
+    index('peer_review_assignments_org_dist_idx').on(table.orgId, table.distributionId),
+  ],
+);
+
+export const peerReviews = pgTable(
+  'peer_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    peerReviewAssignmentId: uuid('peer_review_assignment_id').notNull(),
+    rubricSelections: jsonb('rubric_selections').$type<Record<string, unknown>>().notNull().default({}),
+    comment: text('comment').notNull().default(''),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+    isOutlierFlagged: boolean('is_outlier_flagged').notNull().default(false),
+    isExcluded: boolean('is_excluded').notNull().default(false),
+    excludedReason: text('excluded_reason'),
+    excludedBy: uuid('excluded_by'),
+  },
+  (table) => [
+    uniqueIndex('peer_reviews_assignment_uq').on(table.peerReviewAssignmentId),
+    index('peer_reviews_org_idx').on(table.orgId, table.submittedAt),
+  ],
+);
+
+export const assignmentReminders = pgTable(
+  'assignment_reminders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    distributionId: uuid('distribution_id').notNull(),
+    sentBy: uuid('sent_by').notNull(),
+    targetStudentIds: jsonb('target_student_ids').$type<string[]>().notNull().default([]),
+    message: text('message').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('assignment_reminders_org_dist_time_idx').on(table.orgId, table.distributionId, table.createdAt)],
 );

@@ -64,6 +64,16 @@
   /* 白板畫布本體恆為白底，內部輔助文字固定使用淺色高對比次文字（6.37:1） */
   --wb-ui-text-secondary: #4c6272;
 
+  /* ── M8.5-A 4 級制評分規準語意色（別名既有 accent，不新增色相） ── */
+  --level-excellent: var(--accent-live);
+  --level-excellent-soft: var(--accent-live-soft);
+  --level-proficient: var(--accent-primary);
+  --level-proficient-soft: rgba(15, 118, 110, 0.10);
+  --level-basic: var(--accent-lock);
+  --level-basic-soft: var(--accent-lock-soft);
+  --level-needs-improvement: var(--accent-warn);
+  --level-needs-improvement-soft: var(--accent-warn-soft);
+
   /* ── R1 圓角 ── */
   --radius-card: 20px;
   --radius-hero: 22px;
