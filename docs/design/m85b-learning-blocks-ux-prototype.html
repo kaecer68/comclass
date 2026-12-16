@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass｜自主學習計畫與個人錯題本互動原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-canvas: #f4f7f9;
+      --surface-elevated: #ffffff;
+      --surface-panel: #e5edf3;
+      --border-subtle: #c7d5e0;
+      --border-control: #6b8296;
+      --text-primary: #102331;
+      --text-secondary: #4c6272;
+      --on-accent: #ffffff;
+      --accent-primary: #0f766e;
+      --accent-live: #15803d;
+      --accent-live-soft: rgba(21, 128, 61, 0.12);
+      --accent-lock: #b45309;
+      --accent-lock-soft: rgba(180, 83, 9, 0.13);
+      --accent-warn: #b91c1c;
+      --accent-warn-soft: rgba(185, 28, 28, 0.12);
+      --role-teacher: #0f766e;
+      --role-teacher-soft: rgba(15, 118, 110, 0.10);
+      --role-teacher-strong: #0b625c;
+      --role-student: #0369a1;
+      --role-student-soft: rgba(3, 105, 161, 0.10);
+      --role-student-strong: #0369a1;
+      --role-parent: #b45309;
+      --role-parent-soft: rgba(180, 83, 9, 0.12);
+      --role-parent-strong: #92400e;
+      --shadow-card: 0 2px 8px rgba(16, 35, 49, 0.06);
+      --shadow-raised: 0 10px 28px rgba(16, 35, 49, 0.10);
+      --radius-card: 20px;
+      --radius-tile: 16px;
+      --radius-control: 14px;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--surface-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 12px 16px;
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--accent-primary);
+      color: var(--on-accent);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .tab-btn {
+      min-height: 48px;
+      padding: 10px 16px;
+      border-radius: var(--radius-control);
+      border: 1.5px solid var(--border-control);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.25s var(--ease-spring), background-color 0.25s var(--ease-spring), border-color 0.25s var(--ease-spring);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--role-student);
+      border-color: var(--role-student);
+      color: var(--on-accent);
+    }
+
+    .tab-btn[data-role="teacher"][aria-selected="true"] {
+      background: var(--role-teacher);
+      border-color: var(--role-teacher);
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .panel {
+      display: none;
+      gap: 16px;
+    }
+
+    .panel.active {
+      display: grid;
+    }
+
+    .card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+      min-width: 0;
+    }
+
+    .tile {
+      background: var(--surface-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-tile);
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    @media (min-width: 900px) {
+      .two-col {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        align-items: start;
+      }
+      .two-col-wide-left {
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      }
+    }
+
+    .row-between {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .row-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .muted {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--surface-panel);
+      color: var(--text-primary);
+      max-width: 100%;
+    }
+
+    .pill-student {
+      background: var(--role-student-soft);
+      color: var(--role-student-strong);
+    }
+
+    .pill-teacher {
+      background: var(--role-teacher-soft);
+      color: var(--role-teacher-strong);
+    }
+
+    .pill-parent {
+      background: var(--role-parent-soft);
+      color: var(--role-parent-strong);
+    }
+
+    .pill-live {
+      background: var(--accent-live-soft);
+      color: var(--accent-live);
+    }
+
+    .pill-lock {
+      background: var(--accent-lock-soft);
+      color: var(--accent-lock);
+    }
+
+    .pill-warn {
+      background: var(--accent-warn-soft);
+      color: var(--accent-warn);
+    }
+
+    .btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 10px 16px;
+      border-radius: var(--radius-control);
+      border: 1.5px solid var(--border-control);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.22s var(--ease-spring), background-color 0.22s var(--ease-spring), border-color 0.22s var(--ease-spring);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--role-student);
+      border-color: var(--role-student);
+      color: var(--on-accent);
+    }
+
+    .btn-teacher {
+      background: var(--role-teacher);
+      border-color: var(--role-teacher);
+      color: var(--on-accent);
+    }
+
+    .btn-soft {
+      background: var(--surface-panel);
+      border-color: var(--border-subtle);
+    }
+
+    .chip-btn {
+      min-height: 48px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-control);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.2s var(--ease-spring), border-color 0.2s var(--ease-spring);
+    }
+
+    .chip-btn[aria-pressed="true"] {
+      background: var(--role-student-soft);
+      border-color: var(--role-student);
+      color: var(--role-student-strong);
+    }
+
+    .chip-btn[data-scope="teacher"][aria-pressed="true"] {
+      background: var(--role-teacher-soft);
+      border-color: var(--role-teacher);
+      color: var(--role-teacher-strong);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: var(--surface-panel);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--role-student);
+      border-radius: 999px;
+      transition: width 0.35s var(--ease-spring);
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .input, .textarea, .select {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      border: 1.5px solid var(--border-control);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      font-size: 16px;
+      font-family: inherit;
+    }
+
+    .textarea {
+      min-height: 88px;
+      resize: vertical;
+    }
+
+    .list-item {
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: var(--radius-tile);
+      border: 1.5px solid var(--border-subtle);
+      background: var(--surface-elevated);
+      cursor: pointer;
+      min-height: 60px;
+      display: grid;
+      gap: 4px;
+      transition: border-color 0.2s var(--ease-spring), background-color 0.2s var(--ease-spring);
+    }
+
+    .list-item[aria-pressed="true"] {
+      border-color: var(--role-teacher);
+      background: var(--role-teacher-soft);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 4px 0;
+    }
+
+    .photo-box {
+      border: 1.5px dashed var(--border-control);
+      border-radius: var(--radius-tile);
+      background: var(--surface-panel);
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+      place-items: center;
+      text-align: center;
+      min-height: 170px;
+    }
+
+    .sheet-mock {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 14px;
+      width: 100%;
+      max-width: 360px;
+      transition: transform 0.28s var(--ease-spring);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(16, 35, 49, 0.56);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--surface-elevated);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-raised);
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 80;
+      background: var(--text-primary);
+      color: var(--on-accent);
+      padding: 12px 16px;
+      border-radius: var(--radius-control);
+      box-shadow: var(--shadow-raised);
+      font-size: 14px;
+      font-weight: 700;
+      display: none;
+      max-width: min(360px, calc(100vw - 32px));
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .blur-solution {
+      padding: 12px;
+      border-radius: var(--radius-tile);
+      background: var(--surface-panel);
+      border: 1px dashed var(--border-control);
+      display: grid;
+      gap: 10px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">聯</div>
+        <div>
+          <p class="brand-title">班聯網 ComClass｜108 課綱自主學習與錯題自測</p>
+          <p class="brand-sub">高二乙班（平板優先・即時互動原型）</p>
+        </div>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="功能切換分頁">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="student-plan">自主學習計畫</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="teacher-radar" data-role="teacher">教師指導雷達</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="error-notebook">我的錯題本</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="self-check">自我評測與家長摘要</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 分頁 1：學生自主學習計畫 -->
+    <section id="tab-student-plan" class="panel active" role="tabpanel" aria-label="自主學習計畫">
+      <div class="card">
+        <div class="row-between">
+          <div style="display:grid; gap:6px; min-width:0;">
+            <div class="row-wrap">
+              <span class="pill pill-student">我的學習｜108 課綱彈性時間</span>
+              <span class="pill pill-live" id="plan-status-pill">執行中（指導老師已核准）</span>
+            </div>
+            <h1 class="h1" id="plan-title-display">用 Python 製作校園氣象資料小工具</h1>
+            <p class="muted" id="plan-meta-display">類型：程式實作｜指導老師：林志明｜第 1–18 週期程</p>
+          </div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-soft" id="btn-open-new-plan">＋ 新增計畫書（3 分鐘範本）</button>
+            <button type="button" class="btn btn-soft" id="btn-open-revision">申請微調計畫</button>
+            <button type="button" class="btn btn-primary" id="btn-open-export">彙整成果報告（PDF 預覽）</button>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; display:grid; gap:8px;">
+          <div class="row-between">
+            <strong style="font-size:15px;">累計執行時數：<span id="hours-current">12</span> / 18 小時</strong>
+            <span class="muted" id="hours-hint">再完成 6 小時即可達標，彙整上傳學習歷程多元表現</span>
+          </div>
+          <div class="progress-track" aria-label="自主學習時數進度條">
+            <div class="progress-fill" id="hours-bar" style="width: 66.7%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <!-- 左：18 週階段里程碑與微調紀錄 -->
+        <div class="card" style="display:grid; gap:12px;">
+          <div class="row-between">
+            <h2 class="h2">18 週階段里程碑</h2>
+            <span class="pill">自動拆解 4 階段・免空白焦慮</span>
+          </div>
+          <div id="plan-milestones" style="display:grid; gap:10px;">
+            <div class="tile">
+              <div class="row-between">
+                <strong>階段一｜第 1–3 週：環境安裝與基礎語法</strong>
+                <span class="pill pill-live">已完成・3 小時</span>
+              </div>
+              <p class="muted" style="margin-top:4px;">完成安裝並練習讀取學校空氣品質開放資料。</p>
+            </div>
+            <div class="tile">
+              <div class="row-between">
+                <strong>階段二｜第 4–9 週：資料清理與折線圖繪製</strong>
+                <span class="pill pill-live">已完成・6 小時</span>
+              </div>
+              <p class="muted" style="margin-top:4px;">比較雨天與晴天的微粒變化並修正時間欄位錯誤。</p>
+            </div>
+            <div class="tile">
+              <div class="row-between">
+                <strong>階段三｜第 10–14 週：實作互動查詢畫面</strong>
+                <span class="pill pill-student">進行中・3 / 5 小時</span>
+              </div>
+              <p class="muted" style="margin-top:4px;">加入查詢特定日期與匯出圖片功能，記錄實作遇到的錯誤與修正。</p>
+            </div>
+            <div class="tile">
+              <div class="row-between">
+                <strong>階段四｜第 15–18 週：成果整理與反思</strong>
+                <span class="pill">待進行・預計 4 小時</span>
+              </div>
+              <p class="muted" style="margin-top:4px;">整理失敗嘗試紀錄、完成自我反思並送出指導老師認證。</p>
+            </div>
+          </div>
+
+          <div id="revision-history" class="tile" style="display:none;">
+            <strong style="font-size:14px;">期中計畫微調紀錄（保留歷次對照）</strong>
+            <p class="muted" id="revision-note-text" style="margin-top:4px;"></p>
+          </div>
+        </div>
+
+        <!-- 右：30 秒每週微紀錄 -->
+        <div class="card" style="display:grid; gap:14px;">
+          <div class="row-between">
+            <h2 class="h2">每週 30 秒微紀錄（隨手記・不補寫）</h2>
+            <span class="pill pill-student">今日第 12 週</span>
+          </div>
+
+          <div class="field">
+            <label>本週執行狀態</label>
+            <div class="row-wrap" role="group" aria-label="本週執行狀態">
+              <button type="button" class="chip-btn weekly-status-btn" aria-pressed="true" data-status="smooth">進行順利</button>
+              <button type="button" class="chip-btn weekly-status-btn" aria-pressed="false" data-status="stuck">卡關求助老師</button>
+              <button type="button" class="chip-btn weekly-status-btn" aria-pressed="false" data-status="adjust">微調方向</button>
+            </div>
+          </div>
+
+          <div class="two-col" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr);">
+            <div class="field">
+              <label for="log-week-select">週次</label>
+              <select id="log-week-select" class="select">
+                <option value="12">第 12 週</option>
+                <option value="13">第 13 週</option>
+                <option value="14">第 14 週</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="log-hours-input">本次時數（小時）</label>
+              <input id="log-hours-input" class="input" type="number" min="0.5" max="6" step="0.5" value="2" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="log-summary-input">一句話記錄本週完成或卡住的地方</label>
+            <textarea id="log-summary-input" class="textarea" placeholder="例：順利畫出近七天溫度變化圖，但日期文字重疊待調整。"></textarea>
+          </div>
+
+          <div class="row-between">
+            <button type="button" class="btn btn-soft" id="btn-mock-log-photo">📷 上傳實作照片（手機直傳）</button>
+            <span class="pill pill-live" id="log-photo-pill" style="display:none;">檔案已安全上傳 ✓（實作圖.png）</span>
+          </div>
+
+          <button type="button" class="btn btn-primary" id="btn-submit-weekly-log">送出本週紀錄並累計時數</button>
+
+          <div class="divider"></div>
+          <h3 class="h2">最近週誌紀錄</h3>
+          <div id="weekly-logs-list" style="display:grid; gap:10px;">
+            <div class="tile">
+              <div class="row-between">
+                <strong>第 11 週・2 小時</strong>
+                <span class="pill pill-live">進行順利</span>
+              </div>
+              <p class="muted" style="margin-top:4px;">完成資料格式轉換，成功讀取近 30 天測站紀錄。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 2：教師自主學習指導雷達 -->
+    <section id="tab-teacher-radar" class="panel" role="tabpanel" aria-label="教師指導雷達">
+      <div class="card" style="display:grid; gap:12px;">
+        <div class="row-between">
+          <div>
+            <span class="pill pill-teacher">班級管理｜高二乙班自主學習指導</span>
+            <h1 class="h1" style="margin-top:6px;">自主學習指導雷達</h1>
+            <p class="muted">先看卡關求助與未核准計畫書，不當催繳機器，用一鍵短語快速點撥。</p>
+          </div>
+          <div class="row-wrap" role="group" aria-label="學生風險狀態篩選">
+            <button type="button" class="chip-btn radar-filter-btn" data-scope="teacher" aria-pressed="true" data-filter="all">全部（<span id="radar-count-all">4</span>）</button>
+            <button type="button" class="chip-btn radar-filter-btn" data-scope="teacher" aria-pressed="false" data-filter="needs_approval">待審核計畫書（<span id="radar-count-pending">1</span>）</button>
+            <button type="button" class="chip-btn radar-filter-btn" data-scope="teacher" aria-pressed="false" data-filter="stuck">卡關／兩週未紀錄（<span id="radar-count-stuck">2</span>）</button>
+            <button type="button" class="chip-btn radar-filter-btn" data-scope="teacher" aria-pressed="false" data-filter="smooth">進行順利（<span id="radar-count-smooth">1</span>）</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card" style="display:grid; gap:10px;">
+          <h2 class="h2">班級學生進度名單</h2>
+          <div id="radar-student-list" style="display:grid; gap:10px;"></div>
+        </div>
+
+        <div class="card" style="display:grid; gap:14px;" id="radar-detail-card">
+          <!-- JS 動態填入 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 3：學生錯題本與段考衝刺 -->
+    <section id="tab-error-notebook" class="panel" role="tabpanel" aria-label="我的錯題本">
+      <div class="card" style="display:grid; gap:14px;">
+        <div class="row-between">
+          <div>
+            <div class="row-wrap">
+              <span class="pill pill-student">我的錯題本｜段考範圍自主組卷優先</span>
+              <span class="pill pill-live" id="today-review-pill">建議今日回顧 3 題</span>
+            </div>
+            <h1 class="h1" style="margin-top:6px;">段考錯題衝刺與弱點追蹤</h1>
+            <p class="muted">直接按科目與單元篩選下週考試範圍，拒絕只看解答的假性理解。</p>
+          </div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-primary" id="btn-open-capture-error">📷 10 秒拍題收錄錯題</button>
+            <button type="button" class="btn btn-soft" id="btn-open-print-paper">🖨️ 匯出紙本複習卷（題解分離）</button>
+          </div>
+        </div>
+
+        <div class="row-between">
+          <div class="row-wrap" role="group" aria-label="科目與單元篩選">
+            <button type="button" class="chip-btn subject-filter-btn" aria-pressed="true" data-subject="all">全部科目</button>
+            <button type="button" class="chip-btn subject-filter-btn" aria-pressed="false" data-subject="數學">數學｜多項式與三角比</button>
+            <button type="button" class="chip-btn subject-filter-btn" aria-pressed="false" data-subject="物理">物理｜牛頓運動定律</button>
+            <button type="button" class="chip-btn subject-filter-btn" aria-pressed="false" data-subject="英文">英文｜長難句與克漏字</button>
+          </div>
+          <button type="button" class="btn btn-soft" id="btn-start-range-quiz">⚡ 依目前範圍組卷抽考</button>
+        </div>
+      </div>
+
+      <div class="two-col two-col-wide-left">
+        <div id="error-cards-list" style="display:grid; gap:14px;"></div>
+
+        <!-- 右側：逐步提示助教（絕不洩漏答案） -->
+        <aside class="card" style="display:grid; gap:12px;">
+          <div class="row-between">
+            <h2 class="h2">逐步提示助教</h2>
+            <span class="pill pill-student">只給方向・不直接給答案</span>
+          </div>
+          <p class="muted">針對目前選取的錯題提供最多 3 階引導問題，確認你真正動手算出來。</p>
+          <div class="tile" id="hint-target-title">目前題目：餘式定理求二次多項式餘式</div>
+          <div id="hint-steps-container" style="display:grid; gap:8px;"></div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-primary" id="btn-next-step-hint">給我下一步提示（第 <span id="hint-level-label">1</span> / 3 階）</button>
+            <button type="button" class="btn btn-soft" id="btn-variant-question">換數字再練一題</button>
+          </div>
+          <div id="variant-box" class="tile" style="display:none;">
+            <strong>同概念變式練習題</strong>
+            <p class="muted" id="variant-text" style="margin-top:6px;"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 分頁 4：單元自我評測 ＋ 家長正向摘要（雙視角隱私展示） -->
+    <section id="tab-self-check" class="panel" role="tabpanel" aria-label="自我評測與家長摘要">
+      <div class="two-col">
+        <div class="card" style="display:grid; gap:14px;">
+          <div class="row-between">
+            <div>
+              <span class="pill pill-student">個人練習｜不計入正式成績</span>
+              <h1 class="h1" style="margin-top:6px;">高二數學｜多項式自我檢核（3 題）</h1>
+            </div>
+          </div>
+          <div id="quiz-questions" style="display:grid; gap:12px;"></div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-primary" id="btn-submit-quiz">送出自我評測</button>
+            <button type="button" class="btn btn-soft" id="btn-import-quiz-errors" style="display:none;">把答錯題目一鍵收進我的錯題本</button>
+          </div>
+          <div id="quiz-result-box" class="tile" style="display:none;"></div>
+        </div>
+
+        <div style="display:grid; gap:16px;">
+          <div class="card" style="display:grid; gap:10px;">
+            <div class="row-between">
+              <h2 class="h2">教師端視角：班級匿名概念熱點</h2>
+              <span class="pill pill-teacher">僅集計統計・隱私保護中</span>
+            </div>
+            <p class="muted">老師看得到全班哪個觀念最易卡關（人數未滿 5 人時自動隱藏分布），但永遠看不到個人單題錯誤。</p>
+            <div class="tile" style="display:grid; gap:8px;">
+              <div class="row-between">
+                <span>高二乙班已練習人數：24 人（達匿名門檻 ✓）</span>
+                <span class="pill pill-live">可作為講解參考</span>
+              </div>
+              <p class="muted">• 最高頻薄弱概念：<strong>餘式定理代入邊界</strong>（錯因集中：觀念模糊 62%）</p>
+              <p class="muted">• 次高頻薄弱概念：<strong>牛頓第二定律受力分解</strong>（錯因集中：漏畫正向力 48%）</p>
+            </div>
+          </div>
+
+          <div class="card" style="display:grid; gap:10px;">
+            <div class="row-between">
+              <h2 class="h2">家長端視角：孩子自主進度摘要</h2>
+              <span class="pill pill-parent">已核准親子綁定 ✓</span>
+            </div>
+            <p class="muted">僅顯示投入度與正向進度，不曝光孩子的每題對錯、不顯示班級排名與評語草稿。</p>
+            <div class="tile" style="display:grid; gap:8px;">
+              <div class="row-between">
+                <strong>自主學習進度</strong>
+                <span class="pill pill-live" id="parent-plan-summary">累計 12 / 18 小時・本週已完成紀錄 ✓</span>
+              </div>
+              <div class="row-between">
+                <strong>錯題自主複習</strong>
+                <span class="pill pill-student" id="parent-error-summary">本週自主複習完成 8 題・已克服 5 題 ✓</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 彈窗 A：新增計畫書（3 分鐘起步範本） -->
+  <div class="modal-backdrop" id="modal-new-plan" role="dialog" aria-modal="true" aria-labelledby="modal-new-plan-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 class="h2" id="modal-new-plan-title">新增 18 週自主學習計畫書</h2>
+        <button type="button" class="btn btn-soft close-modal-btn" data-modal="modal-new-plan">關閉</button>
+      </div>
+      <div class="field">
+        <label>選一個台灣高中生常用起步範本</label>
+        <div class="row-wrap">
+          <button type="button" class="chip-btn tpl-btn" aria-pressed="true" data-tpl="coding">程式實作</button>
+          <button type="button" class="chip-btn tpl-btn" aria-pressed="false" data-tpl="language">語言自學</button>
+          <button type="button" class="chip-btn tpl-btn" aria-pressed="false" data-tpl="science">自然探究</button>
+          <button type="button" class="chip-btn tpl-btn" aria-pressed="false" data-tpl="humanities">人文田野</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="new-plan-title">學習主題名稱</label>
+        <input id="new-plan-title" class="input" value="用 Python 製作校園氣象資料小工具" />
+      </div>
+      <div class="field">
+        <label for="new-plan-motivation">我想解決什麼問題／學習動機</label>
+        <textarea id="new-plan-motivation" class="textarea">想看懂每天上學前空氣品質變化，順便學會用程式畫折線圖與整理表格。</textarea>
+      </div>
+      <div class="row-between">
+        <button type="button" class="btn btn-soft" id="btn-ai-split-plan">✨ AI 幫我把點子拆成 18 週進度</button>
+        <span class="muted" id="ai-split-status">可於下方自由改寫每階段內容</span>
+      </div>
+      <div class="tile" id="ai-split-preview" style="display:grid; gap:6px;">
+        <strong>4 階段進度草稿（送出後可隨時微調）</strong>
+        <p class="muted">1. 第 1–3 週：蒐集素材與工具準備（3 小時）</p>
+        <p class="muted">2. 第 4–9 週：完成第一個可運作小成品（6 小時）</p>
+        <p class="muted">3. 第 10–14 週：實測與修正失敗步驟（5 小時）</p>
+        <p class="muted">4. 第 15–18 週：撰寫反思與製作成果簡報（4 小時）</p>
+      </div>
+      <div class="row-between">
+        <span class="muted">送出後將請指導老師審閱可行性與安全事項</span>
+        <button type="button" class="btn btn-primary" id="btn-save-new-plan">送出計畫書給老師審核</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 B：期中計畫調整 -->
+  <div class="modal-backdrop" id="modal-revision" role="dialog" aria-modal="true" aria-labelledby="modal-revision-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 class="h2" id="modal-revision-title">申請期中計畫微調（保留原版紀錄）</h2>
+        <button type="button" class="btn btn-soft close-modal-btn" data-modal="modal-revision">關閉</button>
+      </div>
+      <p class="muted">108 課綱重視學習調整過程，修改理由也會成為成果報告中的亮點。</p>
+      <div class="field">
+        <label for="revision-reason-input">為什麼需要調整原定進度或目標？</label>
+        <textarea id="revision-reason-input" class="textarea" placeholder="例：原定抓取三個月測站資料過於龐大，調整為近 30 天精準分析，並新增互動查詢介面。"></textarea>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-submit-revision">保留原版並提交調整</button>
+    </div>
+  </div>
+
+  <!-- 彈窗 C：自主學習多元表現報告 PDF 預覽 -->
+  <div class="modal-backdrop" id="modal-export" role="dialog" aria-modal="true" aria-labelledby="modal-export-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 class="h2" id="modal-export-title">學習歷程多元表現報告預覽</h2>
+        <button type="button" class="btn btn-soft close-modal-btn" data-modal="modal-export">關閉</button>
+      </div>
+      <div class="row-wrap">
+        <span class="pill pill-live">檔案大小 1.8 MB（符合上傳 4 MB 限制 ✓）</span>
+        <span class="pill pill-student">單檔整合計畫書＋週誌＋調整紀錄＋反思</span>
+      </div>
+      <div class="tile" style="display:grid; gap:8px;">
+        <strong>一、自主學習計畫書與期中微調對照</strong>
+        <p class="muted" id="export-plan-summary"></p>
+        <strong>二、執行歷程與每週證據照片摘要</strong>
+        <p class="muted" id="export-log-summary"></p>
+        <strong>三、跨週自我反思與指導老師認證</strong>
+        <p class="muted">指導老師簽核狀態：執行中確認・建議於期末補齊失敗修正截圖後上傳至學校學習歷程平台。</p>
+      </div>
+      <div class="row-between">
+        <button type="button" class="btn btn-soft" id="btn-copy-to-portfolio">加入學習歷程草稿</button>
+        <button type="button" class="btn btn-primary close-modal-btn" data-modal="modal-export">確認版面無誤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 D：10 秒拍題收錄錯題 -->
+  <div class="modal-backdrop" id="modal-capture-error" role="dialog" aria-modal="true" aria-labelledby="modal-capture-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 class="h2" id="modal-capture-title">10 秒拍題收錄（零手打公式）</h2>
+        <button type="button" class="btn btn-soft close-modal-btn" data-modal="modal-capture-error">關閉</button>
+      </div>
+      <div class="two-col" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr);">
+        <div class="field">
+          <label for="capture-subject">科目</label>
+          <select id="capture-subject" class="select">
+            <option value="數學">數學</option>
+            <option value="物理">物理</option>
+            <option value="英文">英文</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="capture-unit">對應單元</label>
+          <input id="capture-unit" class="input" value="餘式定理與因式分解" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="capture-title">一句話寫題目關鍵字（可省）</label>
+        <input id="capture-title" class="input" value="三次多項式除以二次式求餘式" />
+      </div>
+      <div class="field">
+        <label>這題當時卡在哪裡？（點 1–2 顆）</label>
+        <div class="row-wrap" role="group" aria-label="錯因晶片">
+          <button type="button" class="chip-btn cause-btn" aria-pressed="true" data-cause="觀念模糊">觀念模糊</button>
+          <button type="button" class="chip-btn cause-btn" aria-pressed="false" data-cause="計算粗心">計算粗心</button>
+          <button type="button" class="chip-btn cause-btn" aria-pressed="false" data-cause="題意誤解">題意誤解</button>
+          <button type="button" class="chip-btn cause-btn" aria-pressed="false" data-cause="公式忘記">公式忘記</button>
+          <button type="button" class="chip-btn cause-btn" aria-pressed="false" data-cause="時間不夠">時間不夠</button>
+        </div>
+      </div>
+      <div class="photo-box">
+        <div class="sheet-mock" id="capture-photo-sheet">
+          <strong>考卷第 14 題拍照預覽</strong>
+          <p class="muted" style="margin-top:6px;">設 f(x) 除以 (x-1)(x-2) 的餘式為 3x+1，求 f(1)＋f(2)？</p>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-soft" id="btn-rotate-capture">↻ 旋轉 90°</button>
+          <span class="pill pill-live">已自動去陰影並安全上傳 ✓</span>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-save-error-entry">存進我的錯題本</button>
+    </div>
+  </div>
+
+  <!-- 彈窗 E：紙本複習卷 A4 題解分離預覽 -->
+  <div class="modal-backdrop" id="modal-print-paper" role="dialog" aria-modal="true" aria-labelledby="modal-print-title">
+    <div class="modal-card">
+      <div class="row-between">
+        <h2 class="h2" id="modal-print-title">紙本段考複習卷（題目與詳解自動分頁）</h2>
+        <button type="button" class="btn btn-soft close-modal-btn" data-modal="modal-print-paper">關閉</button>
+      </div>
+      <p class="muted">配合學校與大考紙筆手感，匯出後可直接雙面列印寫在紙上，背面或末頁才看詳解。</p>
+      <div class="tile" id="print-paper-preview" style="display:grid; gap:10px;"></div>
+      <button type="button" class="btn btn-primary close-modal-btn" data-modal="modal-print-paper">完成紙本預覽</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      hours: 12,
+      weeklyStatus: '進行順利',
+      weeklyPhotoAttached: false,
+      radarFilter: 'all',
+      selectedStudentId: 's2',
+      students: [
+        {
+          id: 's1',
+          name: '陳柏宇',
+          topic: '高中日語基礎與旅遊會話情境',
+          category: '語言自學',
+          hours: 0,
+          status: 'needs_approval',
+          statusLabel: '待審核計畫書',
+          latestLog: '已提交 18 週計畫書草稿，主題包含五十音與餐廳點餐對話。',
+          guidance: [],
+        },
+        {
+          id: 's2',
+          name: '林佳穎',
+          topic: 'Arduino 教室溫溼度自動記錄器',
+          category: '自然探究',
+          hours: 8,
+          status: 'stuck',
+          statusLabel: '卡關求助',
+          latestLog: '第 10 週：感測器一直讀不到數值，換兩條線還是一樣，希望老師看一下接腳。',
+          guidance: [],
+        },
+        {
+          id: 's3',
+          name: '張家豪',
+          topic: '台鐵舊山線社區口述訪談紀錄',
+          category: '人文田野',
+          hours: 6,
+          status: 'stuck',
+          statusLabel: '兩週未紀錄',
+          latestLog: '第 8 週後尚無新紀錄（預計訪談 2 位里民）。',
+          guidance: [],
+        },
+        {
+          id: 's4',
+          name: '王思婷',
+          topic: '用 Python 製作校園氣象資料小工具',
+          category: '程式實作',
+          hours: 12,
+          status: 'smooth',
+          statusLabel: '進行順利',
+          latestLog: '第 11 週：完成資料格式轉換，成功讀取近 30 天測站紀錄。',
+          guidance: ['方向可行，核准執行（第 1 週）'],
+        },
+      ],
+      subjectFilter: 'all',
+      captureRotation: 0,
+      selectedErrorId: 'e1',
+      errors: [
+        {
+          id: 'e1',
+          subject: '數學',
+          unit: '多項式與三角比',
+          title: '餘式定理求二次多項式餘式',
+          causes: ['觀念模糊', '計算粗心'],
+          masteredCount: 1,
+          solutionShown: false,
+          solution: '設餘式為 ax + b，分別代 x=1 與 x=2 聯立解出 a, b。注意題目求的是係數和而非單一項。',
+          hints: [
+            '第 1 步提示：當除式是二次多項式 (x-1)(x-2) 時，餘式的最高次數最多會是幾次？先試著假設餘式形式。',
+            '第 2 步提示：把條件「x=1 的函數值」與「x=2 的函數值」分別代入 f(x) = (x-1)(x-2)Q(x) + 餘式，能消掉哪一項？',
+            '第 3 步提示：現在你應該得到兩個關於 a 與 b 的一次方程式了，請親手解出聯立方程並檢查正負號！',
+          ],
+          variant: '變式練習：若 g(x) 除以 (x-2)(x+3) 的餘式中，g(2)=11、g(-3)=-4，請試著在紙上求完整餘式。',
+        },
+        {
+          id: 'e2',
+          subject: '物理',
+          unit: '牛頓運動定律',
+          title: '斜面滑動摩擦力與加速度分析',
+          causes: ['題意誤解'],
+          masteredCount: 0,
+          solutionShown: false,
+          solution: '先將重力分解為沿斜面與垂直斜面兩分量，確認滑動方向後再畫出摩擦力方向，不可直接拿 mg 當正向力。',
+          hints: [
+            '第 1 步提示：先畫出物體在斜面上的受力量圖，總共有哪三個力作用在物體上？',
+            '第 2 步提示：斜面的正向力 N 是否等於物重 mg？試著用夾角 θ 分解重力。',
+            '第 3 步提示：確認物體是上滑還是下滑，摩擦力永遠與相對運動方向相反。請列式算出合力！',
+          ],
+          variant: '變式練習：若斜面傾角改為 37 度、質量 2 公斤、動摩擦係數 0.25，試畫受力圖並計算下滑加速度。',
+        },
+      ],
+      hintLevel: 0,
+      quizSubmitted: false,
+      quizCorrectCount: 0,
+    };
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+    }
+
+    // 分頁切換
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        document.getElementById(`tab-${target}`).classList.add('active');
+      });
+    });
+
+    // 彈窗開關
+    function openModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+    document.querySelectorAll('.close-modal-btn').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.modal));
+    });
+
+    // 自主學習每週狀態按鈕
+    document.querySelectorAll('.weekly-status-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.weekly-status-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        state.weeklyStatus = btn.textContent.trim();
+      });
+    });
+
+    document.getElementById('btn-mock-log-photo').addEventListener('click', () => {
+      state.weeklyPhotoAttached = true;
+      document.getElementById('log-photo-pill').style.display = 'inline-flex';
+      showToast('實作照片已完成安全檢查並上傳 ✓');
+    });
+
+    document.getElementById('btn-submit-weekly-log').addEventListener('click', () => {
+      const week = document.getElementById('log-week-select').value;
+      const addHours = Number(document.getElementById('log-hours-input').value) || 2;
+      const summary = document.getElementById('log-summary-input').value.trim() || '完成本週預定練習與實作筆記整理。';
+      state.hours = Math.min(24, state.hours + addHours);
+      document.getElementById('hours-current').textContent = String(state.hours);
+      const pct = Math.min(100, Math.round((state.hours / 18) * 100));
+      document.getElementById('hours-bar').style.width = `${pct}%`;
+      document.getElementById('hours-hint').textContent =
+        state.hours >= 18 ? '已達 18 小時目標 ✓ 可隨時彙整成果報告' : `再完成 ${18 - state.hours} 小時即可達標`;
+      document.getElementById('parent-plan-summary').textContent = `累計 ${state.hours} / 18 小時・本週已完成紀錄 ✓`;
+
+      const tone = state.weeklyStatus.includes('卡關') ? 'pill-warn' : state.weeklyStatus.includes('微調') ? 'pill-lock' : 'pill-live';
+      const card = document.createElement('div');
+      card.className = 'tile';
+      card.innerHTML = `
+        <div class="row-between">
+          <strong>第 ${week} 週・${addHours} 小時</strong>
+          <span class="pill ${tone}">${state.weeklyStatus}</span>
+        </div>
+        <p class="muted" style="margin-top:4px;">${summary}${state.weeklyPhotoAttached ? '（附實作照片 ✓）' : ''}</p>
+      `;
+      document.getElementById('weekly-logs-list').prepend(card);
+      document.getElementById('log-summary-input').value = '';
+      showToast(`已紀錄第 ${week} 週（累計 ${state.hours} 小時）`);
+    });
+
+    // 新增計畫書範本與 AI 拆解
+    const TEMPLATES = {
+      coding: {
+        title: '用 Python 製作校園氣象資料小工具',
+        motivation: '想看懂每天上學前空氣品質變化，順便學會用程式畫折線圖與整理表格。',
+        steps: [
+          '1. 第 1–3 週：完成開發環境安裝並測試讀取公開資料（3 小時）',
+          '2. 第 4–9 週：撰寫資料清洗並產出第一張折線圖（6 小時）',
+          '3. 第 10–14 週：實作日期篩選互動與記錄除錯筆記（5 小時）',
+          '4. 第 15–18 週：彙整程式碼截圖、撰寫反思與成果簡報（4 小時）',
+        ],
+      },
+      language: {
+        title: '高中日語基礎與日常情境聽力自學',
+        motivation: '希望不依賴中文字幕聽懂日常對話，並能用簡單日語自我介紹與點餐。',
+        steps: [
+          '1. 第 1–3 週：完成清音、濁音認讀與發音跟讀（3 小時）',
+          '2. 第 4–9 週：建立 150 個生活高頻單字卡與每日 10 分鐘聽力（6 小時）',
+          '3. 第 10–14 週：實作 5 組餐廳與問路情境口說錄音（5 小時）',
+          '4. 第 15–18 週：模擬檢定測驗與自我修正反思紀錄（4 小時）',
+        ],
+      },
+      science: {
+        title: '校園角落微氣候與植栽水分蒸散探究',
+        motivation: '觀察教室走廊與操場旁植物生長差異，練習用探究實驗驗證假說。',
+        steps: [
+          '1. 第 1–3 週：擬定研究變因與校準測量工具（3 小時）',
+          '2. 第 4–9 週：連續四週定時量測日照、溫度與土壤濕度（6 小時）',
+          '3. 第 10–14 週：分析實驗數據異常並調整對照組設計（5 小時）',
+          '4. 第 15–18 週：製作探究海報與統計圖表彙整反思（4 小時）',
+        ],
+      },
+      humanities: {
+        title: '家鄉老街店家變遷與口述歷史採訪',
+        motivation: '記錄阿公家附近傳統店鋪的時代故事，學習擬定訪談大綱與田野倫理。',
+        steps: [
+          '1. 第 1–3 週：蒐集老照片與擬定受訪者知情同意與問題（3 小時）',
+          '2. 第 4–9 週：完成 2 位店家實地採訪與逐字稿整理（6 小時）',
+          '3. 第 10–14 週：繪製老街時代變遷對照地圖（5 小時）',
+          '4. 第 15–18 週：撰寫專題報導與採訪自我反思（4 小時）',
+        ],
+      },
+    };
+
+    document.getElementById('btn-open-new-plan').addEventListener('click', () => openModal('modal-new-plan'));
+    document.querySelectorAll('.tpl-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tpl-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        const tpl = TEMPLATES[btn.dataset.tpl];
+        document.getElementById('new-plan-title').value = tpl.title;
+        document.getElementById('new-plan-motivation').value = tpl.motivation;
+      });
+    });
+
+    document.getElementById('btn-ai-split-plan').addEventListener('click', () => {
+      const activeTpl = document.querySelector('.tpl-btn[aria-pressed="true"]')?.dataset.tpl || 'coding';
+      const tpl = TEMPLATES[activeTpl];
+      const preview = document.getElementById('ai-split-preview');
+      preview.innerHTML = `<strong>AI 建議 4 階段進度草稿（送出後可隨時微調）</strong>` + tpl.steps.map((s) => `<p class="muted">${s}</p>`).join('');
+      document.getElementById('ai-split-status').textContent = '已依你輸入的主題產出 4 階段草案 ✓';
+      showToast('已自動拆解 18 週階段草稿');
+    });
+
+    document.getElementById('btn-save-new-plan').addEventListener('click', () => {
+      const newTitle = document.getElementById('new-plan-title').value.trim() || '自主學習新計畫';
+      document.getElementById('plan-title-display').textContent = newTitle;
+      document.getElementById('plan-status-pill').textContent = '待指導老師審核';
+      document.getElementById('plan-status-pill').className = 'pill pill-lock';
+      closeModal('modal-new-plan');
+      showToast('計畫書已送出，指導老師將在雷達中收到通知');
+    });
+
+    document.getElementById('btn-open-revision').addEventListener('click', () => openModal('modal-revision'));
+    document.getElementById('btn-submit-revision').addEventListener('click', () => {
+      const reason = document.getElementById('revision-reason-input').value.trim() || '依階段實測結果縮小範圍以提升作品完成度。';
+      document.getElementById('revision-note-text').textContent = `期中調整說明：${reason}（已同步保留原版期程）`;
+      document.getElementById('revision-history').style.display = 'grid';
+      closeModal('modal-revision');
+      showToast('已記錄期中調整並保留原版對照');
+    });
+
+    document.getElementById('btn-open-export').addEventListener('click', () => {
+      document.getElementById('export-plan-summary').textContent = `${document.getElementById('plan-title-display').textContent}｜累計 ${state.hours} / 18 小時`;
+      document.getElementById('export-log-summary').textContent = `已收錄 ${document.getElementById('weekly-logs-list').children.length} 則每週紀錄與實作證據。`;
+      openModal('modal-export');
+    });
+
+    document.getElementById('btn-copy-to-portfolio').addEventListener('click', () => {
+      closeModal('modal-export');
+      showToast('已加入學習歷程草稿 ✓');
+    });
+
+    // 教師指導雷達渲染
+    function renderRadar() {
+      const counts = {
+        all: state.students.length,
+        needs_approval: state.students.filter((s) => s.status === 'needs_approval').length,
+        stuck: state.students.filter((s) => s.status === 'stuck').length,
+        smooth: state.students.filter((s) => s.status === 'smooth').length,
+      };
+      document.getElementById('radar-count-all').textContent = String(counts.all);
+      document.getElementById('radar-count-pending').textContent = String(counts.needs_approval);
+      document.getElementById('radar-count-stuck').textContent = String(counts.stuck);
+      document.getElementById('radar-count-smooth').textContent = String(counts.smooth);
+
+      const listEl = document.getElementById('radar-student-list');
+      const filtered = state.students.filter((s) => state.radarFilter === 'all' || s.status === state.radarFilter);
+      listEl.innerHTML = '';
+      filtered.forEach((student) => {
+        const tone = student.status === 'stuck' ? 'pill-warn' : student.status === 'needs_approval' ? 'pill-lock' : 'pill-live';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'list-item';
+        btn.setAttribute('aria-pressed', String(student.id === state.selectedStudentId));
+        btn.innerHTML = `
+          <div class="row-between">
+            <strong>${student.name}｜${student.category}</strong>
+            <span class="pill ${tone}">${student.statusLabel}</span>
+          </div>
+          <span class="muted">${student.topic}（累計 ${student.hours} / 18 小時）</span>
+        `;
+        btn.addEventListener('click', () => {
+          state.selectedStudentId = student.id;
+          renderRadar();
+        });
+        listEl.appendChild(btn);
+      });
+
+      const current = state.students.find((s) => s.id === state.selectedStudentId) || filtered[0] || state.students[0];
+      const detailEl = document.getElementById('radar-detail-card');
+      const phrases = [
+        '方向可行，核准執行',
+        '建議縮小主題範圍',
+        '請補上實作照片紀錄',
+        '反思很具體，已確認進度',
+      ];
+      detailEl.innerHTML = `
+        <div class="row-between">
+          <div>
+            <span class="pill pill-teacher">${current.category}</span>
+            <h2 class="h2" style="margin-top:6px;">${current.name}：${current.topic}</h2>
+          </div>
+          <span class="pill">累計 ${current.hours} / 18 小時</span>
+        </div>
+        <div class="tile">
+          <strong>最新學生動態</strong>
+          <p class="muted" style="margin-top:6px;">${current.latestLog}</p>
+        </div>
+        <div style="display:grid; gap:8px;">
+          <strong style="font-size:14px;">一鍵點撥片語（點擊直接送出回覆）</strong>
+          <div class="row-wrap">
+            ${phrases.map((p) => `<button type="button" class="btn btn-soft quick-phrase-btn">${p}</button>`).join('')}
+          </div>
+        </div>
+        ${current.status === 'needs_approval' ? `<button type="button" class="btn btn-teacher" id="btn-approve-student-plan">核准計畫書（進入執行階段）</button>` : `<button type="button" class="btn btn-teacher" id="btn-mark-resolved">確認進度並解除卡關警示</button>`}
+        <div class="tile" style="display:grid; gap:4px;">
+          <strong style="font-size:14px;">已送出指導回饋（${current.guidance.length}）</strong>
+          ${current.guidance.length ? current.guidance.map((g) => `<p class="muted">• ${g}</p>`).join('') : '<p class="muted">尚未送出指導意見。</p>'}
+        </div>
+      `;
+
+      detailEl.querySelectorAll('.quick-phrase-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          current.guidance.unshift(btn.textContent.trim());
+          if (current.status === 'needs_approval' && btn.textContent.includes('核准')) {
+            current.status = 'smooth';
+            current.statusLabel = '進行順利';
+          }
+          renderRadar();
+          showToast(`已點撥 ${current.name}：${btn.textContent.trim()}`);
+        });
+      });
+
+      const approveBtn = document.getElementById('btn-approve-student-plan');
+      if (approveBtn) {
+        approveBtn.addEventListener('click', () => {
+          current.status = 'smooth';
+          current.statusLabel = '進行順利';
+          current.guidance.unshift('教師已核准計畫書');
+          renderRadar();
+          showToast(`已核准 ${current.name} 的自主學習計畫`);
+        });
+      }
+
+      const resolveBtn = document.getElementById('btn-mark-resolved');
+      if (resolveBtn) {
+        resolveBtn.addEventListener('click', () => {
+          current.status = 'smooth';
+          current.statusLabel = '進行順利';
+          current.guidance.unshift('教師已確認近況與調整方向');
+          renderRadar();
+          showToast(`已更新 ${current.name} 狀態為進行順利`);
+        });
+      }
+    }
+
+    document.querySelectorAll('.radar-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.radar-filter-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        state.radarFilter = btn.dataset.filter;
+        renderRadar();
+      });
+    });
+
+    // 錯題本邏輯
+    function renderErrors() {
+      const listEl = document.getElementById('error-cards-list');
+      const filtered = state.errors.filter((e) => state.subjectFilter === 'all' || e.subject === state.subjectFilter);
+      listEl.innerHTML = '';
+      filtered.forEach((err) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.display = 'grid';
+        card.style.gap = '10px';
+        card.innerHTML = `
+          <div class="row-between">
+            <div class="row-wrap">
+              <span class="pill pill-student">${err.subject}｜${err.unit}</span>
+              ${err.causes.map((c) => `<span class="pill pill-lock">${c}</span>`).join('')}
+            </div>
+            <span class="pill pill-live">已克服 ${err.masteredCount} / 2 次</span>
+          </div>
+          <h3 class="h2">${err.title}</h3>
+          <div class="tile">
+            <p class="muted">題目快照（支援拍照與紙筆對照）：已去陰影裁切保存 ✓</p>
+          </div>
+          ${err.solutionShown ? `
+            <div class="tile" style="display:grid; gap:8px;">
+              <strong>正確解法與自我筆記</strong>
+              <p class="muted">${err.solution}</p>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary btn-mark-mastered">這次自己寫對了（＋1）</button>
+                <button type="button" class="btn btn-soft btn-mark-repractice">還需要再練一次</button>
+              </div>
+            </div>
+          ` : `
+            <div class="blur-solution">
+              <span class="muted">為避免只看解答產生「以為學會」錯覺，預設先遮蔽詳解。</span>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary btn-reveal-solution">我已自己重算，核對解法</button>
+                <button type="button" class="btn btn-soft btn-select-for-hint">向助教要逐步提示</button>
+              </div>
+            </div>
+          `}
+        `;
+        const revealBtn = card.querySelector('.btn-reveal-solution');
+        if (revealBtn) {
+          revealBtn.addEventListener('click', () => {
+            err.solutionShown = true;
+            renderErrors();
+          });
+        }
+        const hintBtn = card.querySelector('.btn-select-for-hint');
+        if (hintBtn) {
+          hintBtn.addEventListener('click', () => {
+            state.selectedErrorId = err.id;
+            state.hintLevel = 0;
+            renderHintPanel();
+            showToast(`已切換逐步提示目標：${err.title}`);
+          });
+        }
+        const masteredBtn = card.querySelector('.btn-mark-mastered');
+        if (masteredBtn) {
+          masteredBtn.addEventListener('click', () => {
+            err.masteredCount = Math.min(2, err.masteredCount + 1);
+            renderErrors();
+            showToast('太棒了！錯題克服進度已更新 ✓');
+          });
+        }
+        const repracticeBtn = card.querySelector('.btn-mark-repractice');
+        if (repracticeBtn) {
+          repracticeBtn.addEventListener('click', () => {
+            err.solutionShown = false;
+            renderErrors();
+            showToast('已保留在考前衝刺清單中');
+          });
+        }
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderHintPanel() {
+      const target = state.errors.find((e) => e.id === state.selectedErrorId) || state.errors[0];
+      document.getElementById('hint-target-title').textContent = `目前題目：${target.title}`;
+      const container = document.getElementById('hint-steps-container');
+      container.innerHTML = '';
+      for (let i = 0; i < state.hintLevel; i += 1) {
+        const div = document.createElement('div');
+        div.className = 'tile';
+        div.innerHTML = `<p style="margin:0; font-size:14px;">${target.hints[i]}</p>`;
+        container.appendChild(div);
+      }
+      document.getElementById('hint-level-label').textContent = String(Math.min(3, state.hintLevel + 1));
+    }
+
+    document.getElementById('btn-next-step-hint').addEventListener('click', () => {
+      if (state.hintLevel < 3) state.hintLevel += 1;
+      renderHintPanel();
+    });
+
+    document.getElementById('btn-variant-question').addEventListener('click', () => {
+      const target = state.errors.find((e) => e.id === state.selectedErrorId) || state.errors[0];
+      document.getElementById('variant-text').textContent = target.variant;
+      document.getElementById('variant-box').style.display = 'block';
+    });
+
+    document.querySelectorAll('.subject-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.subject-filter-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        state.subjectFilter = btn.dataset.subject;
+        renderErrors();
+      });
+    });
+
+    document.getElementById('btn-open-capture-error').addEventListener('click', () => openModal('modal-capture-error'));
+    document.querySelectorAll('.cause-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pressed = btn.getAttribute('aria-pressed') === 'true';
+        btn.setAttribute('aria-pressed', String(!pressed));
+      });
+    });
+
+    document.getElementById('btn-rotate-capture').addEventListener('click', () => {
+      state.captureRotation = (state.captureRotation + 90) % 360;
+      document.getElementById('capture-photo-sheet').style.transform = `rotate(${state.captureRotation}deg)`;
+    });
+
+    document.getElementById('btn-save-error-entry').addEventListener('click', () => {
+      const subject = document.getElementById('capture-subject').value;
+      const unit = document.getElementById('capture-unit').value.trim() || '重點單元';
+      const title = document.getElementById('capture-title').value.trim() || '拍題收錄新錯題';
+      const causes = [...document.querySelectorAll('.cause-btn[aria-pressed="true"]')].map((b) => b.dataset.cause);
+      const id = `e-${Date.now()}`;
+      state.errors.unshift({
+        id,
+        subject,
+        unit,
+        title,
+        causes: causes.length ? causes : ['觀念模糊'],
+        masteredCount: 0,
+        solutionShown: false,
+        solution: '請先列出題幹已知條件並畫圖，再核對課本例題步驟。',
+        hints: [
+          '第 1 步提示：找出題目要求哪一個未知數，並標出已知條件。',
+          '第 2 步提示：回想這個單元最重要的核心公式或定義是什麼？',
+          '第 3 步提示：把數值代入式子算算看，注意單位與正負號。',
+        ],
+        variant: '變式練習：將題目中的已知常數替換為兩倍數值，在紙上重新推導一遍。',
+      });
+      state.selectedErrorId = id;
+      state.hintLevel = 0;
+      closeModal('modal-capture-error');
+      renderErrors();
+      renderHintPanel();
+      showToast('已收錄錯題到你的錯題本 ✓');
+    });
+
+    document.getElementById('btn-open-print-paper').addEventListener('click', () => {
+      const filtered = state.errors.filter((e) => state.subjectFilter === 'all' || e.subject === state.subjectFilter);
+      const previewEl = document.getElementById('print-paper-preview');
+      previewEl.innerHTML = `
+        <strong>第 1 頁｜段考衝刺練習題（共 ${filtered.length} 題・無答案版）</strong>
+        ${filtered.map((e, i) => `<p class="muted">${i + 1}. [${e.subject}・${e.unit}] ${e.title}</p>`).join('')}
+        <div class="divider"></div>
+        <strong>第 2 頁｜教師與自訂詳解頁（獨立附錄）</strong>
+        ${filtered.map((e, i) => `<p class="muted">${i + 1}. ${e.solution}</p>`).join('')}
+      `;
+      openModal('modal-print-paper');
+    });
+
+    document.getElementById('btn-start-range-quiz').addEventListener('click', () => {
+      document.querySelector('.tab-btn[data-tab="self-check"]').click();
+      showToast('已為你組卷開啟目前單元自我評測');
+    });
+
+    // 自我評測 3 題
+    const QUIZ = [
+      {
+        id: 'q1',
+        stem: '1. 若 f(x) 除以 x - 2 的餘式為 5，則下列何者正確？',
+        options: ['f(2) = 5', 'f(-2) = 5', 'f(5) = 2'],
+        answer: 0,
+      },
+      {
+        id: 'q2',
+        stem: '2. 計算物體沿光滑斜面加速下滑時，下列哪個力垂直於斜面？',
+        options: ['摩擦力', '正向力', '水平牽引力'],
+        answer: 1,
+      },
+      {
+        id: 'q3',
+        stem: '3. 關於 108 課綱自主學習調整進度，下列觀念何者較恰當？',
+        options: ['一旦發現困難應隱瞞改抄資料', '如實記錄卡關與修改原因正是學習歷程亮點', '完全不寫週誌等期末一天補齊'],
+        answer: 1,
+      },
+    ];
+
+    function renderQuiz() {
+      const box = document.getElementById('quiz-questions');
+      box.innerHTML = '';
+      QUIZ.forEach((q) => {
+        const div = document.createElement('div');
+        div.className = 'tile';
+        div.style.display = 'grid';
+        div.style.gap = '8px';
+        div.innerHTML = `<strong>${q.stem}</strong>` + q.options.map((opt, idx) => `
+          <label style="display:flex; align-items:center; gap:10px; min-height:48px; cursor:pointer;">
+            <input type="radio" name="${q.id}" value="${idx}" style="width:20px; height:20px;" ${idx === 1 ? 'checked' : ''} />
+            <span>${opt}</span>
+          </label>
+        `).join('');
+        box.appendChild(div);
+      });
+    }
+
+    document.getElementById('btn-submit-quiz').addEventListener('click', () => {
+      let correct = 0;
+      QUIZ.forEach((q) => {
+        const chosen = document.querySelector(`input[name="${q.id}"]:checked`);
+        if (chosen && Number(chosen.value) === q.answer) correct += 1;
+      });
+      state.quizSubmitted = true;
+      state.quizCorrectCount = correct;
+      const resultEl = document.getElementById('quiz-result-box');
+      resultEl.style.display = 'grid';
+      resultEl.innerHTML = `
+        <strong>自我檢核完成：答對 ${correct} / ${QUIZ.length} 題（本分數不計入正式成績）</strong>
+        <p class="muted" style="margin-top:4px;">${correct < QUIZ.length ? '建議把答錯觀念一鍵收進錯題本，考前直接從數學／物理篩選複習。' : '觀念掌握穩定！可把剩餘難題加入錯題本衝刺。'}</p>
+      `;
+      document.getElementById('btn-import-quiz-errors').style.display = correct < QUIZ.length ? 'inline-flex' : 'none';
+      document.getElementById('parent-error-summary').textContent = `本週自主複習完成 ${8 + QUIZ.length} 題・已克服 ${5 + correct} 題 ✓`;
+      showToast('自我評測完成，僅保存為你的個人練習紀錄');
+    });
+
+    document.getElementById('btn-import-quiz-errors').addEventListener('click', () => {
+      state.errors.unshift({
+        id: `e-quiz-${Date.now()}`,
+        subject: '數學',
+        unit: '多項式與餘式定理',
+        title: '餘式定理代入符號判斷錯誤（來自自我評測）',
+        causes: ['觀念模糊'],
+        masteredCount: 0,
+        solutionShown: false,
+        solution: '除以 (x - a) 時要代入 x = a，而不是 -a；建議每次列式先寫 x - a = 0 解出 x。',
+        hints: [
+          '第 1 步提示：令除式 x - 2 = 0，x 應該等於多少？',
+          '第 2 步提示：把該值代入 f(x) = (x-2)Q(x) + r，商式那整項會變成什麼？',
+          '第 3 步提示：只剩下 r 了，這就是 f(2) = r 的原因。',
+        ],
+        variant: '變式練習：若求 f(x) 除以 x + 4 的餘式，應代入哪一個 x 值？',
+      });
+      renderErrors();
+      showToast('已把答錯題目收進「我的錯題本」✓');
+    });
+
+    // 初始化
+    renderRadar();
+    renderErrors();
+    renderHintPanel();
+    renderQuiz();
+  </script>
+</body>
+</html>
