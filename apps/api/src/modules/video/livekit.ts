@@ -4,6 +4,8 @@ export interface LiveKitTokenConfig {
   url: string;
   apiKey: string;
   apiSecret: string;
+  /** 是否已設定 TURN over TLS（僅非敏感旗標）。 */
+  turnTlsEnabled?: boolean;
 }
 
 export async function createLiveKitToken(

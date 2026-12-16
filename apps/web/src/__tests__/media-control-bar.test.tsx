@@ -158,4 +158,28 @@ describe('課堂視訊控制列', () => {
     expect(leave.className).toContain('bg-accent-warn');
     expect(leave.className).toContain('min-h-12');
   });
+
+  it('語音優先降級時顯示單行提示與至少 48px 的恢復完整視訊按鈕', () => {
+    const onRestoreFullVideo = vi.fn();
+    renderBar({ degradeMode: 'audio_priority', onRestoreFullVideo });
+
+    expect(
+      screen.getByText('網路不穩，已暫停同學視訊，先保留聲音與螢幕分享。'),
+    ).toBeInTheDocument();
+    const restore = screen.getByRole('button', { name: '恢復完整視訊' });
+    expect(restore.className).toContain('min-h-12');
+    fireEvent.click(restore);
+    expect(onRestoreFullVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it('連線中斷時顯示一鍵重新連線且熱區至少 48px', () => {
+    const onReconnect = vi.fn();
+    renderBar({ connection: 'disconnected', onReconnect });
+
+    expect(screen.getByText('網路中斷，課堂內容已保留。')).toBeInTheDocument();
+    const reconnect = screen.getByRole('button', { name: '重新連線' });
+    expect(reconnect.className).toContain('min-h-12');
+    fireEvent.click(reconnect);
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
 });

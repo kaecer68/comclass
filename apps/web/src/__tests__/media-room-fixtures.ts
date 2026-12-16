@@ -7,6 +7,7 @@ export class FakeRoom {
   static instances: FakeRoom[] = [];
   /** 測試用：模擬瀏覽器不支援切換裝置。 */
   static switchFails = false;
+  options: unknown;
   handlers = new Map<string, Handler[]>();
   remoteParticipants = new Map<string, unknown>();
   disconnectCalls = 0;
@@ -51,7 +52,8 @@ export class FakeRoom {
     getTrackPublication: vi.fn(() => undefined),
   };
 
-  constructor() {
+  constructor(options?: unknown) {
+    this.options = options;
     FakeRoom.instances.push(this);
   }
 
@@ -84,6 +86,7 @@ export class FakeRoom {
 }
 
 export const FakeRoomEvent = {
+  TrackPublished: 'trackPublished',
   TrackSubscribed: 'trackSubscribed',
   TrackUnsubscribed: 'trackUnsubscribed',
   ParticipantConnected: 'participantConnected',
@@ -94,6 +97,9 @@ export const FakeRoomEvent = {
   LocalTrackPublished: 'localTrackPublished',
   LocalTrackUnpublished: 'localTrackUnpublished',
   ConnectionStateChanged: 'connectionStateChanged',
+  ConnectionQualityChanged: 'connectionQualityChanged',
+  Reconnecting: 'reconnecting',
+  Reconnected: 'reconnected',
   MediaDevicesChanged: 'mediaDevicesChanged',
   ActiveSpeakersChanged: 'activeSpeakersChanged',
   Disconnected: 'disconnected',
@@ -102,6 +108,13 @@ export const FakeRoomEvent = {
 export const FakeTrack = {
   Kind: { Video: 'video', Audio: 'audio' },
   Source: { Camera: 'camera', Microphone: 'microphone', ScreenShare: 'screen_share' },
+};
+
+export const FakeVideoPresets = {
+  h180: { width: 320, height: 180 },
+  h360: { width: 640, height: 360 },
+  h720: { width: 1280, height: 720 },
+  h1080: { width: 1920, height: 1080 },
 };
 
 export function fakeVideoTrack(sid: string, source = 'camera') {

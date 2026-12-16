@@ -51,6 +51,7 @@ const livekit =
         url: env.LIVEKIT_URL,
         apiKey: env.LIVEKIT_API_KEY,
         apiSecret: env.LIVEKIT_API_SECRET,
+        turnTlsEnabled: env.LIVEKIT_TURN_TLS_PORT > 0,
       }
     : null;
 const externalSignals = createExternalSignalPublisher(env.REDIS_URL);

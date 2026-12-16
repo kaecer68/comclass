@@ -17,6 +17,7 @@ vi.mock('livekit-client', async () => {
     Room: fixtures.FakeRoom,
     RoomEvent: fixtures.FakeRoomEvent,
     Track: fixtures.FakeTrack,
+    VideoPresets: fixtures.FakeVideoPresets,
   };
 });
 
@@ -163,6 +164,31 @@ describe('課堂視訊：預檢區與加入流程', () => {
     expect(latestRoom().connectCalls).toBe(1);
     expect(screen.getByRole('button', { name: '離開視訊' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '分享螢幕畫面' })).toBeInTheDocument();
+  });
+
+  it('預檢區顯示三色預檢燈、麥克風音量條與 TURN/TLS 白話提示', async () => {
+    mocks.getLiveKitToken.mockResolvedValue({
+      url: 'ws://example.test',
+      token: 'issued-token',
+      canPublish: true,
+      turnTlsEnabled: true,
+    });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: '加入視訊' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('加入前網路檢查')).toBeInTheDocument(),
+    );
+    expect(screen.getByText('僅供參考，不會阻擋加入')).toBeInTheDocument();
+    expect(screen.getByText('已啟用加密中繼，校園網路較穩定')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: '麥克風音量' })).toBeInTheDocument();
+  });
+
+  it('加入後顯示精簡網路健康燈', async () => {
+    renderPanel();
+    await joinRoom(true);
+
+    expect(screen.getByLabelText('網路狀態：連線良好')).toBeInTheDocument();
   });
 });
 

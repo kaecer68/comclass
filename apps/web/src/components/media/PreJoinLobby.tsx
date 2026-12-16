@@ -8,6 +8,12 @@ import {
   supportsSpeakerSelection,
   type MediaDeviceInventory,
 } from './media-devices.js';
+import {
+  evaluateNetworkPreflight,
+  preflightStatusClass,
+  startNetworkPreflight,
+  type NetworkPreflightResult,
+} from '../../lib/media-transport/network-preflight.js';
 
 export interface PreJoinOptions {
   /** 進房後要不要開麥克風。 */
@@ -28,6 +34,8 @@ export interface PreJoinLobbyProps {
   onJoin: (options: PreJoinOptions) => void;
   /** 連線中：避免重複點擊加入而重開房間。 */
   joining?: boolean;
+  /** 後端 token 端點回報的 TURN over TLS 狀態。 */
+  turnTlsEnabled?: boolean;
 }
 
 const EMPTY_DEVICES: MediaDeviceInventory = { cameras: [], microphones: [], speakers: [] };
@@ -41,9 +49,14 @@ export function PreJoinLobby({
   onCancel,
   onJoin,
   joining = false,
+  turnTlsEnabled = false,
 }: PreJoinLobbyProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const [previewReady, setPreviewReady] = useState(false);
+  const [preflight, setPreflight] = useState<NetworkPreflightResult>(() =>
+    evaluateNetworkPreflight({ micAvailable: false, turnTlsEnabled }),
+  );
   const [devices, setDevices] = useState<MediaDeviceInventory>(EMPTY_DEVICES);
   const [cameraId, setCameraId] = useState('');
   const [microphoneId, setMicrophoneId] = useState('');
@@ -83,6 +96,7 @@ export function PreJoinLobby({
         }
         streamRef.current = media;
         applyPreview(media);
+        setPreviewReady(true);
         const inventory = await listMediaDevices();
         if (cancelled) return;
         setDevices(inventory);
@@ -101,6 +115,15 @@ export function PreJoinLobby({
       streamRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const controller = startNetworkPreflight({
+      stream: previewReady ? streamRef.current : null,
+      turnTlsEnabled,
+      onUpdate: setPreflight,
+    });
+    return () => controller.stop();
+  }, [previewReady, turnTlsEnabled]);
 
   function toggleMic() {
     const next = !micEnabled;
@@ -180,6 +203,7 @@ export function PreJoinLobby({
     stopMediaStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
+    setPreviewReady(false);
     onCancel();
   }
 
@@ -187,6 +211,7 @@ export function PreJoinLobby({
     stopMediaStream(streamRef.current);
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
+    setPreviewReady(false);
     onJoin({
       micEnabled: canPublish ? micEnabled : false,
       cameraEnabled: cameraEnabled,
@@ -213,6 +238,50 @@ export function PreJoinLobby({
       <p className="mt-1 text-sm text-text-secondary">
         先確認畫面與聲音，沒問題再按「立即加入」。
       </p>
+
+      <div
+        className="mt-3 grid gap-2 rounded-2xl border border-border-subtle bg-surface-panel p-3"
+        aria-label="加入前網路檢查"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold">加入前網路檢查</p>
+          <p className="text-xs text-text-secondary">僅供參考，不會阻擋加入</p>
+        </div>
+        <ul className="grid gap-2 sm:grid-cols-3">
+          {preflight.indicators.map((indicator) => (
+            <li key={indicator.key} className="flex min-w-0 items-start gap-2 text-sm">
+              <span
+                aria-hidden="true"
+                className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${preflightStatusClass(indicator.status)}`}
+              />
+              <span className="text-text-secondary">{indicator.label}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="grid gap-1">
+          <div className="flex items-center justify-between text-xs text-text-secondary">
+            <span>麥克風音量</span>
+            <span>
+              {preflight.microphone.available
+                ? `${Math.round(preflight.microphone.level * 100)}%`
+                : '尚未取得'}
+            </span>
+          </div>
+          <div
+            role="meter"
+            aria-label="麥克風音量"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(preflight.microphone.level * 100)}
+            className="h-2 overflow-hidden rounded-full bg-surface-canvas"
+          >
+            <div
+              className={`h-full rounded-full ${preflightStatusClass(preflight.microphone.status)}`}
+              style={{ width: `${Math.round(preflight.microphone.level * 100)}%` }}
+            />
+          </div>
+        </div>
+      </div>
 
       <div className="mt-3 grid gap-3">
         <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface-elevated">
