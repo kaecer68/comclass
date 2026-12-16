@@ -1324,3 +1324,259 @@ export const assignmentReminders = pgTable(
   },
   (table) => [index('assignment_reminders_org_dist_time_idx').on(table.orgId, table.distributionId, table.createdAt)],
 );
+
+
+export const selfDirectedPlans = pgTable(
+  'self_directed_plans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    courseId: uuid('course_id'),
+    advisorTeacherId: uuid('advisor_teacher_id'),
+    academicTerm: text('academic_term').notNull(),
+    category: text('category').$type<'coding' | 'language' | 'science' | 'humanities' | 'other'>().notNull(),
+    title: text('title').notNull(),
+    motivation: text('motivation').notNull().default(''),
+    targetHours: numeric('target_hours', { precision: 5, scale: 1, mode: 'number' }).notNull().default(18),
+    milestones: jsonb('milestones').$type<unknown[]>().notNull().default([]),
+    status: text('status')
+      .$type<'draft' | 'pending_approval' | 'active' | 'completed' | 'archived'>()
+      .notNull()
+      .default('draft'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: uuid('approved_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('self_directed_plans_org_student_idx').on(table.orgId, table.studentId, table.createdAt),
+    index('self_directed_plans_org_advisor_idx').on(table.orgId, table.advisorTeacherId, table.status),
+    index('self_directed_plans_org_status_idx').on(table.orgId, table.status, table.updatedAt),
+  ],
+);
+
+export const selfDirectedPlanRevisions = pgTable(
+  'self_directed_plan_revisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    planId: uuid('plan_id').notNull(),
+    actorId: uuid('actor_id').notNull(),
+    revisionType: text('revision_type')
+      .$type<'student_revision' | 'teacher_feedback' | 'approval'>()
+      .notNull(),
+    reason: text('reason').notNull(),
+    snapshotBefore: jsonb('snapshot_before').$type<Record<string, unknown> | null>(),
+    snapshotAfter: jsonb('snapshot_after').$type<Record<string, unknown> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('self_directed_plan_revisions_org_plan_idx').on(table.orgId, table.planId, table.createdAt),
+  ],
+);
+
+export const selfDirectedLogs = pgTable(
+  'self_directed_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    planId: uuid('plan_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    weekNo: integer('week_no').notNull(),
+    hoursSpent: numeric('hours_spent', { precision: 4, scale: 1, mode: 'number' }).notNull(),
+    moodStatus: text('mood_status').$type<'smooth' | 'stuck' | 'adjust'>().notNull().default('smooth'),
+    summary: text('summary').notNull(),
+    originalKey: text('original_key'),
+    s3Key: text('s3_key'),
+    mimeType: text('mime_type'),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }),
+    contentSha256: text('content_sha256'),
+    scanStatus: text('scan_status')
+      .$type<'none' | 'pending' | 'scanning' | 'ready' | 'failed' | 'quarantined' | 'deleted'>()
+      .notNull()
+      .default('none'),
+    exifStripped: boolean('exif_stripped').notNull().default(false),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
+    teacherAcknowledgedAt: timestamp('teacher_acknowledged_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('self_directed_logs_org_plan_week_idx').on(table.orgId, table.planId, table.weekNo),
+    index('self_directed_logs_org_student_idx').on(table.orgId, table.studentId, table.createdAt),
+  ],
+);
+
+export const selfDirectedExports = pgTable(
+  'self_directed_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    planId: uuid('plan_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    reflection: text('reflection').notNull().default(''),
+    status: text('status')
+      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    s3Key: text('s3_key'),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }),
+    within4mbLimit: boolean('within_4mb_limit'),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [index('self_directed_exports_org_plan_idx').on(table.orgId, table.planId, table.createdAt)],
+);
+
+export const errorNotebookEntries = pgTable(
+  'error_notebook_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    courseId: uuid('course_id'),
+    sourceType: text('source_type').$type<'photo' | 'self_assessment'>().notNull().default('photo'),
+    sourceQuestionId: uuid('source_question_id'),
+    subject: text('subject').notNull(),
+    unitName: text('unit_name').notNull(),
+    title: text('title').notNull(),
+    questionText: text('question_text').notNull().default(''),
+    causes: jsonb('causes').$type<string[]>().notNull().default([]),
+    solutionNote: text('solution_note').notNull().default(''),
+    masteredCount: integer('mastered_count').notNull().default(0),
+    lastReviewedAt: timestamp('last_reviewed_at', { withTimezone: true }),
+    nextReviewAt: timestamp('next_review_at', { withTimezone: true }),
+    originalKey: text('original_key'),
+    s3Key: text('s3_key'),
+    mimeType: text('mime_type'),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }),
+    contentSha256: text('content_sha256'),
+    scanStatus: text('scan_status')
+      .$type<'none' | 'pending' | 'scanning' | 'ready' | 'failed' | 'quarantined' | 'deleted'>()
+      .notNull()
+      .default('none'),
+    exifStripped: boolean('exif_stripped').notNull().default(false),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
+    rotationDeg: integer('rotation_deg').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('error_notebook_entries_org_student_subject_idx').on(
+      table.orgId,
+      table.studentId,
+      table.subject,
+      table.unitName,
+    ),
+    index('error_notebook_entries_org_student_next_review_idx').on(
+      table.orgId,
+      table.studentId,
+      table.nextReviewAt,
+    ),
+  ],
+);
+
+export const errorReviewLogs = pgTable(
+  'error_review_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    entryId: uuid('entry_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    outcome: text('outcome').$type<'mastered' | 'needs_practice'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('error_review_logs_org_entry_idx').on(table.orgId, table.entryId, table.createdAt)],
+);
+
+export const selfAssessments = pgTable(
+  'self_assessments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    courseId: uuid('course_id').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    subject: text('subject').notNull(),
+    unitName: text('unit_name').notNull(),
+    title: text('title').notNull(),
+    phase: text('phase').$type<'pre' | 'post' | 'practice'>().notNull().default('post'),
+    isPublished: boolean('is_published').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('self_assessments_org_course_idx').on(table.orgId, table.courseId, table.createdAt),
+  ],
+);
+
+export const selfAssessmentQuestions = pgTable(
+  'self_assessment_questions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    assessmentId: uuid('assessment_id').notNull(),
+    orderIndex: integer('order_index').notNull(),
+    conceptTag: text('concept_tag').notNull(),
+    stem: text('stem').notNull(),
+    options: jsonb('options').$type<string[]>().notNull(),
+    correctIndex: integer('correct_index').notNull(),
+    explanation: text('explanation').notNull().default(''),
+  },
+  (table) => [
+    index('self_assessment_questions_org_assessment_idx').on(
+      table.orgId,
+      table.assessmentId,
+      table.orderIndex,
+    ),
+  ],
+);
+
+export const selfAssessmentAttempts = pgTable(
+  'self_assessment_attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    assessmentId: uuid('assessment_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    answers: jsonb('answers').$type<Record<string, unknown>>().notNull(),
+    correctCount: integer('correct_count').notNull(),
+    totalCount: integer('total_count').notNull(),
+    wrongQuestionIds: jsonb('wrong_question_ids').$type<string[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('self_assessment_attempts_org_assessment_student_idx').on(
+      table.orgId,
+      table.assessmentId,
+      table.studentId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const errorNotebookPrintExports = pgTable(
+  'error_notebook_print_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull(),
+    studentId: uuid('student_id').notNull(),
+    subject: text('subject'),
+    unitName: text('unit_name'),
+    entryIds: jsonb('entry_ids').$type<string[]>().notNull(),
+    status: text('status')
+      .$type<'pending' | 'processing' | 'ready' | 'failed'>()
+      .notNull()
+      .default('pending'),
+    s3Key: text('s3_key'),
+    fileSizeBytes: bigint('file_size_bytes', { mode: 'number' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('error_notebook_print_exports_org_student_idx').on(
+      table.orgId,
+      table.studentId,
+      table.createdAt,
+    ),
+  ],
+);

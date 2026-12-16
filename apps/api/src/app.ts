@@ -36,6 +36,7 @@ import { registerM78Routes } from './modules/m7-8/routes.js';
 import { registerArtifactRoutes } from './modules/artifacts/routes.js';
 import { registerCommunityRoutes } from './modules/community/routes.js';
 import { registerAssignmentRoutes } from './modules/assignments/routes.js';
+import { registerLearningBlocksRoutes } from './modules/learning-blocks/routes.js';
 import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
@@ -63,6 +64,9 @@ export interface ApiDeps {
   enqueueCommunityAttachment?: (input: { orgId: string; attachmentId: string }) => Promise<void>;
   enqueueSubmissionScan?: (input: { orgId: string; versionId: string }) => Promise<void>;
   enqueueAssignmentAttachmentScan?: (input: { orgId: string; assignmentId: string; attachmentId: string }) => Promise<void>;
+  enqueueLearningBlockPhoto?: (input: { orgId: string; scope: 'self-directed' | 'error-notebook'; recordId: string }) => Promise<void>;
+  enqueueSelfDirectedExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
+  enqueueErrorPrintExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
   publishCommunityEvent?: (groupId: string, event: import('@comclass/contracts').CommunityServerMessage) => Promise<void>;
   logger?: boolean;
 }
@@ -120,6 +124,15 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     llm: deps.llm ?? null,
     enqueueSubmissionScan: deps.enqueueSubmissionScan,
     enqueueAssignmentAttachmentScan: deps.enqueueAssignmentAttachmentScan,
+  });
+  registerLearningBlocksRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    media: deps.media,
+    llm: deps.llm ?? null,
+    enqueueLearningBlockPhoto: deps.enqueueLearningBlockPhoto,
+    enqueueSelfDirectedExport: deps.enqueueSelfDirectedExport,
+    enqueueErrorPrintExport: deps.enqueueErrorPrintExport,
   });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）

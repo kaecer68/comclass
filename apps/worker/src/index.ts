@@ -6,6 +6,7 @@ import {
   startCommunityWorker,
   startImpactWorker,
   startImportWorker,
+  startLearningBlocksWorker,
   startMediaWorker,
 } from './queue.js';
 import { startVideoIngestWorker } from './video-ingest.js';
@@ -20,6 +21,7 @@ const impact = await startImpactWorker({ db });
 const artifacts = await startArtifactsWorker({ db });
 const community = await startCommunityWorker({ db });
 const assignments = await startAssignmentsWorker({ db });
+const learningBlocks = await startLearningBlocksWorker({ db });
 const videoDeletion = startVideoDeletionWorker({
   db,
   store: createS3DeletionStore({
@@ -66,6 +68,7 @@ async function shutdown(signal: string) {
     Promise.resolve(artifacts.close()).catch((error) => errors.push(error)),
     Promise.resolve(community.close()).catch((error) => errors.push(error)),
     Promise.resolve(assignments.close()).catch((error) => errors.push(error)),
+    Promise.resolve(learningBlocks.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoIngest?.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoDeletion.close()).catch((error) => errors.push(error)),
   ]);
