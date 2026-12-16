@@ -53,8 +53,8 @@ function pluginToAction(plugin: ClassroomToolPlugin): DockAction {
     label: plugin.label ?? plugin.id,
     ariaLabel: plugin.ariaLabel ?? plugin.label ?? plugin.id,
     icon: plugin.icon ?? Settings2,
-    active: false,
-    disabled: false,
+    active: Boolean(plugin.active),
+    disabled: Boolean(plugin.disabled),
     danger: plugin.danger,
     onClick: plugin.onClick ?? (() => undefined),
   };
@@ -166,7 +166,10 @@ export function OnlineClassroomDock({
       className={cx(
         'pointer-events-none fixed z-50 flex flex-col items-center gap-2',
         dockPosition === 'right'
-          ? 'right-2 top-1/2 -translate-y-1/2 items-end'
+          ? cx(
+              'right-2 top-1/2 -translate-y-1/2 items-end',
+              drawerOpen && 'lg:right-[21rem] xl:right-[376px]',
+            )
           : cx(
               'bottom-2 sm:bottom-3',
               // 抽屜展開時讓出右側抽屜寬度（lg:w-80 / xl:w-[360px]），Dock 置中於主視訊舞台。
@@ -207,8 +210,10 @@ export function OnlineClassroomDock({
                   disabled={full}
                   onClick={() => togglePin(plugin.id)}
                   className={cx(
-                    'inline-flex min-h-12 items-center justify-between gap-2 rounded-control border border-border-control px-3 text-body font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50',
-                    pinned ? 'bg-role-teacher text-on-accent' : 'bg-surface-panel',
+                    'inline-flex min-h-12 items-center justify-between gap-2 rounded-control border border-border-control px-3 text-body font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50',
+                    pinned
+                      ? 'bg-role-teacher text-on-accent'
+                      : 'bg-surface-panel text-text-primary',
                   )}
                 >
                   <span>{plugin.label ?? plugin.id}</span>
@@ -224,8 +229,10 @@ export function OnlineClassroomDock({
               aria-pressed={preference.dock === 'bottom'}
               onClick={() => setDock('bottom')}
               className={cx(
-                'min-h-12 rounded-control border border-border-control px-3 text-body font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
-                preference.dock === 'bottom' ? 'bg-role-teacher text-on-accent' : 'bg-surface-panel',
+                'min-h-12 rounded-control border border-border-control px-3 text-body font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
+                preference.dock === 'bottom'
+                  ? 'bg-role-teacher text-on-accent'
+                  : 'bg-surface-panel text-text-primary',
               )}
             >
               底部停靠
@@ -236,8 +243,10 @@ export function OnlineClassroomDock({
               aria-pressed={preference.dock === 'right'}
               onClick={() => setDock('right')}
               className={cx(
-                'min-h-12 rounded-control border border-border-control px-3 text-body font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
-                preference.dock === 'right' ? 'bg-role-teacher text-on-accent' : 'bg-surface-panel',
+                'min-h-12 rounded-control border border-border-control px-3 text-body font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
+                preference.dock === 'right'
+                  ? 'bg-role-teacher text-on-accent'
+                  : 'bg-surface-panel text-text-primary',
               )}
             >
               右側停靠

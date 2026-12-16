@@ -16,6 +16,10 @@ export interface ClassroomToolPlugin {
   deliveryModes: readonly string[];
   moduleFlag?: string;
   danger?: boolean;
+  /** 按鈕目前是否為選中狀態（例如麥克風已開啟）。 */
+  active?: boolean;
+  /** 按鈕是否停用（例如唯讀回放時）。 */
+  disabled?: boolean;
   /** 顯示用資訊；由 Dock 轉成按鈕。 */
   label?: string;
   ariaLabel?: string;

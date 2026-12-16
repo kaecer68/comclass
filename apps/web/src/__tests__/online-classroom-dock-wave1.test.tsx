@@ -90,4 +90,68 @@ describe('OnlineClassroomDock 自訂捷徑與停靠切換', () => {
     expect(container.querySelector('[data-dock]')).toHaveAttribute('data-dock', 'right');
     expect(screen.getAllByRole('button', { name: '情境一' })).toHaveLength(1);
   });
+
+  it('註冊表模式會保留 active 與 disabled 狀態（開麥 aria-pressed、唯讀停用）', () => {
+    const plugins: ClassroomToolPlugin[] = [
+      {
+        id: 'mic',
+        tier: 'core',
+        roles: ['lead'],
+        deliveryModes: ['online'],
+        label: '麥克風',
+        ariaLabel: '麥克風',
+        icon: Mic,
+        active: true,
+      },
+      {
+        id: 'lock',
+        tier: 'contextual',
+        roles: ['lead'],
+        deliveryModes: ['online'],
+        label: '鎖定',
+        ariaLabel: '鎖定',
+        icon: Lock,
+        disabled: true,
+      },
+    ];
+    const registry = new ClassroomToolRegistry(plugins, { storage: window.localStorage });
+    render(
+      <OnlineClassroomDock
+        registry={registry}
+        toolContext={{ role: 'lead', deliveryMode: 'online' }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '麥克風' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '鎖定' })).toBeDisabled();
+  });
+
+  it('右側停靠且抽屜展開時會避讓抽屜，選中與未選中文字色 class 互斥', () => {
+    const registry = new ClassroomToolRegistry(makePlugins(), { storage: window.localStorage });
+    const { container } = render(
+      <OnlineClassroomDock
+        drawerOpen
+        registry={registry}
+        toolContext={{ role: 'lead', deliveryMode: 'online' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '自訂捷徑' }));
+    fireEvent.click(screen.getByRole('button', { name: '釘選情境一' }));
+    fireEvent.click(screen.getByRole('button', { name: '右側停靠' }));
+    const dock = container.querySelector('[data-dock]') as HTMLElement;
+    expect(dock).toHaveAttribute('data-dock', 'right');
+    expect(dock.className).toContain('lg:right-[21rem]');
+    expect(dock.className).toContain('xl:right-[376px]');
+
+    const rightButton = screen.getByRole('button', { name: '右側停靠' });
+    expect(rightButton.className).toContain('bg-role-teacher');
+    expect(rightButton.className).toContain('text-on-accent');
+    expect(rightButton.className).not.toContain('text-text-primary');
+    const bottomButton = screen.getByRole('button', { name: '底部停靠' });
+    expect(bottomButton.className).toContain('bg-surface-panel');
+    expect(bottomButton.className).toContain('text-text-primary');
+    expect(bottomButton.className).not.toContain('text-on-accent');
+    const pinnedButton = screen.getByRole('button', { name: '取消釘選情境一' });
+    expect(pinnedButton.className).toContain('text-on-accent');
+    expect(pinnedButton.className).not.toContain('text-text-primary');
+  });
 });

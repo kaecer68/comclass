@@ -369,6 +369,9 @@ describe('M8.5-B 學生端自主學習計畫', () => {
     );
     expect(server.calls.some((call) => call.method === 'PUT')).toBe(true);
     expect(await screen.findByText('已上傳，送出後進行安全檢查')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '送出本週紀錄並累計時數' })).not.toBeDisabled(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '送出本週紀錄並累計時數' }));
     await waitFor(() => expect(logBody).not.toBeNull());

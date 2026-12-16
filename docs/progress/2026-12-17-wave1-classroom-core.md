@@ -80,5 +80,12 @@
 - `pnpm --filter @comclass/web build`：成功（precache 231 entries）。
 - 全量 Playwright E2E：24 passed（3.0m），既有 24 項零回歸。
 
+## t1 審查回饋收口（PR #138 第二輪）
+
+- P0 註冊表狀態轉傳：`ClassroomToolPlugin` 補 `active?`／`disabled?`；`LeadClassroomLayout` 的 `dockActionPlugin()` 完整轉傳；`OnlineClassroomDock.pluginToAction()` 改讀 `Boolean(plugin.active)`／`Boolean(plugin.disabled)`；補回歸測試（開麥 `aria-pressed=true`、唯讀停用按鈕 `disabled`）。
+- P1 右側停靠避讓與文字色：`OnlineClassroomDock` 在 `dockPosition === 'right'` 且 `drawerOpen` 時加 `lg:right-[21rem] xl:right-[376px]`；釘選鈕與停靠切換鈕移除 base `text-text-primary`，改為選中 `bg-role-teacher text-on-accent`／未選 `bg-surface-panel text-text-primary` 互斥；補測試。
+- P1 再拆分與 moduleFlags 接入：抽出 `LeadLmsControls.tsx`、`LeadClassroomDialogs.tsx`、`LeadConsolePanels.tsx`、`LeadClassroomLayout.tsx`；`LeadConsoleView.tsx` 977 → 337 行；`LeadConsoleView` 以 `useModuleFlags()`＋`useMemo` 建 `toolContext`（含 `moduleFlags`）並傳入 Dock。
+- 新增測試共 15 cases（Adapter 2、useSessionWs 3、ToolRegistry 5、Dock 5）；web 測試 39 檔 287 tests 全通過；其餘套件與 E2E 維持零回歸。
+
 ## 待辦
-- 開 PR 並等待 GitHub CI 3/3 全綠後回報 t1；先不合併、先不部署 Mac Mini。
+- 推回 PR #138 並等待 GitHub CI 3/3 全綠後回報 t1；先不合併、先不部署 Mac Mini。
