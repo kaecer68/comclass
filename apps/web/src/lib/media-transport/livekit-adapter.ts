@@ -275,10 +275,18 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     }
   }
 
-  async reconnect(): Promise<void> {
-    const options = this.lastJoinOptions;
-    if (!options) throw new Error('尚未加入視訊，無法重新連線');
-    await this.connect(options);
+  async reconnect(overrides?: Partial<MediaJoinOptions>): Promise<void> {
+    const base = this.lastJoinOptions;
+    if (!base) throw new Error('尚未加入視訊，無法重新連線');
+    const merged: MediaJoinOptions = { ...base };
+    if (overrides) {
+      for (const [key, value] of Object.entries(overrides)) {
+        if (value !== undefined) {
+          (merged as unknown as Record<string, unknown>)[key] = value;
+        }
+      }
+    }
+    await this.connect(merged);
   }
 
   disconnect(): void {

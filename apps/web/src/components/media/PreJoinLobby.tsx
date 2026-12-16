@@ -54,6 +54,7 @@ export function PreJoinLobby({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
+  const [streamVersion, setStreamVersion] = useState(0);
   const [preflight, setPreflight] = useState<NetworkPreflightResult>(() =>
     evaluateNetworkPreflight({ micAvailable: false, turnTlsEnabled }),
   );
@@ -123,7 +124,7 @@ export function PreJoinLobby({
       onUpdate: setPreflight,
     });
     return () => controller.stop();
-  }, [previewReady, turnTlsEnabled]);
+  }, [previewReady, streamVersion, turnTlsEnabled]);
 
   function toggleMic() {
     const next = !micEnabled;
@@ -169,6 +170,7 @@ export function PreJoinLobby({
       if (!track) return;
       track.enabled = micEnabled;
       replaceTrack('audio', track);
+      setStreamVersion((version) => version + 1);
       for (const extra of media.getTracks()) {
         if (extra !== track) extra.stop();
       }

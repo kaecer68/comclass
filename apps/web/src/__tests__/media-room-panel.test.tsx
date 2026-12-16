@@ -180,7 +180,7 @@ describe('課堂視訊：預檢區與加入流程', () => {
       expect(screen.getByLabelText('加入前網路檢查')).toBeInTheDocument(),
     );
     expect(screen.getByText('僅供參考，不會阻擋加入')).toBeInTheDocument();
-    expect(screen.getByText('已啟用加密中繼，校園網路較穩定')).toBeInTheDocument();
+    expect(screen.getByText('校園網路穿透已就緒')).toBeInTheDocument();
     expect(screen.getByRole('meter', { name: '麥克風音量' })).toBeInTheDocument();
   });
 
@@ -189,6 +189,98 @@ describe('課堂視訊：預檢區與加入流程', () => {
     await joinRoom(true);
 
     expect(screen.getByLabelText('網路狀態：連線良好')).toBeInTheDocument();
+  });
+
+  it('一鍵重連會換發新 token 並保留最新麥克風、鏡頭與裝置狀態', async () => {
+    renderPanel();
+    await joinRoom(true);
+    const room = latestRoom();
+    expect(mocks.getLiveKitToken).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '麥克風關閉' }));
+    await waitFor(() =>
+      expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '攝影機開啟' }));
+    await waitFor(() =>
+      expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '裝置設定' }));
+    const cameraSelect = screen.getByLabelText('攝影機') as HTMLSelectElement;
+    fireEvent.change(cameraSelect, { target: { value: 'cam-2' } });
+    await waitFor(() =>
+      expect(room.switchCalls).toContainEqual({ kind: 'videoinput', deviceId: 'cam-2' }),
+    );
+
+    mocks.getLiveKitToken.mockResolvedValueOnce({
+      url: 'ws://example.test',
+      token: 'fresh-token',
+      canPublish: true,
+      turnTlsEnabled: true,
+    });
+    act(() => {
+      room.emit('disconnected');
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '重新連線' })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '重新連線' }));
+
+    await waitFor(() => expect(FakeRoom.instances.length).toBe(2));
+    expect(mocks.getLiveKitToken).toHaveBeenCalledTimes(2);
+    const freshRoom = FakeRoom.instances[1]!;
+    await waitFor(() => expect(freshRoom.connectTokens).toContain('fresh-token'));
+    expect(freshRoom.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(freshRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false);
+    await waitFor(() =>
+      expect(freshRoom.switchCalls).toContainEqual({ kind: 'videoinput', deviceId: 'cam-2' }),
+    );
+  });
+
+  it('預檢區切換麥克風會即時重接音量計', async () => {
+    const devices = installFakeMediaDevices();
+    devices.enumerateDevices.mockResolvedValue([
+      { deviceId: 'cam-1', kind: 'videoinput', label: '教室攝影機', groupId: 'g1' },
+      { deviceId: 'mic-1', kind: 'audioinput', label: '教室麥克風', groupId: 'g1' },
+      { deviceId: 'mic-2', kind: 'audioinput', label: '老師麥克風', groupId: 'g2' },
+    ]);
+    const sourceCalls: MediaStream[] = [];
+    const originalAudioContext = (globalThis as unknown as { AudioContext?: unknown })
+      .AudioContext;
+    class FakeAudioContext {
+      createMediaStreamSource(stream: MediaStream) {
+        sourceCalls.push(stream);
+        return { connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 256,
+          frequencyBinCount: 128,
+          connect() {},
+          getByteTimeDomainData(buffer: Uint8Array) {
+            buffer.fill(128);
+          },
+        };
+      }
+      async close() {}
+    }
+    (globalThis as unknown as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
+    try {
+      renderPanel();
+      fireEvent.click(screen.getByRole('button', { name: '加入視訊' }));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: '立即加入' })).toBeInTheDocument(),
+      );
+      await waitFor(() => expect(sourceCalls.length).toBeGreaterThan(0));
+      const before = sourceCalls.length;
+      const micSelect = screen.getByLabelText('麥克風') as HTMLSelectElement;
+      await waitFor(() => expect(micSelect.options.length).toBeGreaterThan(1));
+      fireEvent.change(micSelect, { target: { value: 'mic-2' } });
+      await waitFor(() => expect(sourceCalls.length).toBeGreaterThan(before));
+    } finally {
+      (globalThis as unknown as { AudioContext?: unknown }).AudioContext = originalAudioContext;
+    }
   });
 });
 

@@ -14,6 +14,7 @@ const envExample = readFileSync(
 
 export const requiredLiveKitTurnKeys = [
   'LIVEKIT_TURN_TLS_PORT',
+  'LIVEKIT_TURN_TLS_HOST_PORT',
   'LIVEKIT_TURN_EXTERNAL_TLS',
   'LIVEKIT_TURN_CERT_FILE',
   'LIVEKIT_TURN_KEY_FILE',
@@ -40,6 +41,7 @@ const required = {
     'S3_SECRET_ACCESS_KEY',
     'CORS_ORIGIN',
     'ALLOW_REGISTRATION',
+    'LIVEKIT_TURN_TLS_PORT',
   ],
   realtime: [
     'NODE_ENV',
@@ -83,6 +85,15 @@ export function missingEnvironmentKeys(source, service, keys = required[service]
   return keys.filter((key) => !actual.has(key));
 }
 
+export function liveKitTurnTlsPortMapping(source) {
+  const block = source.match(
+    /\n {2}livekit:\n([\s\S]*?)(?=\n {2}[a-zA-Z0-9_-]+:\n|$)/,
+  );
+  if (!block) return null;
+  const mapping = block[1].match(/\n {6}- "([^"]*LIVEKIT_TURN_TLS[^"]*)"/);
+  return mapping?.[1] ?? null;
+}
+
 export function missingLiveKitTurnContract(source, example) {
   const missing = [];
   for (const key of requiredLiveKitTurnKeys) {
@@ -91,6 +102,16 @@ export function missingLiveKitTurnContract(source, example) {
   }
   for (const field of requiredLiveKitTurnConfigFields) {
     if (!new RegExp(`^ {10}${field}:`, 'm').test(source)) missing.push(`compose-field:${field}`);
+  }
+  const portMapping = liveKitTurnTlsPortMapping(source);
+  if (!portMapping || !portMapping.includes('LIVEKIT_TURN_TLS_HOST_PORT')) {
+    missing.push('compose-port:LIVEKIT_TURN_TLS_HOST_PORT');
+  }
+  if (portMapping && portMapping.includes('${LIVEKIT_TURN_TLS_PORT')) {
+    missing.push('compose-port:unsafe-LIVEKIT_TURN_TLS_PORT');
+  }
+  if (!serviceEnvironmentKeys(source, 'api').includes('LIVEKIT_TURN_TLS_PORT')) {
+    missing.push('api:LIVEKIT_TURN_TLS_PORT');
   }
   if (!source.includes('./certs:/etc/livekit/certs:ro')) missing.push('compose-volume:./certs');
   return missing;

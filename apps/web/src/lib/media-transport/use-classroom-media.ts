@@ -178,14 +178,30 @@ export function useClassroomMedia(input: {
     setBusy(true);
     setLocalError(null);
     try {
-      await adapter.reconnect();
+      const ticket = await requestToken();
+      ticketRef.current = ticket;
+      setTicketTurnTlsEnabled(ticket.turnTlsEnabled);
+      const current = adapter.getSnapshot();
+      await adapter.reconnect({
+        url: ticket.url,
+        token: ticket.token,
+        canPublish: ticket.canPublish,
+        turnTlsEnabled: ticket.turnTlsEnabled,
+        micEnabled: current.micEnabled,
+        cameraEnabled: current.cameraEnabled,
+        cameraDeviceId: current.activeDevices.cameraId,
+        microphoneDeviceId: current.activeDevices.microphoneId,
+        speakerDeviceId: current.activeDevices.speakerId,
+        degradeMode: current.degradeMode,
+        receiveVideo: current.receiveVideo,
+      });
     } catch (cause) {
       setLocalError(getErrorMessage(cause));
       throw cause;
     } finally {
       setBusy(false);
     }
-  }, [adapter]);
+  }, [adapter, requestToken]);
 
   useEffect(() => {
     if (sessionStatus !== 'ended') return;

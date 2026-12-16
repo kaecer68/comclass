@@ -235,6 +235,30 @@ describe('LiveKitMediaAdapter Wave 2 弱網保護', () => {
     }
   });
 
+  it('reconnect 可合併最新覆寫欄位並重新連線', async () => {
+    const adapter = new LiveKitMediaAdapter();
+    await adapter.connect({
+      url: 'ws://example.test',
+      token: 'old-token',
+      canPublish: true,
+      micEnabled: false,
+      cameraEnabled: true,
+    });
+    FakeRoom.instances[0]!.emit('disconnected');
+    await adapter.reconnect({
+      token: 'fresh-token',
+      micEnabled: true,
+      cameraEnabled: false,
+      cameraDeviceId: 'cam-2',
+    });
+    const freshRoom = FakeRoom.instances[1]!;
+    expect(freshRoom.connectTokens).toEqual(['fresh-token']);
+    expect(freshRoom.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(freshRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false);
+    expect(freshRoom.switchCalls).toContainEqual({ kind: 'videoinput', deviceId: 'cam-2' });
+    adapter.dispose();
+  });
+
   it('Reconnecting／Reconnected 保留 joined 狀態，意外斷線可一鍵重連', async () => {
     const adapter = new LiveKitMediaAdapter();
     await adapter.connect({

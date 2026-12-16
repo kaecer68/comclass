@@ -27,7 +27,7 @@ describe('network-preflight 白話預檢指標', () => {
     expect(good.indicators.map((indicator) => indicator.status)).toEqual(['good', 'good', 'good']);
     expect(good.microphone.label).toBe('麥克風收音正常');
     expect(good.latency.label).toBe('連線速度良好');
-    expect(good.relay.label).toBe('已啟用加密中繼，校園網路較穩定');
+    expect(good.relay.label).toBe('校園網路穿透已就緒');
 
     const warn = evaluateNetworkPreflight({
       micLevel: 0,
@@ -39,6 +39,7 @@ describe('network-preflight 白話預檢指標', () => {
     expect(warn.microphone.status).toBe('warn');
     expect(warn.latency.status).toBe('warn');
     expect(warn.relay.status).toBe('warn');
+    expect(warn.relay.label).toBe('目前為標準連線（部分受限校網可能需網管協助）');
 
     const bad = evaluateLatency(800);
     expect(bad.status).toBe('bad');

@@ -54,7 +54,7 @@
 
 ### `scripts/verify-network-resilience.sh`
 - 提供 `local`、`linux-relay`（Linux root `iptables` 封鎖 UDP 3478／7882-8121／relay 範圍強制 Relay）、`linux-netem`（`tc netem` 10% 遺失、200ms 延遲＋50ms 抖動）、`stress-guide`（4 教室 × 120 輕量 WS 學生壓測指引）與 `all-guide`。
-- 本地實際執行 `bash scripts/verify-network-resilience.sh local`：adapter 7 tests＋preflight 4 tests（11 passed）、`pnpm check:env-contract` 通過；其餘 Linux iptables／tc netem／4×120 實機壓測**未在本機 macOS 執行**，腳本只提供可重跑指令與驗收指引，未宣稱已驗。
+- 本地實際執行 `bash scripts/verify-network-resilience.sh --mode local`：adapter 7 tests＋preflight 4 tests（11 passed）、`pnpm check:env-contract` 通過；其餘 Linux iptables／tc netem／4×120 實機壓測**未在本機 macOS 執行**，腳本只提供可重跑指令與驗收指引，未宣稱已驗。
 
 ### 本地全量閘門
 - `pnpm check:licenses`：通過（942 packages）。
@@ -67,7 +67,30 @@
 - Playwright 全量 E2E：**25 passed（3.2m）**，既有 24 項零回歸＋新增 Wave 2 10 秒斷網 E2E 通過。E2E 過程重拍既有截圖，已以 `git restore docs/design` 還原，不納入本次變更。
 - E2E 實作備註：Chromium CDP `Network.emulateNetworkConditions` 的離線模擬不會主動關閉已建立的 WebSocket，因此測試在 CDP 離線期間關閉頁面追蹤到的 WebSocket 以模擬網路中斷，後續自動重連嘗試仍被 CDP 離線條件阻擋，復網後才重新連線成功；教材、作答草稿與教師端送達皆已驗證。
 
+## t1 總驗收回饋收口（PR #139 第二輪）
+
+1. **P0 Compose 傳遞與埠映射安全**
+   - `deploy/self-hosted/docker-compose.yml` 的 `api.environment` 新增 `LIVEKIT_TURN_TLS_PORT: ${LIVEKIT_TURN_TLS_PORT:-0}`，讓 API 能如實回傳 `turnTlsEnabled`。
+   - `livekit.ports` 的 TURN/TLS 對外映射改用獨立變數 `LIVEKIT_TURN_TLS_HOST_PORT`（預設 5349）：`${LIVEKIT_TURN_TLS_HOST_PORT:-5349}:${LIVEKIT_TURN_TLS_HOST_PORT:-5349}/tcp`，不再引用 `LIVEKIT_TURN_TLS_PORT`；`.env.self-hosted.example`、`deploy/self-hosted/README.md` 同步補變數與 443 模式說明。
+   - `scripts/check-env-contract.mjs` 將 `LIVEKIT_TURN_TLS_PORT` 加入 api required keys、`LIVEKIT_TURN_TLS_HOST_PORT` 加入 required keys，新增 `liveKitTurnTlsPortMapping()` 並檢查 api 服務確實接收 `LIVEKIT_TURN_TLS_PORT`；`scripts/check-env-contract.test.mjs` 補 api 與埠映射安全斷言。
+   - 已實測 `LIVEKIT_TURN_TLS_PORT=0` 時 `docker compose --env-file ... -f deploy/self-hosted/docker-compose.yml config` exit 0，api 環境收到 `LIVEKIT_TURN_TLS_PORT: "0"`，映射仍為 5349:5349，無 `0:0/tcp`。
+2. **P0 一鍵重連換發新鮮 token 並保留最新狀態**
+   - `ClassroomMediaPort.reconnect(overrides?: Partial<MediaJoinOptions>)` 與 `LiveKitMediaAdapter.reconnect(overrides?)` 支援覆寫合併至 `lastJoinOptions`。
+   - `useClassroomMedia.reconnect()` 先呼叫 `requestToken()` 換發新鮮 LiveKit JWT，更新 `ticketRef` 與 `ticketTurnTlsEnabled`，再帶入目前最新 `micEnabled`、`cameraEnabled`、`activeDevices`、`degradeMode`、`receiveVideo` 呼叫 `adapter.reconnect(...)`。
+   - 補單元測試：adapter reconnect 覆寫合併；`media-room-panel.test.tsx` 驗證一鍵重連會再次呼叫 `getLiveKitToken`、新房間使用 fresh token，且保留最新麥克風／鏡頭開關與裝置切換（cam-2）。
+3. **P1 預檢區切換麥克風即時重接音量計**
+   - `PreJoinLobby` 新增 `streamVersion` state，切換麥克風更新 `streamRef.current` 後遞增，並加入 `startNetworkPreflight` effect 依賴；補 RTL 測試以假 `AudioContext` 驗證切換麥克風會重新建立音量計。
+4. **P1 預檢提示文案白話化**
+   - `evaluateRelay` 文案改為「校園網路穿透已就緒」／「目前為標準連線（部分受限校網可能需網管協助）」；同步更新 `network-preflight.test.ts` 與 `media-room-panel.test.tsx` 斷言。
+
+### 第二輪驗證結果
+- `pnpm check:licenses`、`pnpm check:zh-hant`、`pnpm check:env-contract`、`pnpm test:env-contract`、`pnpm typecheck`、`pnpm lint`：通過。
+- `pnpm test --force`：contracts 68、db 21、api 170、realtime 36（2 skip）、worker 60、web 303（40 檔，新增 adapter 1＋panel 2）、whiteboard-sync 8、ui 3、offline-sync 6，全通過。
+- `pnpm --filter @comclass/web build`：成功（vite build 完成）。
+- `bash scripts/verify-network-resilience.sh --mode local`：adapter 8＋preflight 4 tests（12 passed）、`check:env-contract` 通過；腳本已支援 `--mode <mode>` 與舊位置參數。
+- 全量 Playwright E2E：**25 passed（3.3m）**（既有 24 項＋Wave 2 斷網 E2E 全過）；E2E 重拍截圖已以 `git restore docs/design` 還原。
+
 ## PR 與後續
-- 已完成 DCO commit（`383f546`）並推送分支 `feat/wave2-network-resilience`，開立 PR #139（https://github.com/kaecer68/comclass/pull/139）。
-- 等待 GitHub CI 3/3 綠後回報 t1；依指示**先不合併、不部署 Mac Mini**。
+- 已完成 DCO commit（`383f546`、`adac4c5`）並推送分支 `feat/wave2-network-resilience`，開立 PR #139（https://github.com/kaecer68/comclass/pull/139）。
+- 第二輪 t1 收口修正已提交並推送 PR #139，等待 GitHub CI 3/3 綠再回報 t1；依指示**先不合併、不部署 Mac Mini**。
 - Linux iptables／tc netem／4 教室 × 120 壓測屬 Linux 測試環境項目，本輪未實跑；不宣稱已驗。

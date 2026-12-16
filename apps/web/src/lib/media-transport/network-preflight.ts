@@ -102,14 +102,14 @@ export function evaluateRelay(
     return {
       key: 'relay',
       status: 'good',
-      label: '已啟用加密中繼，校園網路較穩定',
+      label: '校園網路穿透已就緒',
       turnTlsEnabled: true,
     };
   }
   return {
     key: 'relay',
     status: 'warn',
-    label: '未啟用加密中繼，部分校園網路可能連不上',
+    label: '目前為標準連線（部分受限校網可能需網管協助）',
     turnTlsEnabled: false,
   };
 }

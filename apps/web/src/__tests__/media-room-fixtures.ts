@@ -12,6 +12,8 @@ export class FakeRoom {
   remoteParticipants = new Map<string, unknown>();
   disconnectCalls = 0;
   connectCalls = 0;
+  connectUrls: string[] = [];
+  connectTokens: string[] = [];
   switchCalls: { kind: string; deviceId: string }[] = [];
   screenShareEnabled = false;
 
@@ -67,8 +69,10 @@ export class FakeRoom {
     for (const handler of this.handlers.get(event) ?? []) handler(...args);
   }
 
-  async connect() {
+  async connect(url?: string, token?: string) {
     this.connectCalls += 1;
+    this.connectUrls.push(url ?? '');
+    this.connectTokens.push(token ?? '');
   }
 
   async switchActiveDevice(kind: string, deviceId: string) {

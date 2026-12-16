@@ -2,7 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MODE="${1:-local}"
+if [[ "${1:-}" == "--mode" ]]; then
+  MODE="${2:-local}"
+else
+  MODE="${1:-local}"
+fi
 IFACE="${IFACE:-eth0}"
 RELAY_START="${LIVEKIT_TURN_RELAY_START:-30000}"
 RELAY_END="${LIVEKIT_TURN_RELAY_END:-30499}"
@@ -10,7 +14,7 @@ TEST_CMD="${TEST_CMD:-}"
 
 usage() {
   cat <<'EOF'
-用法：bash scripts/verify-network-resilience.sh [mode]
+用法：bash scripts/verify-network-resilience.sh [--mode] [mode]
 
 模式：
   local          執行本機可跑的單元測試與 env contract 檢查，並印出 Linux/Docker 指引（預設）

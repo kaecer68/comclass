@@ -82,8 +82,8 @@ export interface ClassroomMediaPort {
   switchDevice(kind: MediaDeviceKind, deviceId: string): Promise<void>;
   refreshDevices(): Promise<void>;
   setDegradeMode(mode: MediaDegradeMode): void;
-  /** 重新連線；保留最後一次加入選項與 joined 狀態，供一鍵重連使用。 */
-  reconnect(): Promise<void>;
+  /** 重新連線；保留最後一次加入選項與 joined 狀態，可帶入最新覆寫欄位。 */
+  reconnect(overrides?: Partial<MediaJoinOptions>): Promise<void>;
   getSnapshot(): MediaTransportSnapshot;
   subscribe(listener: (snapshot: MediaTransportSnapshot) => void): () => void;
   dispose(): void;
