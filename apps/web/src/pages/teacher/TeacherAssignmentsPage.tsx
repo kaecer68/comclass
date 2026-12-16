@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Course } from '@comclass/contracts';
-import { Plus } from 'lucide-react';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
 import { PageTitleCard } from '../../components/ui/Card.js';
 import { AppButton } from '../../components/ui/AppButton.js';
-import { AppIcon } from '../../components/AppIcon.js';
 import { useModuleFlags } from '../../components/ui/ModuleGate.js';
 import { AssignmentListView } from '../../components/assignments/AssignmentListView.js';
 import { CreateAssignmentDrawer } from '../../components/assignments/CreateAssignmentDrawer.js';
@@ -109,7 +107,6 @@ export function TeacherAssignmentsPage() {
           action={
             <AppButton
               variant="primary"
-              icon={<AppIcon icon={Plus} />}
               onClick={() => setDrawerOpen(true)}
             >
               ＋ 指派新作業

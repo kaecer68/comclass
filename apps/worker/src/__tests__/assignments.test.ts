@@ -302,7 +302,13 @@ describe('M8.5-A 作業繳交 Worker：ClamAV、去 EXIF、SHA-256 與退回重�
     expect(rows[0]?.scanResult).toContain('NoSuchKey');
   });
 
-  it('退回訂正重交掃描 ready 後自動切回 submitted 並將未發布成績重置為 ungraded', async () => {
+  it('退回訂正重交掃描 ready 後自動切回 submitted 並保留原 isLate、將未發布成績重置為 ungraded', async () => {
+    await withTenantContext(db, { orgId, userId: null }, async (tx) => {
+      await tx
+        .update(submissions)
+        .set({ isLate: true })
+        .where(eq(submissions.id, returnedSubmissionId));
+    });
     const result = await processSubmissionVersion(db, store, { orgId, versionId: returnedVersion2Id }, scanner);
     expect(result).toBe('ready');
     const subRows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
@@ -312,6 +318,7 @@ describe('M8.5-A 作業繳交 Worker：ClamAV、去 EXIF、SHA-256 與退回重�
     expect(subRows[0]?.currentVersionNo).toBe(2);
     expect(subRows[0]?.returnReason).toBeNull();
     expect(subRows[0]?.returnedAt).toBeNull();
+    expect(subRows[0]?.isLate).toBe(true);
     const v1 = await withTenantContext(db, { orgId, userId: null }, (tx) =>
       tx.select().from(submissionVersions).where(eq(submissionVersions.id, returnedVersionId)),
     );
@@ -399,6 +406,66 @@ describe('M8.5-A 作業繳交 Worker：ClamAV、去 EXIF、SHA-256 與退回重�
     expect(typeof clean.contentSha256).toBe('string');
     expect(virus.scanStatus).toBe('quarantined');
     expect(virus.originalKey).toBeNull();
+  });
+
+  it('P1-1 同時處理多個附件時 JSONB 更新不遺失', async () => {
+    const firstId = randomUUID();
+    const secondId = randomUUID();
+    const firstBytes = Buffer.from('%PDF-1.4\nfirst');
+    const secondBytes = Buffer.from('%PDF-1.4\nsecond');
+    objects.set('quarantine/assignments/multi-first', firstBytes);
+    objects.set('quarantine/assignments/multi-second', secondBytes);
+    await withTenantContext(db, { orgId, userId: teacherId }, async (tx) => {
+      await tx
+        .update(assignments)
+        .set({
+          attachments: [
+            {
+              attachmentId: firstId,
+              name: 'first.pdf',
+              mimeType: 'application/pdf',
+              originalKey: 'quarantine/assignments/multi-first',
+              scanStatus: 'pending',
+              sizeBytes: firstBytes.byteLength,
+            },
+            {
+              attachmentId: secondId,
+              name: 'second.pdf',
+              mimeType: 'application/pdf',
+              originalKey: 'quarantine/assignments/multi-second',
+              scanStatus: 'pending',
+              sizeBytes: secondBytes.byteLength,
+            },
+          ],
+        })
+        .where(eq(assignments.id, assignmentId));
+    });
+    const [firstResult, secondResult] = await Promise.all([
+      processAssignmentAttachment(
+        db,
+        store,
+        { orgId, assignmentId, attachmentId: firstId },
+        scanner,
+      ),
+      processAssignmentAttachment(
+        db,
+        store,
+        { orgId, assignmentId, attachmentId: secondId },
+        scanner,
+      ),
+    ]);
+    expect(firstResult).toBe('ready');
+    expect(secondResult).toBe('ready');
+    const rows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
+      tx.select().from(assignments).where(eq(assignments.id, assignmentId)),
+    );
+    const attachments = rows[0]!.attachments as Array<Record<string, unknown>>;
+    const first = attachments.find((item) => item.attachmentId === firstId)!;
+    const second = attachments.find((item) => item.attachmentId === secondId)!;
+    expect(first.scanStatus).toBe('ready');
+    expect(second.scanStatus).toBe('ready');
+    expect(first.originalKey).toBeNull();
+    expect(second.originalKey).toBeNull();
   });
 
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { StudentPeerReviewAssignment } from '@comclass/contracts';
-import { apiClient, getErrorMessage } from '../../lib/api-client.js';
+import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { formatFileSize } from '../../lib/assignment-labels.js';
 import { AppButton } from '../ui/AppButton.js';
 import { Card } from '../ui/Card.js';
@@ -42,9 +42,34 @@ function PeerReviewTask({ assignment, onCompleted }: PeerReviewTaskProps) {
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(assignment.status === 'completed');
   const [error, setError] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const suggestionId = `peer-review-suggestion-${assignment.id}`;
   const errorId = `peer-review-suggestion-error-${assignment.id}`;
+
+  async function openAnonymousPreview() {
+    if (!assignment.versionId) return;
+    if (previewUrl) {
+      setPreviewOpen(true);
+      return;
+    }
+    const token = getToken();
+    if (!token) return;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const response = await apiClient.getSubmissionVersionDownload(assignment.versionId, token);
+      setPreviewUrl(response.url);
+      setPreviewOpen(true);
+    } catch (caught) {
+      setPreviewError(getErrorMessage(caught));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,6 +116,47 @@ function PeerReviewTask({ assignment, onCompleted }: PeerReviewTaskProps) {
         作品內容（匿名）：{assignment.blindLabel} 的作品（{fileTypeLabel(assignment.versionMimeType)}・
         {formatFileSize(assignment.versionFileSizeBytes)}）
       </p>
+
+      {assignment.versionId ? (
+        <div className="grid min-w-0 gap-2">
+          <div>
+            <AppButton
+              variant="outline"
+              loading={previewLoading}
+              onClick={() => void openAnonymousPreview()}
+            >
+              檢視匿名作品
+            </AppButton>
+          </div>
+          {previewError ? (
+            <p role="alert" className="min-w-0 break-words text-body text-text-primary">
+              {previewError}
+            </p>
+          ) : null}
+          {previewOpen && previewUrl ? (
+            <div className="preview-stage min-w-0">
+              {assignment.versionMimeType?.startsWith('image/') ? (
+                <div className="preview-sheet mx-auto w-full max-w-[420px]">
+                  <img
+                    className="preview-image block w-full rounded-tile"
+                    src={previewUrl}
+                    alt={`${assignment.blindLabel} 的匿名作品`}
+                  />
+                </div>
+              ) : (
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-12 items-center rounded-control px-3 text-body font-semibold text-text-primary underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                >
+                  開啟匿名作品（{fileTypeLabel(assignment.versionMimeType)}）
+                </a>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {completed ? (
         <StatusPill tone="live">

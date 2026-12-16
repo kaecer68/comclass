@@ -69,6 +69,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
   const [maxScore, setMaxScore] = useState(30);
   const [rubric, setRubric] = useState<RubricSnapshot>(() => buildDefaultRubricSnapshot());
   const [showRubricToStudents, setShowRubricToStudents] = useState(true);
+  const [competencyTags, setCompetencyTags] = useState<string[]>([]);
   const [peerReviewEnabled, setPeerReviewEnabled] = useState(false);
   const [peerReviewCount, setPeerReviewCount] = useState(2);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -99,6 +100,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
     setMaxScore(30);
     setRubric(buildDefaultRubricSnapshot());
     setShowRubricToStudents(true);
+    setCompetencyTags([]);
     setPeerReviewEnabled(false);
     setPeerReviewCount(2);
     setErrors({});
@@ -122,6 +124,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
         },
         token,
       );
+      setCompetencyTags(response.draft.competencyTags);
       if (response.mode === 'ai') {
         setTitle(response.draft.suggestedTitle);
         setDescription(response.draft.suggestedDescription);
@@ -224,7 +227,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
             : [],
           ...(unitName ? { unitName } : {}),
           ...(perCourseDueAt && Object.keys(perCourseDueAt).length > 0 ? { perCourseDueAt } : {}),
-          competencyTags: [],
+          competencyTags,
           submissionMode,
           gradingMode,
           maxScore,
@@ -543,7 +546,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
               </div>
               {submissionMode === 'group' ? (
                 <p className="text-body text-text-secondary">
-                  分組會沿用課堂分組；自訂組別與成員可在指派後於作業詳情調整。
+                  分組會沿用課堂分組；自訂組別與成員介面尚未提供，本版僅支援既有分組。
                 </p>
               ) : null}
 

@@ -134,6 +134,7 @@ const ReturnParamsSchema = z.object({
   submissionId: z.string().uuid(),
 });
 const PeerReviewParamsSchema = z.object({ assignId: z.string().uuid() });
+const AllocatePeerReviewsSchema = z.object({ force: z.boolean().optional() });
 const ParentParamsSchema = z.object({ studentId: z.string().uuid() });
 
 function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, message: string): T {
@@ -235,6 +236,8 @@ async function buildStudentAssignmentItem(
   const latest = versions[0] ?? null;
   const published =
     distribution.gradesPublishedAt !== null && grade?.gradingStatus === 'published';
+  const latestVersionDto = latest ? toVersionDto(latest) : null;
+  if (latestVersionDto && !published) latestVersionDto.annotations = [];
   const finalScore =
     published && grade?.finalScore !== null && grade?.finalScore !== undefined
       ? Number(grade.finalScore)
@@ -265,7 +268,7 @@ async function buildStudentAssignmentItem(
     peerReviewEnabled: assignment.peerReviewEnabled,
     finalScore,
     teacherComment,
-    latestVersion: latest ? toVersionDto(latest) : null,
+    latestVersion: latestVersionDto,
   });
 }
 
@@ -379,6 +382,32 @@ async function buildGradebook(
       missingCount: cells.filter((cell) => cell.isMissing).length,
     };
   });
+  const distIds = distRows.map(({ distribution }) => distribution.id);
+  const auditRows = distIds.length
+    ? await tx
+        .select({
+          id: gradeAuditLogs.id,
+          gradeEntryId: gradeAuditLogs.gradeEntryId,
+          beforeScore: gradeAuditLogs.beforeScore,
+          afterScore: gradeAuditLogs.afterScore,
+          reason: gradeAuditLogs.reason,
+          createdAt: gradeAuditLogs.createdAt,
+          studentId: gradeEntries.studentId,
+          actorName: users.displayName,
+        })
+        .from(gradeAuditLogs)
+        .innerJoin(gradeEntries, eq(gradeEntries.id, gradeAuditLogs.gradeEntryId))
+        .innerJoin(users, eq(users.id, gradeAuditLogs.actorId))
+        .where(
+          and(
+            eq(gradeAuditLogs.orgId, auth.orgId),
+            inArray(gradeEntries.distributionId, distIds),
+          ),
+        )
+        .orderBy(desc(gradeAuditLogs.createdAt))
+        .limit(200)
+    : [];
+  const studentNameMap = new Map(students.map((student) => [student.studentId, student.displayName]));
   return CourseGradebookResponseSchema.parse({
     courseId: course.id,
     courseName: course.name,
@@ -386,12 +415,24 @@ async function buildGradebook(
     students: studentRows,
     classAverage: studentRows.length > 0 ? round2(totalScores / studentRows.length) : null,
     submissionRate: totalCells > 0 ? submittedCells / totalCells : 0,
+    auditLogs: auditRows.map((row) => ({
+      id: row.id,
+      gradeEntryId: row.gradeEntryId,
+      studentId: row.studentId,
+      studentName: studentNameMap.get(row.studentId) ?? '學生',
+      beforeScore: row.beforeScore !== null ? Number(row.beforeScore) : null,
+      afterScore: row.afterScore !== null ? Number(row.afterScore) : null,
+      reason: row.reason,
+      actorName: row.actorName,
+      createdAt: row.createdAt.toISOString(),
+    })),
   });
 }
 
 function csvEscape(value: string): string {
-  if (/[",\r\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
-  return value;
+  const neutralized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(neutralized)) return `"${neutralized.replaceAll('"', '""')}"`;
+  return neutralized;
 }
 
 export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentRouteDeps) {
@@ -564,6 +605,27 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       const rubricSnapshot =
         body.rubricSnapshot ??
         (body.gradingMode === 'four_level' ? buildDefaultRubricSnapshot(body.unitName ?? undefined) : null);
+      const sanitizedAttachments = body.attachments.map((attachment) => {
+        const attachmentIdParsed = z.string().uuid().safeParse(attachment.attachmentId);
+        if (!attachmentIdParsed.success) {
+          throw new AppError('VALIDATION_ERROR', '附件 ID 格式錯誤', 400);
+        }
+        const expectedOriginalKey = `quarantine/assignments/attachments/${auth.orgId}/${attachmentIdParsed.data}`;
+        if (attachment.originalKey !== expectedOriginalKey) {
+          throw new AppError('VALIDATION_ERROR', '附件上傳金鑰不合法', 400);
+        }
+        return {
+          ...attachment,
+          attachmentId: attachmentIdParsed.data,
+          originalKey: expectedOriginalKey,
+          scanStatus: 'pending' as const,
+          s3Key: null,
+          contentSha256: null,
+          scannedAt: null,
+          scanResult: null,
+          exifStripped: false,
+        };
+      });
       const inserted = await tx
         .insert(assignments)
         .values({
@@ -573,7 +635,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
           title: body.title,
           unitName: body.unitName ?? null,
           description: body.description,
-          attachments: body.attachments,
+          attachments: sanitizedAttachments,
           competencyTags: body.competencyTags,
           submissionMode: body.submissionMode,
           gradingMode: body.gradingMode,
@@ -585,8 +647,8 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         })
         .returning();
       const assignmentRow = inserted[0]!;
-      for (const attachment of body.attachments) {
-        if (attachment.scanStatus !== 'ready' && attachment.originalKey) {
+      for (const attachment of sanitizedAttachments) {
+        if (attachment.originalKey) {
           pendingAttachmentJobs.push({
             orgId: auth.orgId,
             assignmentId: assignmentRow.id,
@@ -783,14 +845,26 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       const assignmentRows = await tx
         .select()
         .from(assignments)
-        .where(
-          isOrgAdmin(auth)
-            ? eq(assignments.orgId, auth.orgId)
-            : and(eq(assignments.orgId, auth.orgId), eq(assignments.teacherId, auth.sub)),
-        )
+        .where(eq(assignments.orgId, auth.orgId))
         .orderBy(desc(assignments.createdAt));
       const courseRows = await tx.select().from(courses).where(eq(courses.orgId, auth.orgId));
       const courseNameMap = new Map(courseRows.map((course) => [course.id, course.name]));
+      const taughtCourseIds = new Set<string>();
+      if (!isOrgAdmin(auth)) {
+        for (const course of courseRows) {
+          if (course.createdBy === auth.sub) taughtCourseIds.add(course.id);
+        }
+        const teachingRows = await tx
+          .select({ courseId: courseEnrollments.courseId })
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.userId, auth.sub),
+              inArray(courseEnrollments.courseRole, ['teacher', 'co_teacher']),
+            ),
+          );
+        for (const row of teachingRows) taughtCourseIds.add(row.courseId);
+      }
       const result = [];
       for (const assignment of assignmentRows) {
         const distRows = await tx
@@ -798,10 +872,13 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
           .from(assignmentDistributions)
           .where(eq(assignmentDistributions.assignmentId, assignment.id))
           .orderBy(asc(assignmentDistributions.dueAt));
-        const filtered = courseId
-          ? distRows.filter((distribution) => distribution.courseId === courseId)
-          : distRows;
-        if (courseId && filtered.length === 0) continue;
+        const filtered = distRows.filter((distribution) => {
+          if (courseId && distribution.courseId !== courseId) return false;
+          if (isOrgAdmin(auth)) return true;
+          if (assignment.teacherId === auth.sub) return true;
+          return taughtCourseIds.has(distribution.courseId);
+        });
+        if (filtered.length === 0) continue;
         const distributionSummaries = [];
         for (const distribution of filtered) {
           const data = await getDistributionRowsWithSubmissions(tx, distribution.id);
@@ -904,6 +981,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         distribution: toDistributionDto(data.distribution, data.course.name),
         assignment: assignmentDto,
         filterCounts,
+        draftCount: rows.filter((row) => row.gradingStatus === 'draft').length,
         rows,
         groups: data.groups.map((item) => ({
           id: item.group.id,
@@ -937,9 +1015,6 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       await requireStudentEnrolled(tx, auth, course.id);
       const now = new Date();
       const isLate = now.getTime() > distribution.dueAt.getTime();
-      if (isLate && !distribution.allowLate) {
-        throw new AppError('FORBIDDEN', '已超過截止時間且不允許遲交', 403);
-      }
       let studentId: string | null = null;
       let groupId: string | null = null;
       if (assignment.submissionMode === 'individual') {
@@ -960,6 +1035,10 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
               : eq(submissions.groupId, groupId!),
           ),
         );
+      const returnedResubmission = existingSubs[0]?.status === 'returned';
+      if (isLate && !distribution.allowLate && !returnedResubmission) {
+        throw new AppError('FORBIDDEN', '已超過截止時間且不允許遲交', 403);
+      }
       let submission = existingSubs[0] ?? null;
       let isNew = false;
       if (!submission) {
@@ -1140,10 +1219,14 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         fileName: peerAssignment
           ? anonymizeFileName(version.fileName, peerAssignment.blindLabel)
           : version.fileName,
+        isPeer: Boolean(peerAssignment),
       };
     });
     const media = requireMedia(deps.media);
-    const url = await media.createDownload(access.s3Key);
+    const url = await media.createDownload(
+      access.s3Key,
+      access.isPeer ? access.fileName : undefined,
+    );
     return reply.send(
       SubmissionDownloadResponseSchema.parse({
         url,
@@ -1340,6 +1423,19 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       const { distribution, assignment } = await requireTeacherDistribution(tx, auth, params.distId);
       let studentIds: string[] = [];
       if (body.targetType === 'student') {
+        const enrolled = await tx
+          .select({ id: courseEnrollments.id })
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.courseId, distribution.courseId),
+              eq(courseEnrollments.userId, body.targetId),
+              eq(courseEnrollments.courseRole, 'student'),
+            ),
+          );
+        if (!enrolled[0]) {
+          throw new AppError('FORBIDDEN', '學生不在本班在籍名單中', 403);
+        }
         studentIds = [body.targetId];
       } else {
         const groupRows = await tx
@@ -1360,13 +1456,22 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         throw new AppError('VALIDATION_ERROR', '微調對象不在批改名單中', 400);
       }
       const rubricSnapshot = parseRubricSnapshot(assignment.rubricSnapshot);
+      const maxScore = Number(assignment.maxScore);
       const baseScore = computeBaseScore({
         gradingMode: assignment.gradingMode,
-        maxScore: Number(assignment.maxScore),
+        maxScore,
         rubricSnapshot,
         rubricSelections: body.rubricSelections,
         explicitBaseScore: body.baseScore,
       });
+      if (
+        assignment.gradingMode !== 'none' &&
+        maxScore > 0 &&
+        baseScore !== null &&
+        baseScore > maxScore
+      ) {
+        throw new AppError('VALIDATION_ERROR', `分數不可超過作業滿分 ${maxScore}`, 400);
+      }
       const targetSubmission = await findSubmissionForStudent(tx, {
         distributionId: distribution.id,
         studentId: studentIds[0]!,
@@ -1386,11 +1491,22 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
             ),
           );
         const existing = existingRows[0] ?? null;
+        if (existing?.gradingStatus === 'published') {
+          throw new AppError('CONFLICT', '已發布成績請改用事後修改分數並填寫理由', 409);
+        }
         const adjustment =
           body.memberAdjustments?.[studentId] ??
           (existing ? Number(existing.individualAdjustment) : 0);
         const finalScore =
           baseScore === null ? null : Math.max(0, round2(baseScore + adjustment));
+        if (
+          assignment.gradingMode !== 'none' &&
+          maxScore > 0 &&
+          finalScore !== null &&
+          finalScore > maxScore
+        ) {
+          throw new AppError('VALIDATION_ERROR', `最終分數不可超過作業滿分 ${maxScore}`, 400);
+        }
         let saved: GradeEntryRow;
         if (existing) {
           const updated = await tx
@@ -1640,7 +1756,15 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       const rows = await tx.select().from(gradeEntries).where(eq(gradeEntries.id, params.id));
       const entry = rows[0];
       if (!entry) throw new AppError('NOT_FOUND', '找不到成績紀錄', 404);
-      await requireTeacherDistribution(tx, auth, entry.distributionId);
+      const { assignment } = await requireTeacherDistribution(tx, auth, entry.distributionId);
+      const maxScore = Number(assignment.maxScore);
+      if (
+        assignment.gradingMode !== 'none' &&
+        maxScore > 0 &&
+        body.newFinalScore > maxScore
+      ) {
+        throw new AppError('VALIDATION_ERROR', `分數不可超過作業滿分 ${maxScore}`, 400);
+      }
       const beforeScore = entry.finalScore !== null ? Number(entry.finalScore) : null;
       let baseScore = entry.baseScore !== null ? Number(entry.baseScore) : null;
       let adjustment = 0;
@@ -1704,6 +1828,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
     const params = parseOrThrow(DistParamsSchema, request.params, '派發 ID 格式錯誤');
+    const body = parseOrThrow(AllocatePeerReviewsSchema, request.body ?? {}, '互評配對格式錯誤');
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
       const { distribution, assignment } = await requireTeacherDistribution(tx, auth, params.distId);
       const flags = await readFlags(tx, auth.orgId, distribution.courseId);
@@ -1714,6 +1839,28 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       const valid = await getValidSubmissionsWithReadyVersion(tx, distribution.id);
       if (valid.length < ASSIGNMENT_LIMITS.peerReviewMinSubmissions) {
         throw new AppError('VALIDATION_ERROR', '有效繳交少於 2 份，尚無法配對互評', 400);
+      }
+      const existingAssignments = await tx
+        .select({ id: peerReviewAssignments.id })
+        .from(peerReviewAssignments)
+        .where(eq(peerReviewAssignments.distributionId, distribution.id));
+      if (existingAssignments.length > 0) {
+        const completed = await tx
+          .select({ id: peerReviews.id })
+          .from(peerReviews)
+          .where(
+            inArray(
+              peerReviews.peerReviewAssignmentId,
+              existingAssignments.map((row) => row.id),
+            ),
+          );
+        if (completed.length > 0 && !body.force) {
+          throw new AppError(
+            'CONFLICT',
+            '已有完成的互評，重新配對會清除現有回覆；請確認後以 force=true 重試',
+            409,
+          );
+        }
       }
       await tx
         .delete(peerReviewAssignments)
@@ -2087,7 +2234,11 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         item,
         attachments: parseAttachments(assignment.attachments),
         competencyTags: Array.isArray(assignment.competencyTags) ? assignment.competencyTags : [],
-        versions: versions.map(toVersionDto),
+        versions: versions.map((version) => {
+          const dto = toVersionDto(version);
+          if (!published) dto.annotations = [];
+          return dto;
+        }),
         publishedGrade,
       });
     });

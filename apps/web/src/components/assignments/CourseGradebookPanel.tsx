@@ -47,6 +47,21 @@ export function CourseGradebookPanel({ courseId, courseName }: CourseGradebookPa
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!data) return;
+    const logs = data.auditLogs ?? [];
+    setChanges(
+      logs.map((log) => ({
+        studentName: log.studentName,
+        beforeScore: log.beforeScore,
+        afterScore: log.afterScore ?? 0,
+        reason: log.reason,
+        changedAt: formatDateTime(log.createdAt),
+        actorName: log.actorName,
+      })),
+    );
+  }, [data]);
+
+  useEffect(() => {
     const token = getToken();
     if (!token || !courseId) return;
     let active = true;
@@ -100,16 +115,6 @@ export function CourseGradebookPanel({ courseId, courseName }: CourseGradebookPa
         { gradeEntryId: override.gradeEntryId, newFinalScore: newScore, reason },
         token,
       );
-      setChanges((current) => [
-        {
-          studentName: override.studentName,
-          beforeScore: override.currentScore,
-          afterScore: newScore,
-          reason,
-          changedAt: formatDateTime(new Date().toISOString()),
-        },
-        ...current,
-      ]);
       setOverride(null);
       setReloadToken((value) => value + 1);
     } catch (caught) {

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { assignments } from '@comclass/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import {
-  assignmentDistributions,
   assignmentGroupMembers,
   gradeEntries,
   submissions,
@@ -106,13 +105,6 @@ export async function processSubmissionVersion(
       const submission = subRows[0];
       if (!submission) throw new Error('找不到繳交主表');
 
-      const distRows = await tx
-        .select()
-        .from(assignmentDistributions)
-        .where(eq(assignmentDistributions.id, submission.distributionId));
-      const distribution = distRows[0];
-      if (!distribution) throw new Error('找不到作業派發');
-
       const now = new Date();
       const wasReturned = submission.status === 'returned';
       const advances =
@@ -127,7 +119,7 @@ export async function processSubmissionVersion(
             status: wasReturned ? 'submitted' : submission.status,
             returnReason: wasReturned ? null : submission.returnReason,
             returnedAt: wasReturned ? null : submission.returnedAt,
-            isLate: wasReturned ? now.getTime() > distribution.dueAt.getTime() : submission.isLate,
+            isLate: submission.isLate,
             updatedAt: now,
           })
           .where(eq(submissions.id, submission.id));
@@ -223,7 +215,8 @@ export async function processAssignmentAttachment(
         const rows = await tx
           .select()
           .from(assignments)
-          .where(eq(assignments.id, input.assignmentId));
+          .where(eq(assignments.id, input.assignmentId))
+          .for('update');
         const row = rows[0];
         if (!row) throw new Error('找不到作業');
         const list = Array.isArray(row.attachments)
@@ -252,7 +245,8 @@ export async function processAssignmentAttachment(
         const rows = await tx
           .select()
           .from(assignments)
-          .where(eq(assignments.id, input.assignmentId));
+          .where(eq(assignments.id, input.assignmentId))
+          .for('update');
         const row = rows[0];
         if (!row) return;
         const list = Array.isArray(row.attachments)
@@ -297,7 +291,8 @@ export async function processAssignmentAttachment(
       const rows = await tx
         .select()
         .from(assignments)
-        .where(eq(assignments.id, input.assignmentId));
+        .where(eq(assignments.id, input.assignmentId))
+        .for('update');
       const row = rows[0];
       if (!row) return;
       const list = Array.isArray(row.attachments)
@@ -331,7 +326,8 @@ export async function processAssignmentAttachment(
       const rows = await tx
         .select()
         .from(assignments)
-        .where(eq(assignments.id, input.assignmentId));
+        .where(eq(assignments.id, input.assignmentId))
+        .for('update');
       const row = rows[0];
       if (!row) return;
       const list = Array.isArray(row.attachments)

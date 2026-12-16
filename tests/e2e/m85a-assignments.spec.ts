@@ -511,6 +511,7 @@ test.describe('M8.5-A 作業、評分規準、雙盲互評與成績冊', () => {
       await overrideDialog.locator('#override-reason').fill('重新核對後修正');
       await overrideDialog.getByRole('button', { name: '儲存修改' }).click();
       await expect(teacherPage.getByText('28 / 30').first()).toBeVisible();
+      await expect(teacherPage.getByText(/修改者：林老師/).first()).toBeVisible();
 
       // 6) 學生端：退回原因、匿名互評、訂正重交、發布前隱私
       studentContext = await newAuthedContext(browser, studentUsers[0]!.token);
@@ -522,8 +523,11 @@ test.describe('M8.5-A 作業、評分規準、雙盲互評與成績冊', () => {
       await expect(studentPage.getByText('請補上結論').first()).toBeVisible();
       await expect(studentPage.getByText('檔案已安全上傳 ✓').first()).toBeVisible();
       await expect(studentPage.getByText(/雙盲同儕互評｜作品 #/).first()).toBeVisible();
+      await studentPage.getByRole('button', { name: '檢視匿名作品' }).first().click();
+      await expect(studentPage.getByRole('link', { name: '開啟匿名作品（PDF）' }).first()).toBeVisible();
       await expect(studentPage.getByText('學生3')).toHaveCount(0);
       await expect(studentPage.getByText('老師已發布回饋')).toHaveCount(0);
+      await expect(studentPage.locator('.annotation-pin')).toHaveCount(0);
       const studentTextBefore = await studentPage.locator('body').innerText();
       expect(studentTextBefore).not.toMatch(FORBIDDEN_UI);
       expect(studentTextBefore).not.toContain('aiPregradeDraft');
@@ -592,7 +596,7 @@ test.describe('M8.5-A 作業、評分規準、雙盲互評與成績冊', () => {
             'criterion-understanding': { levelKey: 'proficient', score: 3 },
             'criterion-application': { levelKey: 'proficient', score: 3 },
           },
-          baseScore: 90,
+          baseScore: 27,
           teacherComment: '訂正後很棒',
           memberAdjustments: {},
         },

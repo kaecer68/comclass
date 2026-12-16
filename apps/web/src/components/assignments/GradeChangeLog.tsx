@@ -4,6 +4,7 @@ export interface GradeChangeEntry {
   afterScore: number;
   reason: string;
   changedAt: string;
+  actorName?: string;
 }
 
 /** 成績修改紀錄（不得出現「稽核」字眼）。 */
@@ -28,7 +29,10 @@ export function GradeChangeLog({ entries }: { entries: GradeChangeEntry[] }) {
             <p className="min-w-0 break-words text-body text-text-primary">
               {entry.studentName}：{entry.beforeScore ?? '未評分'} → {entry.afterScore}（{entry.reason}）
             </p>
-            <p className="text-meta text-text-secondary">{entry.changedAt}</p>
+            <p className="text-meta text-text-secondary">
+              {entry.changedAt}
+              {entry.actorName ? `・修改者：${entry.actorName}` : ''}
+            </p>
           </li>
         ))}
       </ul>

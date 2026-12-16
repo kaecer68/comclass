@@ -395,6 +395,7 @@ export const TeacherDistributionDetailSchema = z.object({
   distribution: AssignmentDistributionSchema,
   assignment: AssignmentSchema,
   filterCounts: AssignmentFilterCountsSchema,
+  draftCount: z.number().int().nonnegative(),
   rows: z.array(TeacherGradeRowSchema),
   groups: z.array(
     z.object({
@@ -494,6 +495,19 @@ export const CourseGradebookResponseSchema = z.object({
   students: z.array(GradebookStudentRowSchema),
   classAverage: z.number().nullable(),
   submissionRate: z.number().min(0).max(1),
+  auditLogs: z.array(
+    z.object({
+      id: z.string().uuid(),
+      gradeEntryId: z.string().uuid(),
+      studentId: z.string().uuid(),
+      studentName: z.string(),
+      beforeScore: z.number().nullable(),
+      afterScore: z.number().nullable(),
+      reason: z.string(),
+      actorName: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
 });
 export type CourseGradebookResponse = z.infer<typeof CourseGradebookResponseSchema>;
 

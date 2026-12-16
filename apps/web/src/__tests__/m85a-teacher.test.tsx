@@ -116,6 +116,7 @@ interface ServerOptions {
   groupMode?: boolean;
   aiMode?: 'ai' | 'fallback';
   peerSummary?: unknown;
+  draftCount?: number;
 }
 
 function createServer(options: ServerOptions = {}) {
@@ -285,6 +286,7 @@ function createServer(options: ServerOptions = {}) {
         distribution,
         assignment,
         filterCounts: counts,
+        draftCount: options.draftCount ?? 0,
         rows,
         groups: groupMode
           ? [{ id: 'g-1', name: '第 2 組', representativeId: 'stu-1', memberIds: ['stu-1', 'stu-2'] }]
@@ -388,6 +390,19 @@ function createServer(options: ServerOptions = {}) {
         ],
         classAverage: 12.5,
         submissionRate: 0.5,
+        auditLogs: [
+          {
+            id: 'gal-1',
+            gradeEntryId: 'ge-1',
+            studentId: 'stu-1',
+            studentName: '王小明',
+            beforeScore: 25,
+            afterScore: 28,
+            reason: '重新核對答案後修正',
+            actorName: '林老師',
+            createdAt: '2026-12-15T04:00:00.000Z',
+          },
+        ],
       });
     }
     if (path === '/api/v1/teacher/courses/c-1/gradebook.csv') {
@@ -632,6 +647,8 @@ describe('M8.5-A 教師端作業與評量', () => {
       screen.getByRole('button', { name: '匯出校務系統試算表' }),
     ).toBeInTheDocument();
     expect(screen.getByText('成績修改紀錄')).toBeInTheDocument();
+    expect(await screen.findByText(/修改者：林老師/)).toBeInTheDocument();
+    expect(screen.getByText(/王小明：25 → 28/)).toBeInTheDocument();
   });
 
   it('同儕互評監控顯示離群警示並可排除', async () => {
@@ -668,4 +685,79 @@ describe('M8.5-A 教師端作業與評量', () => {
     await screen.findByText('潮間帶觀察紀錄');
     expectNoForbiddenTerms();
   });
+  it('P1-6 指派新作業保留 AI 草擬的課綱標籤、分組文案誠實且 CTA 不重複加號圖示', async () => {
+    setToken('teacher-token');
+    const server = createServer();
+    vi.stubGlobal('fetch', server.fetchMock);
+
+    render(withAuth('teacher', <TeacherAssignmentsPage />));
+    await screen.findByText('潮間帶觀察紀錄');
+    const cta = screen.getByRole('button', { name: '＋ 指派新作業' });
+    expect(cta.querySelector('svg')).toBeNull();
+
+    fireEvent.click(cta);
+    const dialog = await screen.findByRole('dialog', { name: '指派新作業' });
+    const scope = within(dialog);
+    fireEvent.click(scope.getByLabelText('高一甲'));
+    fireEvent.change(scope.getByLabelText('截止時間'), {
+      target: { value: '2026-12-20T10:00' },
+    });
+    fireEvent.click(scope.getByRole('button', { name: '進階設定' }));
+    fireEvent.click(scope.getByRole('radio', { name: '分組' }));
+    expect(
+      scope.getByText('分組會沿用課堂分組；自訂組別與成員介面尚未提供，本版僅支援既有分組。'),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      scope.getByRole('button', { name: 'AI 依 108 課綱幫我草擬任務與評分規準' }),
+    );
+    await screen.findByDisplayValue('AI 草擬：海岸生態觀察');
+    fireEvent.click(scope.getByRole('button', { name: '指派作業' }));
+    await waitFor(() =>
+      expect(
+        server.calls.some((call) => call.method === 'POST' && call.path === '/api/v1/assignments'),
+      ).toBe(true),
+    );
+    const createCall = server.calls.find(
+      (call) => call.method === 'POST' && call.path === '/api/v1/assignments',
+    );
+    expect((createCall?.body as { competencyTags?: string[] }).competencyTags).toEqual(['生態']);
+  });
+
+  it('P1-6 草稿份數由 API draftCount 提供，不以前端列數自算', async () => {
+    setToken('teacher-token');
+    const server = createServer({ draftCount: 2 });
+    vi.stubGlobal('fetch', server.fetchMock);
+
+    render(withAuth('teacher', <TeacherAssignmentsPage />));
+    await screen.findByText('潮間帶觀察紀錄');
+    expect(await screen.findByText('草稿未曝光（2 份待發布）')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '統一發布已批改成績（2 份）' }),
+    ).toBeInTheDocument();
+  });
+
+  it('P1-6 切換學生前若有未儲存標記會跳出提示', async () => {
+    setToken('teacher-token');
+    const server = createServer();
+    vi.stubGlobal('fetch', server.fetchMock);
+
+    render(withAuth('teacher', <TeacherAssignmentsPage />));
+    await screen.findByText('潮間帶觀察紀錄');
+    await screen.findByRole('group', { name: '批改狀態篩選' });
+    fireEvent.click(screen.getByRole('button', { name: /^全部（/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '向右旋轉 90 度' }));
+    const select = screen.getByLabelText('選擇批改學生') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'stu-2' } });
+
+    const dialog = await screen.findByRole('dialog', { name: '尚有未儲存的標記' });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: '留在本頁' }));
+    expect(select.value).toBe('stu-1');
+
+    fireEvent.change(select, { target: { value: 'stu-2' } });
+    const dialogAgain = await screen.findByRole('dialog', { name: '尚有未儲存的標記' });
+    fireEvent.click(within(dialogAgain).getByRole('button', { name: '不儲存並切換' }));
+    await waitFor(() => expect(select.value).toBe('stu-2'));
+  });
+
 });

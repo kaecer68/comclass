@@ -257,6 +257,13 @@ function createServer(options: ServerOptions = {}) {
     if (/^\/api\/v1\/student\/distributions\/[^/]+\/peer-reviews$/.test(path)) {
       return json(peerReviews);
     }
+    if (/^\/api\/v1\/submission-versions\/[^/]+\/download$/.test(path)) {
+      return json({
+        url: 'https://s3.example.com/signed-download?X-Amz-Signature=1',
+        expiresInSeconds: 300,
+        fileName: '匿名作品.pdf',
+      });
+    }
     if (/^\/api\/v1\/student\/peer-reviews\/[^/]+$/.test(path)) {
       return json({
         id: 'peer-review-1',
@@ -539,4 +546,66 @@ describe('M8.5-A 學生端作業', () => {
       expect(text, `學生端不得出現教師控制項「${teacherOnly}」`).not.toContain(teacherOnly);
     }
   });
+  it('P1-5 互評可匿名檢視作品，圖片以匿名代號呈現且下載檔名匿名', async () => {
+    setToken('student-token');
+    const server = createServer({});
+    vi.stubGlobal('fetch', server.fetchMock);
+
+    renderDetailPage();
+
+    expect(await screen.findByText('雙盲同儕互評｜作品 #A1')).toBeInTheDocument();
+    const pdfTask = screen.getByText('雙盲同儕互評｜作品 #A1').closest('article') as HTMLElement;
+    fireEvent.click(within(pdfTask).getByRole('button', { name: '檢視匿名作品' }));
+    expect(
+      await within(pdfTask).findByRole('link', { name: '開啟匿名作品（PDF）' }),
+    ).toBeInTheDocument();
+    expect(server.calls).toContain('GET /api/v1/submission-versions/version-peer-1/download');
+
+    const imageTask = screen.getByText('雙盲同儕互評｜作品 #A4').closest('article') as HTMLElement;
+    fireEvent.click(within(imageTask).getByRole('button', { name: '檢視匿名作品' }));
+    const image = await within(imageTask).findByAltText('作品 #A4 的匿名作品');
+    expect(image).toHaveAttribute('src', expect.stringContaining('signed-download'));
+    expect(server.calls).toContain('GET /api/v1/submission-versions/version-peer-2/download');
+    expect(document.body.textContent ?? '').not.toContain('王小明');
+  });
+
+  it('P1-5 已發布回饋會載入作品原圖並疊加唯讀紅圈', async () => {
+    setToken('student-token');
+    const imageVersion = makeVersion({
+      id: 'version-image',
+      mimeType: 'image/jpeg',
+      rotationDeg: 90,
+      annotations: [{ id: 'pin-1', xPct: 12.5, yPct: 88.25, text: '這裡要補充' }],
+    });
+    const server = createServer({
+      detail: {
+        item: publishedItem,
+        attachments: [],
+        competencyTags: [],
+        versions: [imageVersion],
+        publishedGrade: {
+          rubricSelections: { 'criterion-design': { levelKey: 'excellent', score: 27 } },
+          baseScore: 27,
+          individualAdjustment: 0,
+          finalScore: 27,
+          teacherComment: '你的觀察紀錄很仔細。',
+          gradedAt: '2026-12-15T03:00:00.000Z',
+        },
+      },
+    });
+    vi.stubGlobal('fetch', server.fetchMock);
+
+    const { container } = renderDetailPage('dist-4');
+    expect(await screen.findByAltText('已發布作品原圖')).toBeInTheDocument();
+    expect(server.calls).toContain('GET /api/v1/submission-versions/version-image/download');
+    const sheet = container.querySelector('.preview-sheet') as HTMLElement;
+    expect(sheet.style.transform).toContain('rotate(90deg)');
+    const pin = container.querySelector('.annotation-pin') as HTMLElement;
+    expect(pin).not.toBeNull();
+    expect(pin.closest('.preview-sheet')).not.toBeNull();
+    expect(pin.style.left).toBe('12.5%');
+    expect(pin.style.top).toBe('88.25%');
+    expect(screen.getByTitle('這裡要補充')).toBeInTheDocument();
+  });
+
 });

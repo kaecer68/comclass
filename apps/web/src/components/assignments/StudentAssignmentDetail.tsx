@@ -162,6 +162,8 @@ export function StudentAssignmentDetail({ detail, onRefresh }: StudentAssignment
             maxScore={maxScore}
             annotations={gradedVersion?.annotations ?? []}
             rotationDeg={gradedVersion?.rotationDeg ?? 0}
+            versionId={gradedVersion?.id ?? null}
+            versionMimeType={gradedVersion?.mimeType ?? null}
           />
         </Card>
       ) : null}

@@ -716,17 +716,21 @@ export async function getDistributionRowsWithSubmissions(
     for (const studentId of memberIds) groupByStudent.set(studentId, group.id);
     return { group, memberIds };
   });
+  const versionsBySubmission = new Map<string, VersionRow[]>();
+  for (const sub of subRows) {
+    versionsBySubmission.set(sub.id, await getVersionsForSubmission(tx, sub.id));
+  }
   const submissionsByStudent = new Map<string, SubmissionRow>();
   for (const student of students) {
     const groupId = groupByStudent.get(student.studentId);
     const sub =
       subRows.find((item) => item.studentId === student.studentId) ??
       (groupId ? subRows.find((item) => item.groupId === groupId) : undefined);
-    if (sub) submissionsByStudent.set(student.studentId, sub);
-  }
-  const versionsBySubmission = new Map<string, VersionRow[]>();
-  for (const sub of subRows) {
-    versionsBySubmission.set(sub.id, await getVersionsForSubmission(tx, sub.id));
+    if (!sub) continue;
+    const versions = versionsBySubmission.get(sub.id) ?? [];
+    if (versions.some((version) => version.scanStatus === 'ready')) {
+      submissionsByStudent.set(student.studentId, sub);
+    }
   }
   return {
     distribution,

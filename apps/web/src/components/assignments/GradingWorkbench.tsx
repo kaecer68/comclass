@@ -22,6 +22,7 @@ import { AiPregradePanel } from './AiPregradePanel.js';
 import { useModuleFlags } from '../ui/ModuleGate.js';
 import { ReturnForCorrectionDialog } from './ReturnForCorrectionDialog.js';
 import { PublishGradesDialog } from './PublishGradesDialog.js';
+import { Modal } from '../ui/Modal.js';
 import { MissingReminderPanel } from './MissingReminderPanel.js';
 import { AppButton } from '../ui/AppButton.js';
 import { AppIcon } from '../AppIcon.js';
@@ -72,6 +73,8 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
   const [zoom, setZoom] = useState(1);
   const [annotations, setAnnotations] = useState<AnnotationPinData[]>([]);
   const [annotating, setAnnotating] = useState(false);
+  const [markupDirty, setMarkupDirty] = useState(false);
+  const [pendingStudentId, setPendingStudentId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savingMarkup, setSavingMarkup] = useState(false);
   const [returning, setReturning] = useState(false);
@@ -131,9 +134,10 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
     setAnnotations(currentRow.latestVersion?.annotations ?? []);
     setZoom(1);
     setAnnotating(false);
+    setMarkupDirty(false);
   }, [currentRow]);
 
-  const draftCount = rows.filter((row) => row.gradingStatus === 'draft').length;
+  const draftCount = detail?.draftCount ?? 0;
   const published = Boolean(detail?.distribution.gradesPublishedAt);
   const criteria = detail?.assignment.rubricSnapshot?.criteria ?? [];
   const maxScore = detail?.assignment.maxScore ?? 30;
@@ -214,12 +218,22 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
         { versionId: currentRow.latestVersion.id, rotationDeg: rotation, annotations },
         token,
       );
+      setMarkupDirty(false);
       toast.show({ title: '已儲存標記', variant: 'success' });
     } catch (caught) {
       toast.show({ title: '儲存標記失敗', description: getErrorMessage(caught), variant: 'error' });
     } finally {
       setSavingMarkup(false);
     }
+  }
+
+  function requestStudentSwitch(studentId: string) {
+    if (currentRow?.studentId === studentId) return;
+    if (markupDirty) {
+      setPendingStudentId(studentId);
+      return;
+    }
+    setCurrentStudentId(studentId);
   }
 
   async function handleReturn(reason: string) {
@@ -361,7 +375,7 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
               }${row.latestVersion ? `（已交 v${row.latestVersion.versionNo}）` : ''}`,
             }))}
             currentStudentId={currentRow?.studentId ?? null}
-            onSelect={setCurrentStudentId}
+            onSelect={requestStudentSwitch}
             currentLabel={currentRow?.studentName ?? ''}
           />
 
@@ -374,11 +388,17 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
                   version={currentRow.latestVersion}
                   versions={currentRow.versions}
                   rotationDeg={rotation}
-                  onRotationChange={setRotation}
+                  onRotationChange={(next) => {
+                    setRotation(next);
+                    setMarkupDirty(true);
+                  }}
                   zoom={zoom}
                   onZoomChange={setZoom}
                   annotations={annotations}
-                  onAnnotationsChange={setAnnotations}
+                  onAnnotationsChange={(next) => {
+                    setAnnotations(next);
+                    setMarkupDirty(true);
+                  }}
                   annotating={annotating}
                   onAnnotatingChange={setAnnotating}
                   isLate={currentRow.isLate}
@@ -532,6 +552,32 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
         onConfirm={(reason) => void handleReturn(reason)}
         submitting={returnSubmitting}
       />
+
+      <Modal
+        open={pendingStudentId !== null}
+        onClose={() => setPendingStudentId(null)}
+        title="尚有未儲存的標記"
+        description="目前作品上的旋轉或紅圈標記尚未儲存，切換學生後將不會保留。"
+        footer={
+          <>
+            <AppButton
+              variant="primary"
+              onClick={() => {
+                if (pendingStudentId) setCurrentStudentId(pendingStudentId);
+                setPendingStudentId(null);
+                setMarkupDirty(false);
+              }}
+            >
+              不儲存並切換
+            </AppButton>
+            <AppButton variant="ghost" onClick={() => setPendingStudentId(null)}>
+              留在本頁
+            </AppButton>
+          </>
+        }
+      >
+        <p className="text-body text-text-primary">請先按「儲存標記與旋轉」，或選擇不儲存並切換。</p>
+      </Modal>
 
       <PublishGradesDialog
         open={publishOpen}

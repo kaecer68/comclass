@@ -1,5 +1,5 @@
 import type { TeacherAssignmentListItem } from '@comclass/contracts';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList } from 'lucide-react';
 import { formatDueAt } from '../../lib/assignment-labels.js';
 import { AppButton } from '../ui/AppButton.js';
 import { AppIcon } from '../AppIcon.js';
@@ -38,7 +38,7 @@ export function AssignmentListView({
         title="尚未指派任何作業"
         description="點右上角「＋ 指派新作業」開始。"
         action={
-          <AppButton variant="primary" icon={<AppIcon icon={Plus} />} onClick={onCreate}>
+          <AppButton variant="primary" onClick={onCreate}>
             ＋ 指派新作業
           </AppButton>
         }

@@ -38,7 +38,7 @@ export interface MediaService {
     attachmentId: string;
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
-  createDownload(key: string): Promise<string>;
+  createDownload(key: string, downloadFileName?: string): Promise<string>;
   putTempObject(input: { key: string; body: Buffer }): Promise<void>;
   getTempObject(key: string): Promise<Buffer>;
   deleteTempObjects(prefix: string): Promise<void>;
@@ -134,10 +134,19 @@ export function createMediaService(input: {
       );
       return { key, uploadUrl, expiresInSeconds };
     },
-    async createDownload(key) {
+    async createDownload(key, downloadFileName) {
+      const safeName = downloadFileName
+        ? downloadFileName.replace(/["\\\r\n]/g, '_')
+        : undefined;
       return getSignedUrl(
         client,
-        new GetObjectCommand({ Bucket: input.bucket, Key: key }),
+        new GetObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ...(safeName
+            ? { ResponseContentDisposition: `attachment; filename="${safeName}"` }
+            : {}),
+        }),
         { expiresIn: 300 },
       );
     },

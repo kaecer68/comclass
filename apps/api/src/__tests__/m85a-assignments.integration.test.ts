@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
   aiAuditEvents,
+  assignmentDistributions,
   assignments,
   auditLogs,
   courseEnrollments,
@@ -48,6 +49,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
   );
   const enqueued: Array<{ orgId: string; versionId: string }> = [];
   const enqueuedAttachments: Array<{ orgId: string; assignmentId: string; attachmentId: string }> = [];
+  const downloadCalls: Array<{ key: string; fileName?: string }> = [];
   const media = {
     async putObject() {},
     async createUpload({ assetId }: { assetId: string }) {
@@ -81,7 +83,8 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
         expiresInSeconds: 300,
       };
     },
-    async createDownload(key: string) {
+    async createDownload(key: string, fileName?: string) {
+      downloadCalls.push({ key, fileName });
       return `https://s3.test/${key}?signed=1`;
     },
     async putTempObject() {},
@@ -361,6 +364,24 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     expect(markup.statusCode).toBe(200);
     expect(markup.json().rotationDeg).toBe(90);
     expect(markup.json().annotations[0].xPct).toBe(12.5);
+    // P0-2：未發布時學生列表與詳情都不得看到教師標記
+    const studentListBeforePublish = await app.inject({
+      method: 'GET',
+      url: '/api/v1/student/assignments',
+      headers: world.students[0]!.headers,
+    });
+    expect(studentListBeforePublish.statusCode).toBe(200);
+    const listItem = studentListBeforePublish
+      .json()
+      .items.find((item: { distributionId: string }) => item.distributionId === distId);
+    expect(listItem.latestVersion.annotations).toEqual([]);
+    const studentDetailBeforePublish = await app.inject({
+      method: 'GET',
+      url: `/api/v1/student/distributions/${distId}`,
+      headers: world.students[0]!.headers,
+    });
+    expect(studentDetailBeforePublish.statusCode).toBe(200);
+    expect(studentDetailBeforePublish.json().versions[0].annotations).toEqual([]);
   });
 
   it('分組批改原子寫入、退回訂正、重交版本、統一發布與學生家長隱私投影', async () => {
@@ -420,16 +441,22 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
           'criterion-application': { levelKey: 'proficient', score: 3 },
           'criterion-reflection': { levelKey: 'proficient', score: 3 },
         },
-        baseScore: 90,
+        baseScore: 27,
         teacherComment: '全組合作良好',
         memberAdjustments: { [world.students[1]!.id]: -1 },
       },
     });
     expect(draft.statusCode).toBe(200);
     expect(draft.json().updatedStudentIds).toHaveLength(2);
+    const detailAfterDraft = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/distributions/${distId}`,
+      headers: world.teacher.headers,
+    });
+    expect(detailAfterDraft.json().draftCount).toBe(2);
     const entries = draft.json().entries as Array<{ studentId: string; finalScore: number }>;
-    expect(entries.find((entry) => entry.studentId === world.students[0]!.id)?.finalScore).toBe(90);
-    expect(entries.find((entry) => entry.studentId === world.students[1]!.id)?.finalScore).toBe(89);
+    expect(entries.find((entry) => entry.studentId === world.students[0]!.id)?.finalScore).toBe(27);
+    expect(entries.find((entry) => entry.studentId === world.students[1]!.id)?.finalScore).toBe(26);
     const returned = await app.inject({
       method: 'POST',
       url: `/api/v1/teacher/distributions/${distId}/submissions/${submissionId}/return`,
@@ -503,7 +530,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
           'criterion-application': { levelKey: 'excellent', score: 4 },
           'criterion-reflection': { levelKey: 'proficient', score: 3 },
         },
-        baseScore: 95,
+        baseScore: 28,
         teacherComment: '訂正後很棒',
         memberAdjustments: { [world.students[1]!.id]: -1 },
       },
@@ -521,7 +548,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
       url: `/api/v1/student/distributions/${distId}`,
       headers: world.students[0]!.headers,
     });
-    expect(studentAfter.json().publishedGrade.finalScore).toBe(95);
+    expect(studentAfter.json().publishedGrade.finalScore).toBe(28);
     expect(studentAfter.json().publishedGrade.teacherComment).toBe('訂正後很棒');
     expect(studentAfter.body).not.toContain('aiPregradeDraft');
     const parentAfter = await app.inject({
@@ -529,10 +556,29 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
       url: `/api/v1/parent/children/${world.students[0]!.id}/assignments`,
       headers: world.parent.headers,
     });
-    expect(parentAfter.json().items[0].finalScore).toBe(95);
+    expect(parentAfter.json().items[0].finalScore).toBe(28);
     expect(parentAfter.json().items[0].teacherComment).toBe('訂正後很棒');
     expect(parentAfter.json().items[0].rubricSelections['criterion-understanding'].levelKey).toBe('excellent');
     expect(parentAfter.body).not.toContain('aiPregradeDraft');
+    // P0-4：已發布成績不可再以草稿端點靜默改分
+    const draftAfterPublish = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/grades/draft`,
+      headers: world.teacher.headers,
+      payload: {
+        distributionId: distId,
+        targetType: 'student',
+        targetId: world.students[0]!.id,
+        rubricSelections: {
+          'criterion-understanding': { levelKey: 'excellent', score: 4 },
+          'criterion-application': { levelKey: 'excellent', score: 4 },
+          'criterion-reflection': { levelKey: 'excellent', score: 4 },
+        },
+        baseScore: 30,
+        teacherComment: '靜默改分',
+      },
+    });
+    expect(draftAfterPublish.statusCode).toBe(409);
   });
 
   it('成績冊全班 LEFT JOIN 含未交生、CSV BOM 與事後改分雙寫稽核', async () => {
@@ -566,7 +612,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
           'criterion-application': { levelKey: 'proficient', score: 3 },
           'criterion-reflection': { levelKey: 'proficient', score: 3 },
         },
-        baseScore: 85,
+        baseScore: 25,
         teacherComment: '不錯',
       },
     });
@@ -599,17 +645,42 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
       method: 'PATCH',
       url: `/api/v1/teacher/grade-entries/${gradeEntryId}/override`,
       headers: world.teacher.headers,
-      payload: { gradeEntryId, newFinalScore: 88, reason: '改' },
+      payload: { gradeEntryId, newFinalScore: 28, reason: '改' },
     });
     expect(badOverride.statusCode).toBe(400);
+    const overMaxOverride = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/teacher/grade-entries/${gradeEntryId}/override`,
+      headers: world.teacher.headers,
+      payload: { gradeEntryId, newFinalScore: 31, reason: '超過滿分' },
+    });
+    expect(overMaxOverride.statusCode).toBe(400);
     const override = await app.inject({
       method: 'PATCH',
       url: `/api/v1/teacher/grade-entries/${gradeEntryId}/override`,
       headers: world.teacher.headers,
-      payload: { gradeEntryId, newFinalScore: 88, reason: '重新核對答案後修正' },
+      payload: { gradeEntryId, newFinalScore: 28, reason: '重新核對答案後修正' },
     });
     expect(override.statusCode).toBe(200);
-    expect(override.json().finalScore).toBe(88);
+    expect(override.json().finalScore).toBe(28);
+    const gradebookAfterOverride = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/courses/${world.course.id}/gradebook`,
+      headers: world.teacher.headers,
+    });
+    expect(gradebookAfterOverride.statusCode).toBe(200);
+    const auditLogsDto = gradebookAfterOverride.json().auditLogs as Array<{
+      studentName: string;
+      beforeScore: number | null;
+      afterScore: number | null;
+      reason: string;
+      actorName: string;
+    }>;
+    expect(auditLogsDto[0]?.studentName).toBe('學生1');
+    expect(auditLogsDto[0]?.beforeScore).toBe(25);
+    expect(auditLogsDto[0]?.afterScore).toBe(28);
+    expect(auditLogsDto[0]?.reason).toContain('重新核對');
+    expect(auditLogsDto[0]?.actorName).toBe('林老師');
     const audits = await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, async (tx) => {
       const gradeAudit = await tx.select().from(gradeAuditLogs).where(eq(gradeAuditLogs.gradeEntryId, gradeEntryId));
       const systemAudit = await tx
@@ -858,6 +929,24 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     });
     expect(submit.statusCode).toBe(200);
     expect(submit.json().isOutlierFlagged).toBe(true);
+    // P1-5：互評者可匿名檢視作品，下載檔名改為匿名代號且不帶作者資訊
+    const peerDownload = await app.inject({
+      method: 'GET',
+      url: `/api/v1/submission-versions/${firstAssign.versionId}/download`,
+      headers: world.students[0]!.headers,
+    });
+    const anonymizedFileName = `${firstAssign.blindLabel.replace(/[^\p{L}\p{N}#-]+/gu, '_')}.pdf`;
+    expect(peerDownload.statusCode).toBe(200);
+    expect(peerDownload.json().fileName).toBe(anonymizedFileName);
+    expect(peerDownload.json().fileName).not.toContain(world.students[1]!.id);
+    expect(downloadCalls[downloadCalls.length - 1]?.fileName).toBe(anonymizedFileName);
+    // P1-4：已有完成互評時，重新配對預設 409；force: true 才允許
+    const allocateAgain = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/peer-reviews/allocate`,
+      headers: world.teacher.headers,
+    });
+    expect(allocateAgain.statusCode).toBe(409);
     const summary = await app.inject({
       method: 'GET',
       url: `/api/v1/teacher/distributions/${distId}/peer-reviews/summary`,
@@ -874,6 +963,13 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     });
     expect(exclude.statusCode).toBe(200);
     expect(exclude.json().isExcluded).toBe(true);
+    const allocateForced = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/peer-reviews/allocate`,
+      headers: world.teacher.headers,
+      payload: { force: true },
+    });
+    expect(allocateForced.statusCode).toBe(200);
     // <5 人遮蔽：2 人課程
     const small = await setupWorld('G', 2);
     const flagsG = await app.inject({
@@ -1022,4 +1118,275 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     });
     expect(portfolioBlocked.statusCode).toBe(404);
   });
+  it('P0-1 附件偽造掃描欄位或跨租戶金鑰被拒，合法附件強制 pending/null', async () => {
+    const world = await setupWorld('K', 1);
+    const otherOrg = await registerOrg('K2');
+    const dueAt = new Date(Date.now() + 86400000).toISOString();
+    const forgedId = randomUUID();
+    const forged = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assignments',
+      headers: world.teacher.headers,
+      payload: {
+        title: '偽造附件',
+        courseIds: [world.course.id],
+        dueAt,
+        description: '不應成功',
+        attachments: [
+          {
+            attachmentId: forgedId,
+            name: 'evil.pdf',
+            mimeType: 'application/pdf',
+            originalKey: `quarantine/assignments/attachments/${otherOrg.orgId}/${forgedId}`,
+            scanStatus: 'ready',
+            s3Key: `assignments/${otherOrg.orgId}/${forgedId}`,
+            contentSha256: 'a'.repeat(64),
+            scannedAt: new Date().toISOString(),
+            scanResult: 'clean',
+          },
+        ],
+      },
+    });
+    expect(forged.statusCode).toBe(400);
+    const badId = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assignments',
+      headers: world.teacher.headers,
+      payload: {
+        title: '非法 ID',
+        courseIds: [world.course.id],
+        dueAt,
+        description: '不應成功',
+        attachments: [
+          {
+            attachmentId: 'not-a-uuid',
+            name: 'evil.pdf',
+            mimeType: 'application/pdf',
+            originalKey: `quarantine/assignments/attachments/${world.org.orgId}/not-a-uuid`,
+          },
+        ],
+      },
+    });
+    expect(badId.statusCode).toBe(400);
+    const goodId = randomUUID();
+    const created = await createAssignmentViaApi(world.teacher.headers, {
+      title: '合法附件',
+      courseIds: [world.course.id],
+      dueAt,
+      description: '附件必須 pending',
+      attachments: [
+        {
+          attachmentId: goodId,
+          name: 'guide.pdf',
+          mimeType: 'application/pdf',
+          originalKey: `quarantine/assignments/attachments/${world.org.orgId}/${goodId}`,
+          scanStatus: 'ready',
+          s3Key: 'assignments/evil',
+          contentSha256: 'b'.repeat(64),
+          scannedAt: new Date().toISOString(),
+          scanResult: 'clean',
+        },
+      ],
+    });
+    expect(created.attachments[0].scanStatus).toBe('pending');
+    expect(created.attachments[0].s3Key).toBeNull();
+    expect(created.attachments[0].contentSha256).toBeNull();
+    expect(created.attachments[0].scannedAt).toBeNull();
+    expect(created.attachments[0].scanResult).toBeNull();
+    expect(
+      enqueuedAttachments.some(
+        (job) => job.assignmentId === created.id && job.attachmentId === goodId,
+      ),
+    ).toBe(true);
+  });
+
+  it('P0-3 allowLate=false 時退回重交仍可上傳，未交新學生被拒', async () => {
+    const world = await setupWorld('L', 2);
+    const assignment = await createAssignmentViaApi(world.teacher.headers, {
+      title: '逾時作業',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      allowLate: false,
+      description: '不可遲交',
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    const distId = assignment.distributions[0].id as string;
+    const init = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/distributions/${distId}/submissions/init-upload`,
+      headers: world.students[0]!.headers,
+      payload: { fileName: '初版.pdf', mimeType: 'application/pdf', fileSizeBytes: 1024 },
+    });
+    expect(init.statusCode).toBe(201);
+    await markVersionReady(world.org.orgId, init.json().versionId as string);
+    const returned = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/submissions/${init.json().submissionId}/return`,
+      headers: world.teacher.headers,
+      payload: { reason: '請補結論' },
+    });
+    expect(returned.statusCode).toBe(200);
+    await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, async (tx) => {
+      await tx
+        .update(assignmentDistributions)
+        .set({ dueAt: new Date(Date.now() - 3600000) })
+        .where(eq(assignmentDistributions.id, distId));
+    });
+    const resubmit = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/distributions/${distId}/submissions/init-upload`,
+      headers: world.students[0]!.headers,
+      payload: { fileName: '訂正版.pdf', mimeType: 'application/pdf', fileSizeBytes: 1024 },
+    });
+    expect(resubmit.statusCode).toBe(201);
+    const otherStudent = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/distributions/${distId}/submissions/init-upload`,
+      headers: world.students[1]!.headers,
+      payload: { fileName: '遲交.pdf', mimeType: 'application/pdf', fileSizeBytes: 1024 },
+    });
+    expect(otherStudent.statusCode).toBe(403);
+  });
+
+  it('P0-4 grades/draft 拒絕非在籍學生與超過滿分分數', async () => {
+    const world = await setupWorld('M', 1);
+    const outsider = await createUser(world.org.orgId, 'student', '未選課學生');
+    const assignment = await createAssignmentViaApi(world.teacher.headers, {
+      title: '越權測試',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      description: '檢查在籍與滿分',
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    const distId = assignment.distributions[0].id as string;
+    const notEnrolled = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/grades/draft`,
+      headers: world.teacher.headers,
+      payload: {
+        distributionId: distId,
+        targetType: 'student',
+        targetId: outsider.id,
+        rubricSelections: {},
+        baseScore: 10,
+        teacherComment: '不應寫入',
+      },
+    });
+    expect(notEnrolled.statusCode).toBe(403);
+    const overMax = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/distributions/${distId}/grades/draft`,
+      headers: world.teacher.headers,
+      payload: {
+        distributionId: distId,
+        targetType: 'student',
+        targetId: world.students[0]!.id,
+        rubricSelections: {},
+        baseScore: 31,
+        teacherComment: '超過滿分',
+      },
+    });
+    expect(overMax.statusCode).toBe(400);
+  });
+
+  it('P1-2 成績冊 CSV 中和公式開頭字元', async () => {
+    const world = await setupWorld('N', 1);
+    const specialNames = ['=1+1', '+2', '-3', '@4', '\t=5', '\r=6'];
+    const extraIds: string[] = [];
+    for (const name of specialNames) {
+      const student = await createUser(world.org.orgId, 'student', name);
+      extraIds.push(student.id);
+    }
+    await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, async (tx) => {
+      await tx.insert(courseEnrollments).values(
+        extraIds.map((userId) => ({
+          orgId: world.org.orgId,
+          courseId: world.course.id,
+          userId,
+          courseRole: 'student' as const,
+        })),
+      );
+    });
+    await createAssignmentViaApi(world.teacher.headers, {
+      title: 'CSV 安全',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      description: '檢查 CSV',
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    const csv = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/courses/${world.course.id}/gradebook.csv`,
+      headers: world.teacher.headers,
+    });
+    expect(csv.statusCode).toBe(200);
+    for (const name of specialNames) {
+      expect(csv.body).toContain(`'${name}`);
+    }
+  });
+
+  it('P1-3 無 ready 版本不計有效繳交，維持缺交', async () => {
+    const world = await setupWorld('O', 1);
+    const assignment = await createAssignmentViaApi(world.teacher.headers, {
+      title: '掃描中作業',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      description: '檢查 ready 門檻',
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    const distId = assignment.distributions[0].id as string;
+    const init = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/distributions/${distId}/submissions/init-upload`,
+      headers: world.students[0]!.headers,
+      payload: { fileName: '待掃描.pdf', mimeType: 'application/pdf', fileSizeBytes: 1024 },
+    });
+    expect(init.statusCode).toBe(201);
+    const beforeReady = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/distributions/${distId}`,
+      headers: world.teacher.headers,
+    });
+    expect(beforeReady.statusCode).toBe(200);
+    expect(beforeReady.json().filterCounts).toMatchObject({ missing: 1, pending: 0 });
+    expect(beforeReady.json().rows[0].submissionId).toBeNull();
+    await markVersionReady(world.org.orgId, init.json().versionId as string);
+    const afterReady = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/distributions/${distId}`,
+      headers: world.teacher.headers,
+    });
+    expect(afterReady.statusCode).toBe(200);
+    expect(afterReady.json().filterCounts).toMatchObject({ missing: 0, pending: 1 });
+    expect(afterReady.json().rows[0].submissionId).toBeTruthy();
+  });
+
+  it('P1-4 co_teacher 可於教師作業列表看到合作班級作業', async () => {
+    const world = await setupWorld('P', 1);
+    const coTeacher = await createUser(world.org.orgId, 'teacher', '協同老師');
+    await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, async (tx) => {
+      await tx.insert(courseEnrollments).values({
+        orgId: world.org.orgId,
+        courseId: world.course.id,
+        userId: coTeacher.id,
+        courseRole: 'co_teacher',
+      });
+    });
+    await createAssignmentViaApi(world.teacher.headers, {
+      title: '協同班作業',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      description: '協同教師可見',
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    const list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/teacher/assignments?courseId=${world.course.id}`,
+      headers: coTeacher.headers,
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items).toHaveLength(1);
+    expect(list.json().items[0].distributions).toHaveLength(1);
+  });
+
 });
