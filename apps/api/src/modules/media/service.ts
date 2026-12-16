@@ -38,6 +38,12 @@ export interface MediaService {
     attachmentId: string;
     mimeType: string;
   }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
+  createLearningBlockUpload?(input: {
+    orgId: string;
+    scope: string;
+    itemId: string;
+    mimeType: string;
+  }): Promise<{ key: string; uploadUrl: string; expiresInSeconds: number }>;
   createDownload(key: string, downloadFileName?: string): Promise<string>;
   putTempObject(input: { key: string; body: Buffer }): Promise<void>;
   getTempObject(key: string): Promise<Buffer>;
@@ -122,6 +128,20 @@ export function createMediaService(input: {
     },
     async createAssignmentAttachmentUpload({ orgId, attachmentId, mimeType }) {
       const key = `quarantine/assignments/attachments/${orgId}/${attachmentId}`;
+      const expiresInSeconds = 300;
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: input.bucket,
+          Key: key,
+          ContentType: mimeType,
+        }),
+        { expiresIn: expiresInSeconds },
+      );
+      return { key, uploadUrl, expiresInSeconds };
+    },
+    async createLearningBlockUpload({ orgId, scope, itemId, mimeType }) {
+      const key = `quarantine/learning-blocks/${orgId}/${scope}/${itemId}`;
       const expiresInSeconds = 300;
       const uploadUrl = await getSignedUrl(
         client,

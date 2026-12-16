@@ -16,6 +16,7 @@ const IMPACT_QUEUE = 'comclass-impact';
 const ARTIFACTS_QUEUE = 'comclass-artifacts';
 const COMMUNITY_QUEUE = 'comclass-community';
 const ASSIGNMENTS_QUEUE = 'comclass-assignments';
+const LEARNING_BLOCKS_QUEUE = 'comclass-learning-blocks';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -63,6 +64,7 @@ const impactQueue = new Queue(IMPACT_QUEUE, { connection: { url: env.REDIS_URL }
 const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS_URL } });
 const assignmentsQueue = new Queue(ASSIGNMENTS_QUEUE, { connection: { url: env.REDIS_URL } });
+const learningBlocksQueue = new Queue(LEARNING_BLOCKS_QUEUE, { connection: { url: env.REDIS_URL } });
 const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
@@ -111,6 +113,27 @@ const app = buildApiApp({
       jobId: `assignment-attachment-${attachmentId}`,
     });
   },
+  enqueueLearningBlockPhoto: async ({ orgId, scope, recordId }) => {
+    await learningBlocksQueue.add(
+      'scan-photo',
+      { action: 'scan-photo', orgId, scope, recordId },
+      { removeOnComplete: true, jobId: `learning-block-photo-${scope}-${recordId}` },
+    );
+  },
+  enqueueSelfDirectedExport: async ({ orgId, exportId }) => {
+    await learningBlocksQueue.add(
+      'self-directed-pdf',
+      { action: 'self-directed-pdf', orgId, exportId },
+      { removeOnComplete: true, jobId: `learning-block-export-${exportId}` },
+    );
+  },
+  enqueueErrorPrintExport: async ({ orgId, exportId }) => {
+    await learningBlocksQueue.add(
+      'error-print-pdf',
+      { action: 'error-print-pdf', orgId, exportId },
+      { removeOnComplete: true, jobId: `learning-block-print-${exportId}` },
+    );
+  },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
   },
@@ -137,6 +160,7 @@ async function shutdown(signal: string) {
   await artifactsQueue.close();
   await communityQueue.close();
   await assignmentsQueue.close();
+  await learningBlocksQueue.close();
   await communityPublisher.quit();
   await pool.end();
   process.exit(0);

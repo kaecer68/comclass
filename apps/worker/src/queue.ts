@@ -16,6 +16,11 @@ import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js'
 import { runArtifactExport } from './artifact-exports.js';
 import { cleanupExpiredCommunityAttachments, processCommunityAttachment } from './community.js';
 import { processAssignmentAttachment, processSubmissionVersion } from './assignments.js';
+import {
+  processErrorPrintExport,
+  processLearningBlockPhoto,
+  processSelfDirectedExport,
+} from './learning-blocks.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
@@ -23,6 +28,7 @@ export const IMPACT_QUEUE = 'comclass-impact';
 export const ARTIFACTS_QUEUE = 'comclass-artifacts';
 export const COMMUNITY_QUEUE = 'comclass-community';
 export const ASSIGNMENTS_QUEUE = 'comclass-assignments';
+export const LEARNING_BLOCKS_QUEUE = 'comclass-learning-blocks';
 
 export async function startMediaWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
   const env = parseEnv(process.env);
@@ -342,6 +348,83 @@ export async function startAssignmentsWorker(deps: { db: ReturnType<typeof creat
     console.error('assignment submission job failed', job?.id, error);
   });
   console.log('assignments worker started');
+  return {
+    worker,
+    async close() {
+      await worker.close();
+    },
+  };
+}
+
+export async function startLearningBlocksWorker(deps: { db: ReturnType<typeof createDb>['db'] }) {
+  const env = parseEnv(process.env);
+  const { db } = deps;
+  const store = createS3MediaStore({
+    endpoint: env.S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  if (env.NODE_ENV === 'production' && !env.CLAMAV_HOST) {
+    throw new Error('自主學習與錯題本照片強制需要 ClamAV：production 請設定 CLAMAV_HOST');
+  }
+  const scanner = env.CLAMAV_HOST
+    ? createClamAvScanner({ host: env.CLAMAV_HOST, port: env.CLAMAV_PORT })
+    : createAllowAllScanner();
+  const worker = new Worker(
+    LEARNING_BLOCKS_QUEUE,
+    async (job) => {
+      const data = job.data as {
+        action?: unknown;
+        orgId?: unknown;
+        scope?: unknown;
+        recordId?: unknown;
+        exportId?: unknown;
+      };
+      if (typeof data.orgId !== 'string') {
+        throw new Error('學習區塊工作參數錯誤');
+      }
+      if (data.action === 'scan-photo') {
+        if (
+          (data.scope !== 'self-directed' && data.scope !== 'error-notebook') ||
+          typeof data.recordId !== 'string'
+        ) {
+          throw new Error('學習區塊照片工作參數錯誤');
+        }
+        await processLearningBlockPhoto(
+          db,
+          store,
+          { orgId: data.orgId, scope: data.scope, recordId: data.recordId },
+          scanner,
+        );
+        return;
+      }
+      if (typeof data.exportId !== 'string') {
+        throw new Error('學習區塊匯出工作參數錯誤');
+      }
+      if (data.action === 'self-directed-pdf') {
+        await processSelfDirectedExport(db, store, {
+          orgId: data.orgId,
+          exportId: data.exportId,
+        });
+        return;
+      }
+      if (data.action === 'error-print-pdf') {
+        await processErrorPrintExport(db, store, {
+          orgId: data.orgId,
+          exportId: data.exportId,
+        });
+        return;
+      }
+      throw new Error('未知的學習區塊工作類型');
+    },
+    { connection: { url: env.REDIS_URL } },
+  );
+  worker.on('failed', (job, error) => {
+    console.error('learning block job failed', job?.id, error);
+  });
+  console.log('learning blocks worker started');
   return {
     worker,
     async close() {

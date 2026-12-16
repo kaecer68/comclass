@@ -6,9 +6,10 @@ import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
 import { Card, PageTitleCard } from '../../components/ui/Card.js';
 import { Chip } from '../../components/ui/Chip.js';
-import { useModuleFlags } from '../../components/ui/ModuleGate.js';
+import { ModuleGate, useModuleFlags } from '../../components/ui/ModuleGate.js';
 import { MODULE_FLAG_LABELS, enabledModuleFlags } from '../../lib/module-flags.js';
 import { CourseModuleFlagsPanel } from '../../components/module-flags/CourseModuleFlagsPanel.js';
+import { TeacherSelfAssessmentPanel } from '../../components/learning-blocks/TeacherSelfAssessmentPanel.js';
 
 const COURSE_ROLE_LABELS: Record<string, string> = {
   teacher: '主教師',
@@ -205,6 +206,9 @@ export function TeacherCoursesPage() {
           </div>
         </Card>
         <CourseModuleFlagsPanel courses={courses} />
+        <ModuleGate flag="selfAssessmentErrorlog">
+          <TeacherSelfAssessmentPanel courses={courses} />
+        </ModuleGate>
       </div>
     </RoleShell>
   );
