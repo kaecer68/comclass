@@ -69,6 +69,16 @@
   --color-tag-slate-fg: var(--tag-slate-fg);
   --color-tag-slate-bd: var(--tag-slate-bd);
 
+  /* M8.5-A 4 級制評分規準語意色橋接 */
+  --color-level-excellent: var(--level-excellent);
+  --color-level-excellent-soft: var(--level-excellent-soft);
+  --color-level-proficient: var(--level-proficient);
+  --color-level-proficient-soft: var(--level-proficient-soft);
+  --color-level-basic: var(--level-basic);
+  --color-level-basic-soft: var(--level-basic-soft);
+  --color-level-needs-improvement: var(--level-needs-improvement);
+  --color-level-needs-improvement-soft: var(--level-needs-improvement-soft);
+
   /* R1 圓角 */
   --radius-card: var(--radius-card);
   --radius-hero: var(--radius-hero);
@@ -185,4 +195,31 @@ body {
 .slot-tint-slate {
   background-image: linear-gradient(90deg, var(--tag-slate-bg) 0%, var(--surface-elevated) 28%);
   border-left-color: var(--tag-slate-bd);
+}
+
+/* M8.5-A 手寫照片預覽舞台與紙張：旋轉與縮放只作用在 .preview-sheet，
+   .annotation-pin 為 .preview-sheet 的子節點並使用百分比座標，旋轉縮放都不跑位。 */
+.preview-stage {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-tile);
+  background: var(--surface-panel);
+  padding: 0.75rem;
+}
+
+.preview-stage[data-annotating='true'] {
+  border-color: var(--accent-warn);
+  cursor: crosshair;
+}
+
+.preview-sheet {
+  position: relative;
+  transform-origin: center center;
+  transition: transform 0.28s var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-sheet {
+    transition: none;
+  }
 }
