@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useToast } from '@comclass/ui';
 import type { SelfDirectedPlan } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
@@ -185,11 +185,7 @@ function StudentSelfDirectedContent() {
         description="18 週計畫、每週 30 秒微紀錄與成果彙整都在這裡。"
         action={
           plans && plans.length > 0 ? (
-            <AppButton
-              variant="outline"
-              icon={<AppIcon icon={Plus} />}
-              onClick={() => setNewOpen(true)}
-            >
+            <AppButton variant="outline" onClick={() => setNewOpen(true)}>
               ＋ 新增計畫書（3 分鐘範本）
             </AppButton>
           ) : null
@@ -209,12 +205,7 @@ function StudentSelfDirectedContent() {
           title="還沒有自主學習計畫"
           description="選一個起步範本，3 分鐘就能送出第一份計畫書。"
           action={
-            <AppButton
-              variant="primary"
-              role="student"
-              icon={<AppIcon icon={Plus} />}
-              onClick={() => setNewOpen(true)}
-            >
+            <AppButton variant="primary" role="student" onClick={() => setNewOpen(true)}>
               ＋ 新增計畫書（3 分鐘範本）
             </AppButton>
           }

@@ -11,6 +11,7 @@ import {
   organizations,
   selfDirectedExports,
   selfDirectedLogs,
+  selfDirectedPlanRevisions,
   selfDirectedPlans,
   users,
   withTenantContext,
@@ -21,6 +22,17 @@ import {
   processLearningBlockPhoto,
   processSelfDirectedExport,
 } from '../learning-blocks.js';
+import { buildPdf, paginateLines } from '../pdf.js';
+
+function decodePdfText(pdf: Buffer): string {
+  const raw = pdf.toString('latin1');
+  const parts: string[] = [];
+  for (const match of raw.matchAll(/<([0-9A-F]+)> Tj/g)) {
+    const buf = Buffer.from(match[1]!, 'hex');
+    parts.push(Buffer.from(buf).swap16().toString('utf16le'));
+  }
+  return parts.join('\n');
+}
 
 describe('M8.5-B Worker：照片掃描、去 EXIF 與 PDF 匯出', () => {
   const dbUrl =
@@ -108,6 +120,15 @@ describe('M8.5-B Worker：照片掃描、去 EXIF 與 PDF 匯出', () => {
         motivation: '觀察校園溫度變化',
         status: 'active',
         milestones: [{ title: '階段一', weeks: '第 1–3 週', hours: 3, description: '準備' }],
+      });
+      await tx.insert(selfDirectedPlanRevisions).values({
+        orgId,
+        planId,
+        actorId: teacherId,
+        revisionType: 'teacher_feedback',
+        reason: '請補上每週實作紀錄',
+        snapshotBefore: null,
+        snapshotAfter: null,
       });
       const jpeg = await sharp({
         create: { width: 80, height: 60, channels: 3, background: { r: 240, g: 240, b: 240 } },
@@ -251,6 +272,52 @@ describe('M8.5-B Worker：照片掃描、去 EXIF 與 PDF 匯出', () => {
     expect(row.s3Key).toBe(`learning-blocks/${orgId}/exports/self-directed/${exportId}.pdf`);
     const pdf = Buffer.from(objects.get(row.s3Key!)!);
     expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+    const raw = pdf.toString('latin1');
+    expect(raw).toContain('/Encoding /UniCNS-UCS2-H');
+    expect(raw).toContain('/BaseFont /MSung-Light');
+    expect(raw).toContain('/Ordering (CNS1)');
+    expect(raw).toContain('/Supplement 4');
+    expect(raw).not.toContain('UniGB-UCS2-H');
+    expect(raw).not.toContain('STSong-Light');
+    const text = decodePdfText(pdf);
+    expect(text).toContain('類別：自然探究');
+    expect(text).toContain('教師指導回饋：請補上每週實作紀錄');
+    expect(text).toContain('第 2 週・2.5 小時・進行順利');
+    expect(text).not.toContain('science');
+    expect(text).not.toContain('smooth');
+    expect(text).not.toContain('teacher_feedback');
+  });
+
+  it('PDF 使用繁體中文 CID 字型、長行自動換行且無英文枚舉', () => {
+    const longChinese = '這是一段很長的反思內容'.repeat(8);
+    const pages = paginateLines([longChinese]);
+    const lines = pages.flat();
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) {
+      expect(Array.from(line).length).toBeLessThanOrEqual(42);
+    }
+    expect(lines.join('')).toBe(longChinese);
+
+    const mixed = 'ABCDEFGHIJ'.repeat(10);
+    const mixedLines = paginateLines([mixed]).flat();
+    expect(mixedLines.length).toBeGreaterThan(1);
+    for (const line of mixedLines) {
+      const width = Array.from(line).reduce(
+        (sum, char) => sum + ((char.codePointAt(0) ?? 0) <= 0x7f ? 0.5 : 1),
+        0,
+      );
+      expect(width).toBeLessThanOrEqual(42);
+    }
+    expect(mixedLines.join('')).toBe(mixed);
+
+    const pdf = buildPdf(paginateLines([longChinese]));
+    const raw = pdf.toString('latin1');
+    expect(raw).toContain('/Encoding /UniCNS-UCS2-H');
+    expect(raw).toContain('/BaseFont /MSung-Light');
+    expect(raw).toContain('/Ordering (CNS1)');
+    expect(raw).toContain('/Supplement 4');
+    expect(raw).not.toContain('UniGB-UCS2-H');
+    expect(raw).not.toContain('STSong-Light');
   });
 
   it('紙本錯題複習卷 PDF 題目頁與詳解頁分離', async () => {

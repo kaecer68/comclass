@@ -150,10 +150,19 @@ type VisualMetric = {
   smallTargets: Array<{ tag: string; label: string; width: number; height: number }>;
 };
 
-async function captureViewports(page: Page, pageKey: string, report: VisualMetric[]) {
+async function captureViewports(
+  page: Page,
+  pageKey: string,
+  report: VisualMetric[],
+  focusRegion?: string,
+) {
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.waitForTimeout(250);
+    if (focusRegion) {
+      await page.getByRole('region', { name: focusRegion }).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+    }
     await expectNoHorizontalOverflow(page, `${pageKey} ${vp.name}`);
     const contrastViolations = await collectContrastViolations(page);
     const smallTargets = await collectSmallTargets(page);
@@ -646,7 +655,7 @@ test.describe('M8.5-B 自主學習、錯題本、自我評測與家長摘要', (
 
       await parentPage.goto('/parent/reports');
       await expect(parentPage.getByRole('heading', { name: '學習報告' })).toBeVisible();
-      await captureViewports(parentPage, 'parent-reports', report);
+      await captureViewports(parentPage, 'parent-reports', report, '孩子自主學習與複習進度');
 
       writeFileSync(join(SCREENSHOT_DIR, 'visual-metrics.json'), JSON.stringify(report, null, 2));
       console.log('M85B_VISUAL_METRICS ' + JSON.stringify(report));

@@ -107,6 +107,30 @@ function formatHours(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  coding: '程式實作',
+  language: '語言自學',
+  science: '自然探究',
+  humanities: '人文田野',
+  other: '其他',
+};
+
+const REVISION_TYPE_LABELS: Record<string, string> = {
+  student_revision: '學生期中微調',
+  teacher_feedback: '教師指導回饋',
+  approval: '計畫核准',
+};
+
+const MOOD_STATUS_LABELS: Record<string, string> = {
+  smooth: '進行順利',
+  stuck: '卡關求助',
+  adjust: '微調方向',
+};
+
+function pdfLabel(labels: Record<string, string>, value: string, fallback: string): string {
+  return labels[value] ?? fallback;
+}
+
 export async function processSelfDirectedExport(
   db: Database,
   store: MediaObjectStore,
@@ -149,7 +173,7 @@ export async function processSelfDirectedExport(
       '學習歷程多元表現報告',
       `計畫名稱：${plan.title}`,
       `學年度學期：${plan.academicTerm}`,
-      `類別：${plan.category}`,
+      `類別：${pdfLabel(CATEGORY_LABELS, plan.category, '其他')}`,
       `目標時數：${formatHours(Number(plan.targetHours))} 小時`,
       `學習動機：${plan.motivation || '（未填寫）'}`,
       '',
@@ -167,7 +191,7 @@ export async function processSelfDirectedExport(
     if (revisions.length > 0) {
       planLines.push('', '二、期中調整與指導紀錄');
       revisions.forEach((rev) => {
-        planLines.push(`・${rev.revisionType}：${rev.reason}`);
+        planLines.push(`・${pdfLabel(REVISION_TYPE_LABELS, rev.revisionType, '其他紀錄')}：${rev.reason}`);
       });
     }
     const logLines: string[] = ['三、每週執行紀錄'];
@@ -176,7 +200,9 @@ export async function processSelfDirectedExport(
     } else {
       logs.forEach((log) => {
         const photoNote = log.s3Key ? '（附實作照片）' : '';
-        logLines.push(`第 ${log.weekNo} 週・${formatHours(Number(log.hoursSpent))} 小時・${log.moodStatus}${photoNote}`);
+        logLines.push(
+          `第 ${log.weekNo} 週・${formatHours(Number(log.hoursSpent))} 小時・${pdfLabel(MOOD_STATUS_LABELS, log.moodStatus, '其他狀態')}${photoNote}`,
+        );
         logLines.push(`  ${log.summary}`);
       });
     }

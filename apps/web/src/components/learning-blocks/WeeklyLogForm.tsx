@@ -26,7 +26,7 @@ function maxWeekOf(plan: SelfDirectedPlan): number {
 
 export function WeeklyLogForm({ plan, onPlanUpdated }: { plan: SelfDirectedPlan; onPlanUpdated: (plan: SelfDirectedPlan) => void }) {
   const toast = useToast();
-  const [mood, setMood] = useState<SelfDirectedMood | null>(null);
+  const [mood, setMood] = useState<SelfDirectedMood>('smooth');
   const [weekNo, setWeekNo] = useState(() => currentWeekOf(plan));
   const [hours, setHours] = useState('');
   const [summary, setSummary] = useState('');
@@ -48,10 +48,6 @@ export function WeeklyLogForm({ plan, onPlanUpdated }: { plan: SelfDirectedPlan;
 
   async function submit() {
     setError(null);
-    if (!mood) {
-      setError('請選擇本週執行狀態');
-      return;
-    }
     const hoursNumber = Number(hours);
     if (
       !Number.isFinite(hoursNumber) ||
@@ -79,7 +75,7 @@ export function WeeklyLogForm({ plan, onPlanUpdated }: { plan: SelfDirectedPlan;
         title: `已紀錄第 ${weekNo} 週（累計 ${response.plan.totalHours} 小時）`,
         variant: 'success',
       });
-      setMood(null);
+      setMood('smooth');
       setHours('');
       setSummary('');
       setBinding(null);
@@ -158,6 +154,7 @@ export function WeeklyLogForm({ plan, onPlanUpdated }: { plan: SelfDirectedPlan;
             max={WEEKLY_HOURS_MAX}
             step={0.5}
             className={INPUT_CLASS}
+            placeholder="例：2"
             value={hours}
             aria-invalid={error === '請輸入 0.5 到 12 之間的時數（以 0.5 小時為單位）' || undefined}
             aria-describedby={error ? 'weekly-log-error' : undefined}

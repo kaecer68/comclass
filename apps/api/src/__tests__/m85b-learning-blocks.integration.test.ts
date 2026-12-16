@@ -817,6 +817,14 @@ describe('M8.5-B 自主學習、錯題本、自我評測與隱私投影 API', ()
       });
       expect(res.statusCode).toBe(201);
     }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const retake = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/self-assessments/${assessment.id}/attempts`,
+      headers: world.students[0]!.headers,
+      payload: { answers: { [q1]: 0, [q2]: 0 } },
+    });
+    expect(retake.statusCode).toBe(201);
     const statsHigh = await app.inject({
       method: 'GET',
       url: `/api/v1/teacher/courses/${world.course.id}/self-assessments/${assessment.id}/concept-stats`,
@@ -826,6 +834,14 @@ describe('M8.5-B 自主學習、錯題本、自我評測與隱私投影 API', ()
     expect(statsHigh.json().totalParticipants).toBe(5);
     expect(statsHigh.json().privacyThresholdMet).toBe(true);
     expect(statsHigh.json().stats).toHaveLength(2);
+    const factorStats = statsHigh.json().stats.find(
+      (item: { conceptTag: string }) => item.conceptTag === '因式定理',
+    );
+    expect(factorStats).toMatchObject({ wrongCount: 2, totalCount: 5, wrongRate: 0.4 });
+    const remainderStats = statsHigh.json().stats.find(
+      (item: { conceptTag: string }) => item.conceptTag === '餘式定理',
+    );
+    expect(remainderStats).toMatchObject({ wrongCount: 0, totalCount: 5, wrongRate: 0 });
     const statsText = JSON.stringify(statsHigh.json());
     for (const student of world.students) {
       expect(statsText).not.toContain(student.id);
@@ -1056,6 +1072,7 @@ describe('M8.5-B 自主學習、錯題本、自我評測與隱私投影 API', ()
       },
     });
     expect(entry.statusCode).toBe(201);
+    const entryId = entry.json().id as string;
     const printRes = await app.inject({
       method: 'POST',
       url: '/api/v1/student/error-notebook/print-export',
@@ -1064,6 +1081,14 @@ describe('M8.5-B 自主學習、錯題本、自我評測與隱私投影 API', ()
     });
     expect(printRes.statusCode).toBe(201);
     expect(printRes.json().status).toBe('pending');
+    const duplicatePrint = await app.inject({
+      method: 'POST',
+      url: '/api/v1/student/error-notebook/print-export',
+      headers: world.students[0]!.headers,
+      payload: { entryIds: [entryId, entryId] },
+    });
+    expect(duplicatePrint.statusCode).toBe(201);
+    expect(duplicatePrint.json().entryIds).toEqual([entryId]);
     const printId = printRes.json().id as string;
     expect(printJobs.some((job) => job.exportId === printId)).toBe(true);
     const printPre = await app.inject({
@@ -1161,5 +1186,204 @@ describe('M8.5-B 自主學習、錯題本、自我評測與隱私投影 API', ()
       headers: worldA.students[0]!.headers,
     });
     expect(errorBlocked.statusCode).toBe(404);
+  });
+
+  it('課程層級 module_flags 覆寫關閉時，受 courseId 管轄的路由一律回 404', async () => {
+    const world = await setupWorld('J', 1);
+    const student = world.students[0]!;
+    const plan = await createPlan(student, world.course.id);
+    const logRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/self-directed/plans/${plan.id}/logs`,
+      headers: student.headers,
+      payload: { weekNo: 1, hoursSpent: 1, moodStatus: 'smooth', summary: '第一週紀錄' },
+    });
+    expect(logRes.statusCode).toBe(201);
+    const logId = logRes.json().log.id as string;
+    const exportRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/self-directed/plans/${plan.id}/export-pdf`,
+      headers: student.headers,
+      payload: { reflection: '期中反思', syncPortfolio: false },
+    });
+    expect(exportRes.statusCode).toBe(201);
+    const exportId = exportRes.json().export.id as string;
+    await withTenantContext(db, { orgId: world.org.orgId, userId: null }, async (tx) => {
+      await tx
+        .update(selfDirectedExports)
+        .set({
+          status: 'ready',
+          s3Key: `learning-blocks/${world.org.orgId}/exports/self-directed/${exportId}.pdf`,
+          fileSizeBytes: 1024,
+          within4mbLimit: true,
+          completedAt: new Date(),
+        })
+        .where(eq(selfDirectedExports.id, exportId));
+    });
+    const entryRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/student/error-notebook',
+      headers: student.headers,
+      payload: {
+        courseId: world.course.id,
+        subject: '數學',
+        unitName: '多項式',
+        title: '班級錯題',
+        questionText: '題目',
+        solutionNote: '詳解',
+        causes: ['觀念模糊'],
+      },
+    });
+    expect(entryRes.statusCode).toBe(201);
+    const entryId = entryRes.json().id as string;
+    const assessmentRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/teacher/courses/${world.course.id}/self-assessments`,
+      headers: world.teacher.headers,
+      payload: {
+        subject: '數學',
+        unitName: '多項式',
+        title: '班級自我評測',
+        phase: 'post',
+        isPublished: true,
+        questions: [
+          {
+            conceptTag: '因式定理',
+            stem: 'x-1 是因式，則 f(1)=?',
+            options: ['0', '1'],
+            correctIndex: 0,
+            explanation: 'f(1)=0。',
+          },
+        ],
+      },
+    });
+    expect(assessmentRes.statusCode).toBe(201);
+    const assessment = assessmentRes.json();
+    const questionId = assessment.questions[0].id as string;
+    const attemptRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/self-assessments/${assessment.id}/attempts`,
+      headers: student.headers,
+      payload: { answers: { [questionId]: 0 } },
+    });
+    expect(attemptRes.statusCode).toBe(201);
+    const attemptId = attemptRes.json().attemptId as string;
+
+    const override = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/courses/${world.course.id}/module-flags`,
+      headers: world.teacher.headers,
+      payload: {
+        moduleFlags: { self_directed_plan: false, self_assessment_errorlog: false },
+      },
+    });
+    expect(override.statusCode).toBe(200);
+
+    const expect404 = async (
+      method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+      url: string,
+      headers: Record<string, string>,
+      payload?: Record<string, unknown>,
+    ) => {
+      const res = await app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
+    };
+
+    await expect404('GET', `/api/v1/student/self-directed/plans/${plan.id}`, student.headers);
+    await expect404('POST', `/api/v1/student/self-directed/plans/${plan.id}/submit`, student.headers);
+    await expect404(
+      'POST',
+      `/api/v1/student/self-directed/plans/${plan.id}/revisions`,
+      student.headers,
+      { reason: '調整' },
+    );
+    await expect404('POST', `/api/v1/student/self-directed/plans/${plan.id}/logs`, student.headers, {
+      weekNo: 2,
+      hoursSpent: 1,
+      moodStatus: 'smooth',
+      summary: '第二週',
+    });
+    await expect404('GET', `/api/v1/student/self-directed/exports/${exportId}`, student.headers);
+    await expect404(
+      'GET',
+      `/api/v1/student/self-directed/exports/${exportId}/download`,
+      student.headers,
+    );
+    await expect404(
+      'POST',
+      `/api/v1/teacher/self-directed/plans/${plan.id}/approve`,
+      world.teacher.headers,
+      {},
+    );
+    await expect404(
+      'POST',
+      `/api/v1/teacher/self-directed/plans/${plan.id}/feedback`,
+      world.teacher.headers,
+      { message: '請補上紀錄' },
+    );
+    await expect404('GET', `/api/v1/learning-blocks/self-directed/logs/${logId}/download`, student.headers);
+
+    const studentPlans = await app.inject({
+      method: 'GET',
+      url: '/api/v1/student/self-directed/plans',
+      headers: student.headers,
+    });
+    expect(studentPlans.statusCode).toBe(200);
+    expect(studentPlans.json().items).toHaveLength(0);
+    const teacherPlans = await app.inject({
+      method: 'GET',
+      url: '/api/v1/teacher/self-directed/plans',
+      headers: world.teacher.headers,
+    });
+    expect(teacherPlans.statusCode).toBe(200);
+    expect(teacherPlans.json().items).toHaveLength(0);
+
+    await expect404('PATCH', `/api/v1/student/error-notebook/${entryId}`, student.headers, {
+      title: '改名',
+    });
+    await expect404('DELETE', `/api/v1/student/error-notebook/${entryId}`, student.headers);
+    await expect404(
+      'POST',
+      `/api/v1/student/error-notebook/${entryId}/review`,
+      student.headers,
+      { outcome: 'needs_practice' },
+    );
+    await expect404(
+      'GET',
+      `/api/v1/learning-blocks/error-notebook/${entryId}/download`,
+      student.headers,
+    );
+    const errorList = await app.inject({
+      method: 'GET',
+      url: '/api/v1/student/error-notebook',
+      headers: student.headers,
+    });
+    expect(errorList.statusCode).toBe(200);
+    expect(errorList.json().items).toHaveLength(0);
+
+    await expect404(
+      'GET',
+      `/api/v1/student/self-assessments?courseId=${world.course.id}`,
+      student.headers,
+    );
+    const assessments = await app.inject({
+      method: 'GET',
+      url: '/api/v1/student/self-assessments',
+      headers: student.headers,
+    });
+    expect(assessments.statusCode).toBe(200);
+    expect(assessments.json().items).toHaveLength(0);
+    await expect404(
+      'POST',
+      `/api/v1/student/self-assessments/${assessment.id}/attempts`,
+      student.headers,
+      { answers: { [questionId]: 0 } },
+    );
+    await expect404(
+      'POST',
+      `/api/v1/student/self-assessments/${assessment.id}/import-errors`,
+      student.headers,
+      { attemptId },
+    );
   });
 });

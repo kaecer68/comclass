@@ -236,7 +236,11 @@ export function registerLearningBlocksRoutes(
         .where(eq(selfDirectedPlans.studentId, auth.sub))
         .orderBy(desc(selfDirectedPlans.createdAt));
       const result = [];
-      for (const row of rows) result.push(await buildSelfDirectedPlanDto(tx, row));
+      for (const row of rows) {
+        const courseFlags = await readLearningFlags(tx, auth.orgId, row.courseId);
+        if (!courseFlags.self_directed_plan) continue;
+        result.push(await buildSelfDirectedPlanDto(tx, row));
+      }
       return result;
     });
     return reply.send(SelfDirectedPlansResponseSchema.parse({ items }));
@@ -298,9 +302,9 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(IdParamsSchema, request.params, '計畫 ID 格式錯誤');
     const plan = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const row = await requireStudentPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       return buildSelfDirectedPlanDto(tx, row);
     });
     return reply.send(SelfDirectedPlanSchema.parse(plan));
@@ -334,9 +338,9 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(IdParamsSchema, request.params, '計畫 ID 格式錯誤');
     const plan = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const row = await requireStudentPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       if (row.status === 'active' || row.status === 'completed') {
         throw new AppError('CONFLICT', '計畫已進入執行階段，請使用期中調整', 409);
       }
@@ -357,9 +361,9 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '計畫 ID 格式錯誤');
     const body = parseOrThrow(CreatePlanRevisionSchema, request.body, '計畫調整格式錯誤');
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const row = await requireStudentPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const before = planSnapshot(row);
       const nextTitle = body.title ?? row.title;
       const nextMotivation = body.motivation ?? row.motivation;
@@ -408,9 +412,9 @@ export function registerLearningBlocksRoutes(
     const body = parseOrThrow(CreateWeeklyLogSchema, request.body, '每週紀錄格式錯誤');
     let job: { orgId: string; scope: 'self-directed'; recordId: string } | null = null;
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const plan = await requireStudentPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, plan.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       if (plan.status === 'archived') throw new AppError('CONFLICT', '計畫已封存', 409);
       let id: string = randomUUID();
       let originalKey: string | null = null;
@@ -547,14 +551,16 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(ExportParamsSchema, request.params, '匯出 ID 格式錯誤');
     const exportDto = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const rows = await tx
         .select()
         .from(selfDirectedExports)
         .where(and(eq(selfDirectedExports.id, params.exportId), eq(selfDirectedExports.studentId, auth.sub)));
-      if (!rows[0]) throw new AppError('NOT_FOUND', '找不到匯出紀錄', 404);
-      return toSelfDirectedExportDto(rows[0]);
+      const row = rows[0];
+      if (!row) throw new AppError('NOT_FOUND', '找不到匯出紀錄', 404);
+      const plan = await requireStudentPlan(tx, auth, row.planId);
+      const flags = await readLearningFlags(tx, auth.orgId, plan.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
+      return toSelfDirectedExportDto(row);
     });
     return reply.send(exportDto);
   });
@@ -564,14 +570,16 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(ExportParamsSchema, request.params, '匯出 ID 格式錯誤');
     const exportRow = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const rows = await tx
         .select()
         .from(selfDirectedExports)
         .where(and(eq(selfDirectedExports.id, params.exportId), eq(selfDirectedExports.studentId, auth.sub)));
       const row = rows[0];
-      if (!row || row.status !== 'ready' || !row.s3Key) {
+      if (!row) throw new AppError('NOT_FOUND', '找不到匯出檔案', 404);
+      const plan = await requireStudentPlan(tx, auth, row.planId);
+      const flags = await readLearningFlags(tx, auth.orgId, plan.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
+      if (row.status !== 'ready' || !row.s3Key) {
         throw new AppError('NOT_FOUND', '找不到匯出檔案', 404);
       }
       return row;
@@ -605,8 +613,20 @@ export function registerLearningBlocksRoutes(
         if (row.advisorTeacherId === auth.sub) return true;
         return row.courseId ? taught.has(row.courseId) : false;
       });
-      const allDtos = [];
+      const flagCache = new Map<string | null, boolean>();
+      const enabledVisible: typeof visible = [];
       for (const row of visible) {
+        const key = row.courseId ?? null;
+        let enabled = flagCache.get(key);
+        if (enabled === undefined) {
+          const courseFlags = await readLearningFlags(tx, auth.orgId, row.courseId);
+          enabled = courseFlags.self_directed_plan;
+          flagCache.set(key, enabled);
+        }
+        if (enabled) enabledVisible.push(row);
+      }
+      const allDtos = [];
+      for (const row of enabledVisible) {
         const dto = await buildTeacherPlanDto(tx, row);
         const logs = await tx
           .select()
@@ -638,9 +658,9 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '計畫 ID 格式錯誤');
     const body = parseOrThrow(TeacherApprovePlanSchema, request.body ?? {}, '核准格式錯誤');
     const plan = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const row = await requireTeacherPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const before = planSnapshot(row);
       const now = new Date();
       const updated = await tx
@@ -671,9 +691,9 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '計畫 ID 格式錯誤');
     const body = parseOrThrow(TeacherGuidanceInputSchema, request.body, '指導回饋格式錯誤');
     const plan = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const row = await requireTeacherPlan(tx, auth, params.id);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
       const snapshot = planSnapshot(row);
       await tx.insert(selfDirectedPlanRevisions).values({
         orgId: auth.orgId,
@@ -770,17 +790,26 @@ export function registerLearningBlocksRoutes(
         .where(eq(errorNotebookEntries.studentId, auth.sub))
         .orderBy(desc(errorNotebookEntries.createdAt));
       const now = Date.now();
-      return rows
-        .filter((row) => {
-          if (query.subject && row.subject !== query.subject) return false;
-          if (query.unitName && row.unitName !== query.unitName) return false;
-          if (query.cause && !(Array.isArray(row.causes) && row.causes.includes(query.cause))) return false;
-          if (query.dueOnly) {
-            if (row.nextReviewAt && row.nextReviewAt.getTime() > now) return false;
-          }
-          return true;
-        })
-        .map(toErrorEntryDto);
+      const flagCache = new Map<string | null, boolean>();
+      const filtered = [];
+      for (const row of rows) {
+        const key = row.courseId ?? null;
+        let enabled = flagCache.get(key);
+        if (enabled === undefined) {
+          const courseFlags = await readLearningFlags(tx, auth.orgId, row.courseId);
+          enabled = courseFlags.self_assessment_errorlog;
+          flagCache.set(key, enabled);
+        }
+        if (!enabled) continue;
+        if (query.subject && row.subject !== query.subject) continue;
+        if (query.unitName && row.unitName !== query.unitName) continue;
+        if (query.cause && !(Array.isArray(row.causes) && row.causes.includes(query.cause))) continue;
+        if (query.dueOnly) {
+          if (row.nextReviewAt && row.nextReviewAt.getTime() > now) continue;
+        }
+        filtered.push(row);
+      }
+      return filtered.map(toErrorEntryDto);
     });
     return reply.send(ErrorNotebookEntriesResponseSchema.parse({ items }));
   });
@@ -861,14 +890,14 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '錯題 ID 格式錯誤');
     const body = parseOrThrow(UpdateErrorEntrySchema, request.body, '錯題更新格式錯誤');
     const entry = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const rows = await tx
         .select()
         .from(errorNotebookEntries)
         .where(and(eq(errorNotebookEntries.id, params.id), eq(errorNotebookEntries.studentId, auth.sub)));
       const row = rows[0];
       if (!row) throw new AppError('NOT_FOUND', '找不到錯題', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const updated = await tx
         .update(errorNotebookEntries)
         .set({
@@ -896,15 +925,16 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(IdParamsSchema, request.params, '錯題 ID 格式錯誤');
     await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const rows = await tx
-        .select({ id: errorNotebookEntries.id })
+        .select()
         .from(errorNotebookEntries)
         .where(and(eq(errorNotebookEntries.id, params.id), eq(errorNotebookEntries.studentId, auth.sub)));
-      if (!rows[0]) throw new AppError('NOT_FOUND', '找不到錯題', 404);
-      await tx.delete(errorNotebookEntries).where(eq(errorNotebookEntries.id, rows[0].id));
-      await writeLearningAudit(tx, auth, 'error_notebook.deleted', 'error_notebook_entry', rows[0].id, {});
+      const row = rows[0];
+      if (!row) throw new AppError('NOT_FOUND', '找不到錯題', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
+      await tx.delete(errorNotebookEntries).where(eq(errorNotebookEntries.id, row.id));
+      await writeLearningAudit(tx, auth, 'error_notebook.deleted', 'error_notebook_entry', row.id, {});
     });
     return reply.send(DeleteErrorEntryResponseSchema.parse({ deleted: true }));
   });
@@ -915,14 +945,14 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '錯題 ID 格式錯誤');
     const body = parseOrThrow(ReviewErrorOutcomeSchema, request.body, '複習結果格式錯誤');
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const rows = await tx
         .select()
         .from(errorNotebookEntries)
         .where(and(eq(errorNotebookEntries.id, params.id), eq(errorNotebookEntries.studentId, auth.sub)));
       const row = rows[0];
       if (!row) throw new AppError('NOT_FOUND', '找不到錯題', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const now = new Date();
       const masteredDelta = body.outcome === 'mastered' ? 1 : 0;
       const nextReviewAt = new Date(
@@ -1013,17 +1043,18 @@ export function registerLearningBlocksRoutes(
       const flags = await readLearningFlags(tx, auth.orgId);
       assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       let rows: ErrorEntryRow[] = [];
-      if (body.entryIds && body.entryIds.length > 0) {
+      const requestedEntryIds = body.entryIds ? [...new Set(body.entryIds)] : [];
+      if (requestedEntryIds.length > 0) {
         rows = await tx
           .select()
           .from(errorNotebookEntries)
           .where(
             and(
               eq(errorNotebookEntries.studentId, auth.sub),
-              inArray(errorNotebookEntries.id, body.entryIds),
+              inArray(errorNotebookEntries.id, requestedEntryIds),
             ),
           );
-        if (rows.length !== body.entryIds.length) {
+        if (rows.length !== requestedEntryIds.length) {
           throw new AppError('VALIDATION_ERROR', '包含不屬於你的錯題', 400);
         }
       } else {
@@ -1118,14 +1149,15 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const params = parseOrThrow(EntryParamsSchema, request.params, '錯題 ID 格式錯誤');
     const entryRow = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const rows = await tx
         .select()
         .from(errorNotebookEntries)
         .where(and(eq(errorNotebookEntries.id, params.entryId), eq(errorNotebookEntries.studentId, auth.sub)));
       const row = rows[0];
-      if (!row || row.scanStatus !== 'ready' || !row.s3Key) {
+      if (!row) throw new AppError('NOT_FOUND', '找不到錯題照片', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, row.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
+      if (row.scanStatus !== 'ready' || !row.s3Key) {
         throw new AppError('NOT_FOUND', '找不到錯題照片', 404);
       }
       return row;
@@ -1249,8 +1281,16 @@ export function registerLearningBlocksRoutes(
       const attempts = await tx
         .select()
         .from(selfAssessmentAttempts)
-        .where(eq(selfAssessmentAttempts.assessmentId, params.id));
-      const participantIds = new Set(attempts.map((attempt) => attempt.studentId));
+        .where(eq(selfAssessmentAttempts.assessmentId, params.id))
+        .orderBy(desc(selfAssessmentAttempts.createdAt));
+      const latestByStudent = new Map<string, (typeof attempts)[number]>();
+      for (const attempt of attempts) {
+        if (!latestByStudent.has(attempt.studentId)) {
+          latestByStudent.set(attempt.studentId, attempt);
+        }
+      }
+      const latestAttempts = [...latestByStudent.values()];
+      const participantIds = new Set(latestAttempts.map((attempt) => attempt.studentId));
       const totalParticipants = participantIds.size;
       if (totalParticipants < 5) {
         return {
@@ -1272,7 +1312,7 @@ export function registerLearningBlocksRoutes(
         string,
         { wrongCount: number; totalCount: number; causes: Map<string, number> }
       >();
-      for (const attempt of attempts) {
+      for (const attempt of latestAttempts) {
         const answers = (attempt.answers ?? {}) as Record<string, number>;
         for (const question of questions) {
           const entry = conceptMap.get(question.conceptTag) ?? {
@@ -1324,8 +1364,7 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const query = parseOrThrow(StudentAssessmentQuerySchema, request.query ?? {}, '篩選格式錯誤');
     const items = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '自我評測功能未開啟');
+      const orgFlags = await readLearningFlags(tx, auth.orgId);
       const enrollments = await tx
         .select({ courseId: courseEnrollments.courseId })
         .from(courseEnrollments)
@@ -1341,8 +1380,22 @@ export function registerLearningBlocksRoutes(
           throw new AppError('NOT_FOUND', '找不到自我評測', 404);
         }
       }
-      const allowedCourses = query.courseId ? [query.courseId] : courseIds;
-      if (allowedCourses.length === 0) return [];
+      const requestedCourses = query.courseId ? [query.courseId] : courseIds;
+      const allowedCourses: string[] = [];
+      for (const courseId of requestedCourses) {
+        const courseFlags = await readLearningFlags(tx, auth.orgId, courseId);
+        if (courseFlags.self_assessment_errorlog) {
+          allowedCourses.push(courseId);
+        } else if (query.courseId) {
+          throw new AppError('NOT_FOUND', '找不到自我評測', 404);
+        }
+      }
+      if (allowedCourses.length === 0) {
+        if (!orgFlags.self_assessment_errorlog) {
+          throw new AppError('NOT_FOUND', '自我評測功能未開啟', 404);
+        }
+        return [];
+      }
       const rows = await tx
         .select()
         .from(selfAssessments)
@@ -1369,14 +1422,14 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '評測 ID 格式錯誤');
     const body = parseOrThrow(SubmitSelfAssessmentAttemptSchema, request.body, '作答格式錯誤');
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '自我評測功能未開啟');
       const assessmentRows = await tx
         .select()
         .from(selfAssessments)
         .where(and(eq(selfAssessments.id, params.id), eq(selfAssessments.isPublished, true)));
       const assessment = assessmentRows[0];
       if (!assessment) throw new AppError('NOT_FOUND', '找不到自我評測', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, assessment.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '自我評測功能未開啟');
       await requireStudentEnrolledForLearning(tx, auth, assessment.courseId);
       const questions = await getSelfAssessmentQuestions(tx, assessment.id);
       if (questions.length === 0) throw new AppError('VALIDATION_ERROR', '此評測沒有題目', 400);
@@ -1429,14 +1482,14 @@ export function registerLearningBlocksRoutes(
     const params = parseOrThrow(IdParamsSchema, request.params, '評測 ID 格式錯誤');
     const body = parseOrThrow(ImportAssessmentErrorsSchema, request.body ?? {}, '匯入格式錯誤');
     const result = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId);
-      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       const assessmentRows = await tx
         .select()
         .from(selfAssessments)
         .where(and(eq(selfAssessments.id, params.id), eq(selfAssessments.isPublished, true)));
       const assessment = assessmentRows[0];
       if (!assessment) throw new AppError('NOT_FOUND', '找不到自我評測', 404);
+      const flags = await readLearningFlags(tx, auth.orgId, assessment.courseId);
+      assertLearningFlag(flags, 'self_assessment_errorlog', '錯題本功能未開啟');
       await requireStudentEnrolledForLearning(tx, auth, assessment.courseId);
       let attempt = null;
       if (body.attemptId) {

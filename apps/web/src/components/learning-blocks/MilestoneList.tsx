@@ -52,6 +52,10 @@ export function MilestoneList({
           }
         }
         const numeral = STAGE_NUMERALS[index] ?? String(index + 1);
+        const hasStagePrefix = milestone.title.trimStart().startsWith('階段');
+        const heading = hasStagePrefix
+          ? `${milestone.weeks ? `${milestone.weeks}：` : ''}${milestone.title}`
+          : `階段${numeral}${milestone.weeks ? `｜${milestone.weeks}` : ''}：${milestone.title}`;
         return (
           <li
             key={`${milestone.title}-${index}`}
@@ -59,8 +63,7 @@ export function MilestoneList({
           >
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
               <p className="min-w-0 break-words text-title font-bold text-text-primary">
-                階段{numeral}
-                {milestone.weeks ? `｜${milestone.weeks}` : ''}：{milestone.title}
+                {heading}
               </p>
               <StatusPill tone={tone} className="shrink-0">
                 {statusLabel}

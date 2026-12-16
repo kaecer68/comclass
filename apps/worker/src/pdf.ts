@@ -21,7 +21,7 @@ function contentStream(lines: string[]): string {
   return parts.join('\n');
 }
 
-/** 極簡原生 PDF 產生器：使用標準 CJK CID 字型（STSong-Light / UniGB-UCS2-H），不依賴外部套件。 */
+/** 極簡原生 PDF 產生器：使用台灣繁體中文標準 CID 字型（MSung-Light / UniCNS-UCS2-H），不依賴外部套件。 */
 export function buildPdf(pages: string[][]): Buffer {
   const pageCount = Math.max(1, pages.length);
   const objects: string[] = [];
@@ -30,9 +30,9 @@ export function buildPdf(pages: string[][]): Buffer {
   const pageRefs = Array.from({ length: pageCount }, (_, i) => `${pageObjectStart + i * 2} 0 R`).join(' ');
   objects[1] = `<< /Type /Catalog /Pages 2 0 R >>`;
   objects[2] = `<< /Type /Pages /Kids [${pageRefs}] /Count ${pageCount} >>`;
-  objects[3] = `<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [4 0 R] >>`;
-  objects[4] = `<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /FontDescriptor 5 0 R /DW 1000 >>`;
-  objects[5] = `<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>`;
+  objects[3] = `<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light /Encoding /UniCNS-UCS2-H /DescendantFonts [4 0 R] >>`;
+  objects[4] = `<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 4 >> /FontDescriptor 5 0 R /DW 1000 >>`;
+  objects[5] = `<< /Type /FontDescriptor /FontName /MSung-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>`;
   for (let i = 0; i < pageCount; i += 1) {
     const pageObj = pageObjectStart + i * 2;
     const contentObj = pageObj + 1;
@@ -64,9 +64,39 @@ export function buildPdf(pages: string[][]): Buffer {
   return Buffer.concat(chunks);
 }
 
+const MAX_LINE_WIDTH = 42;
+
+/** 半形字元計 0.5 個全形寬度，全形／中文字元計 1；每行上限 42 個全形字寬度。 */
+function charDisplayWidth(char: string): number {
+  const code = char.codePointAt(0) ?? 0;
+  return code <= 0x7f ? 0.5 : 1;
+}
+
+function wrapLine(line: string, maxWidth = MAX_LINE_WIDTH): string[] {
+  if (line.length === 0) return [''];
+  const wrapped: string[] = [];
+  let current = '';
+  let width = 0;
+  for (const char of Array.from(line)) {
+    const charWidth = charDisplayWidth(char);
+    if (current.length > 0 && width + charWidth > maxWidth) {
+      wrapped.push(current);
+      current = char;
+      width = charWidth;
+    } else {
+      current += char;
+      width += charWidth;
+    }
+  }
+  if (current.length > 0) wrapped.push(current);
+  return wrapped.length > 0 ? wrapped : [''];
+}
+
 export function paginateLines(lines: string[], perPage = 42): string[][] {
   const pages: string[][] = [];
-  const clean = lines.map((line) => line.replace(/\r/g, ''));
+  const clean = lines
+    .flatMap((line) => line.replace(/\r/g, '').split('\n'))
+    .flatMap((line) => wrapLine(line));
   if (clean.length === 0) return [['（無內容）']];
   for (let i = 0; i < clean.length; i += perPage) {
     pages.push(clean.slice(i, i + perPage));

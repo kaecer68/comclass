@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { setToken } from '../lib/api-client.js';
 import { FORBIDDEN_LEARNING_BLOCK_TERMS } from '../lib/learning-blocks-labels.js';
 import { FORBIDDEN_UI_TERMS } from '../lib/assignment-labels.js';
 import { StudentSelfDirectedPage } from '../pages/student/StudentSelfDirectedPage.js';
+import { MilestoneList } from '../components/learning-blocks/MilestoneList.js';
 import {
   ALL_LEARNING_FLAGS_ON,
   flagsResponse,
@@ -299,15 +300,11 @@ describe('M8.5-B 學生端自主學習計畫', () => {
     withAuth('student', <StudentSelfDirectedPage />);
     await screen.findByText('做一個解決生活問題的小工具');
 
-    const moodButtons = screen.getAllByRole('button', { name: /進行順利|卡關求助|微調方向/ });
-    for (const button of moodButtons) {
-      expect(button).toHaveAttribute('aria-pressed', 'false');
-    }
+    expect(screen.getByRole('button', { name: '進行順利' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '卡關求助' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '微調方向' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText('本次時數（小時）')).toHaveAttribute('placeholder', '例：2');
 
-    fireEvent.click(screen.getByRole('button', { name: '送出本週紀錄並累計時數' }));
-    expect(await screen.findByText('請選擇本週執行狀態')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '進行順利' }));
     fireEvent.change(screen.getByLabelText('本次時數（小時）'), { target: { value: '0.2' } });
     fireEvent.click(screen.getByRole('button', { name: '送出本週紀錄並累計時數' }));
     expect(
@@ -533,5 +530,16 @@ describe('M8.5-B 學生端自主學習計畫', () => {
     await waitFor(() => expect(revisionBody).not.toBeNull());
     expect(revisionBody).toEqual({ reason: '依實際進度調整主題名稱', title: '天氣小工具二版' });
     expect(await screen.findByText('天氣小工具二版')).toBeInTheDocument();
+  });
+
+  it('里程碑標題已含階段時不重複拼接階段編號', () => {
+    render(
+      <MilestoneList
+        milestones={[{ title: '階段一：入門暖身', weeks: '第 1–3 週', hours: 3, description: '' }]}
+        totalHours={0}
+      />,
+    );
+    expect(screen.getByText('第 1–3 週：階段一：入門暖身')).toBeInTheDocument();
+    expect(screen.queryByText(/階段一｜第 1–3 週：階段一/)).not.toBeInTheDocument();
   });
 });
