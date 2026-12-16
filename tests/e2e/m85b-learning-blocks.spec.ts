@@ -390,7 +390,7 @@ test.describe('M8.5-B 自主學習、錯題本、自我評測與家長摘要', (
       await expect(teacherPage.getByText('請補上實作照片紀錄').first()).toBeVisible();
       await teacherPage.getByLabel('給學生的具體回饋').fill('請補上每週實作紀錄');
       await teacherPage.getByRole('button', { name: '送出回饋' }).click();
-      await expect(teacherPage.getByText('請補上每週實作紀錄')).toBeVisible();
+      await expect(teacherPage.locator('li').filter({ hasText: '請補上每週實作紀錄' }).first()).toBeVisible();
 
       // 4) 學生每週紀錄＋照片上傳（掃前 404、模擬 Worker ready 後可下載）
       await studentPage.reload();
