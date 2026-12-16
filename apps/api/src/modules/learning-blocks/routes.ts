@@ -247,18 +247,31 @@ export function registerLearningBlocksRoutes(
     requireStudentRole(auth);
     const body = parseOrThrow(CreateSelfDirectedPlanSchema, request.body, '自主學習計畫格式錯誤');
     const plan = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
-      const flags = await readLearningFlags(tx, auth.orgId, body.courseId ?? null);
-      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
-      if (body.courseId) {
-        await requireStudentEnrolledForLearning(tx, auth, body.courseId);
+      let courseId = body.courseId ?? null;
+      if (courseId) {
+        await requireStudentEnrolledForLearning(tx, auth, courseId);
+      } else {
+        const enrollments = await tx
+          .select({ courseId: courseEnrollments.courseId })
+          .from(courseEnrollments)
+          .where(
+            and(
+              eq(courseEnrollments.userId, auth.sub),
+              eq(courseEnrollments.courseRole, 'student'),
+            ),
+          )
+          .limit(1);
+        courseId = enrollments[0]?.courseId ?? null;
       }
-      const advisorTeacherId = await findAdvisorTeacherId(tx, body.courseId ?? null);
+      const flags = await readLearningFlags(tx, auth.orgId, courseId);
+      assertLearningFlag(flags, 'self_directed_plan', '自主學習功能未開啟');
+      const advisorTeacherId = await findAdvisorTeacherId(tx, courseId);
       const inserted = await tx
         .insert(selfDirectedPlans)
         .values({
           orgId: auth.orgId,
           studentId: auth.sub,
-          courseId: body.courseId ?? null,
+          courseId,
           advisorTeacherId,
           academicTerm: body.academicTerm,
           category: body.category,
