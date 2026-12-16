@@ -254,6 +254,7 @@ async function buildStudentAssignmentItem(
     dueAt: distribution.dueAt.toISOString(),
     allowLate: distribution.allowLate,
     isLate: subInfo?.submission.isLate ?? false,
+    maxScore: Number(assignment.maxScore),
     published,
     gradesPublishedAt: distribution.gradesPublishedAt?.toISOString() ?? null,
     submissionStatus: subInfo?.submission.status ?? null,
@@ -1863,8 +1864,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       if (!distribution) throw new AppError('NOT_FOUND', '找不到作業派發', 404);
       const flags = await readFlags(tx, auth.orgId, distribution.courseId);
       assertFlagEnabled(flags, 'peer_review', '同儕互評功能未開啟');
-      const isOutlierFlagged =
-        body.comment.trim().length < 10 || Object.keys(body.rubricSelections).length === 0;
+      const isOutlierFlagged = body.comment.trim().length < 10;
       const existing = await tx
         .select()
         .from(peerReviews)
@@ -2234,6 +2234,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
             courseName: course.name,
             title: assignment.title,
             dueAt: distribution.dueAt.toISOString(),
+            maxScore: Number(assignment.maxScore),
             gradesPublishedAt: distribution.gradesPublishedAt?.toISOString() ?? null,
             published,
             submissionStatus,

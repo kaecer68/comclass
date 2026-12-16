@@ -114,6 +114,9 @@ import type {
   UpdateOrgModuleFlagsInput,
   UpdateCourseModuleFlagsInput,
   AiDraftAssignmentInput,
+  AssignmentAttachmentDownloadResponse,
+  AssignmentAttachmentInitInput,
+  AssignmentAttachmentInitResponse,
   AiDraftAssignmentResponse,
   AiPregradeRequest,
   AiPregradeResponse,
@@ -1630,6 +1633,31 @@ export const apiClient = {
   getTeacherDistribution(distributionId: string, authToken?: string | null) {
     return request<TeacherDistributionDetail>(
       `/teacher/distributions/${distributionId}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：作業參考附件預簽名上傳（POST /api/v1/teacher/assignment-attachments/init-upload） */
+  initAssignmentAttachmentUpload(
+    input: AssignmentAttachmentInitInput,
+    authToken?: string | null,
+  ) {
+    return request<AssignmentAttachmentInitResponse>(
+      '/teacher/assignment-attachments/init-upload',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 作業附件下載（GET /api/v1/assignment-attachments/:assignmentId/:attachmentId/download） */
+  getAssignmentAttachmentDownload(
+    assignmentId: string,
+    attachmentId: string,
+    authToken?: string | null,
+  ) {
+    return request<AssignmentAttachmentDownloadResponse>(
+      `/assignment-attachments/${assignmentId}/${attachmentId}/download`,
       {},
       authToken,
     );

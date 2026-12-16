@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   Assignment,
   AssignmentAttachment,
@@ -42,6 +42,7 @@ interface AttachmentState {
   name: string;
   mimeType: string;
   sizeBytes: number;
+  originalKey: string;
   scanStatus: AssignmentAttachment['scanStatus'];
 }
 
@@ -72,28 +73,9 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
   const [submitting, setSubmitting] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
-  const [groupId, setGroupId] = useState('');
-  const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([]);
   const [attachment, setAttachment] = useState<AttachmentState | null>(null);
-  const [attachmentStatus, setAttachmentStatus] = useState<'idle' | 'uploading' | 'scanning' | 'ready' | 'failed'>('idle');
+  const [attachmentStatus, setAttachmentStatus] = useState<'idle' | 'uploading' | 'uploaded' | 'scanning' | 'ready' | 'failed'>('idle');
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const token = getToken();
-    if (!token) return;
-    let active = true;
-    void apiClient
-      .listCommunityGroups(token)
-      .then((response) => {
-        if (!active) return;
-        setGroups(response.groups.map((item) => ({ id: item.id, name: item.name })));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [open]);
 
   const selectedCourses = useMemo(
     () => courses.filter((course) => courseIds.includes(course.id)),
@@ -166,15 +148,10 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
       setAttachmentError('文件或圖片不可超過 25MB');
       return;
     }
-    if (!groupId) {
-      setAttachmentError('請先選擇附件要存放的班級交流空間');
-      return;
-    }
     setAttachmentStatus('uploading');
     try {
-      const created = await apiClient.createCommunityAttachment(
-        groupId,
-        { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
+      const created = await apiClient.initAssignmentAttachmentUpload(
+        { fileName: file.name, mimeType: file.type, fileSizeBytes: file.size },
         token,
       );
       const upload = await fetch(created.uploadUrl, {
@@ -183,32 +160,15 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
         body: file,
       });
       if (!upload.ok) throw new Error('檔案上傳失敗，請稍後再試一次。');
-      await apiClient.finalizeCommunityAttachment(groupId, created.attachment.id, token);
-      setAttachmentStatus('scanning');
       setAttachment({
-        attachmentId: created.attachment.id,
-        name: created.attachment.fileName,
-        mimeType: created.attachment.mimeType,
-        sizeBytes: created.attachment.sizeBytes,
-        scanStatus: 'scanning',
+        attachmentId: created.attachmentId,
+        name: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        originalKey: created.originalKey,
+        scanStatus: 'pending',
       });
-      const timer = window.setInterval(() => {
-        void apiClient
-          .getCommunityAttachment(created.attachment.id, token)
-          .then((meta) => {
-            if (meta.status === 'ready') {
-              window.clearInterval(timer);
-              setAttachmentStatus('ready');
-              setAttachment((current) =>
-                current ? { ...current, scanStatus: 'ready' } : current,
-              );
-            } else if (meta.status === 'failed' || meta.status === 'quarantined') {
-              window.clearInterval(timer);
-              setAttachmentStatus('failed');
-            }
-          })
-          .catch(() => undefined);
-      }, 2000);
+      setAttachmentStatus('uploaded');
     } catch (caught) {
       setAttachmentStatus('failed');
       setAttachmentError(getErrorMessage(caught));
@@ -254,7 +214,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
                   name: attachment.name,
                   mimeType: attachment.mimeType,
                   s3Key: null,
-                  originalKey: null,
+                  originalKey: attachment.originalKey,
                   scanStatus: attachment.scanStatus,
                   sizeBytes: attachment.sizeBytes,
                 },
@@ -495,30 +455,9 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
 
           <div className="grid min-w-0 gap-2 rounded-tile border border-border-subtle bg-surface-canvas p-3">
             <p className="text-title font-bold text-text-primary">教師附件</p>
-            {groups.length > 0 ? (
-              <div className="grid min-w-0 gap-1">
-                <label className="text-body text-text-primary" htmlFor="assignment-attachment-group">
-                  附件存放的班級交流空間
-                </label>
-                <select
-                  id="assignment-attachment-group"
-                  value={groupId}
-                  onChange={(event) => setGroupId(event.target.value)}
-                  className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-elevated px-3 text-title text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                >
-                  <option value="">請選擇班級交流空間</option>
-                  {groups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <p className="text-body text-text-secondary">
-                目前沒有可用的班級交流空間，附件請先於交流空間上傳後再指派。
-              </p>
-            )}
+            <p className="text-body text-text-secondary">
+              送出作業後會進行檔案安全檢查，通過後才會提供學生下載。
+            </p>
             <label className="inline-flex min-h-12 items-center gap-2">
               <AppIcon icon={FileUp} className="h-5 w-5 shrink-0" />
               <span className="text-body text-text-primary">選擇附件</span>
@@ -544,11 +483,13 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
                 <StatusPill tone={attachmentStatus === 'ready' ? 'live' : attachmentStatus === 'failed' ? 'warn' : 'neutral'}>
                   {attachmentStatus === 'uploading'
                     ? '上傳中…'
-                    : attachmentStatus === 'scanning'
-                      ? '安全檢查中…'
-                      : attachmentStatus === 'failed'
-                        ? '處理失敗'
-                        : '檔案已安全上傳 ✓'}
+                    : attachmentStatus === 'uploaded'
+                      ? '已上傳，送出後完成安全檢查'
+                      : attachmentStatus === 'scanning'
+                        ? '安全檢查中…'
+                        : attachmentStatus === 'failed'
+                          ? '處理失敗'
+                          : '檔案已安全上傳 ✓'}
                 </StatusPill>
                 <span className="text-meta text-text-secondary">{formatDateTime(new Date().toISOString())}</span>
               </div>
