@@ -304,6 +304,7 @@ export function CourseGradebookPanel({ courseId, courseName }: CourseGradebookPa
       <GradeChangeLog entries={changes} />
 
       <GradeOverrideDialog
+        key={override?.gradeEntryId ?? 'closed'}
         open={override !== null}
         onClose={() => setOverride(null)}
         studentName={override?.studentName ?? ''}

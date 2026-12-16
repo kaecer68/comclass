@@ -670,6 +670,7 @@ export const ParentAssignmentSummarySchema = z.object({
   submissionStatus: z.enum(['submitted', 'late', 'missing', 'returned']),
   finalScore: z.number().nullable(),
   teacherComment: z.string().nullable(),
+  rubricSelections: RubricSelectionMapSchema.nullable().optional(),
   showRubricToStudents: z.boolean(),
   rubricSnapshot: RubricSnapshotSchema.nullable(),
 });

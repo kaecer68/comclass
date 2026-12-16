@@ -350,3 +350,16 @@ P2 的 27 項多為細節與文案對齊（座號需後端補欄位、Toast 為�
 - 對比重算（sRGB 相對亮度）：`--on-accent` on `--level-excellent` 5.02:1／`--level-proficient` 5.47:1／`--level-basic` 5.02:1／`--level-needs-improvement` 6.47:1；`--accent-warn` 文字 on canvas 6.01:1；`--text-secondary` on panel 5.38:1；`--border-control` on canvas 3.71:1；`--border-subtle` on elevated 1.50:1（禁用）；焦點環 on panel 4.62:1。
 - RTL／單元測試：`m85a-annotation-math` 7 例、`m85a-parent-assignments` 4 例、`m85a-student` 10 例、`m85a-teacher` 11 例，合計 32 例（規格 §9.6 要求 >= 15）。
 - 熱區自動斷言：E2E 與 RTL 皆無（未出現 `getBoundingClientRect()` 量測）。
+
+---
+
+## 附錄 C：t6 後續修正紀錄（2026-12-16）
+
+> 本節由 t6 於 M4 審查完成後追加，不修改 M4 原審查內容。
+
+- **P0-1 已修**：契約 `ParentAssignmentSummary` 新增 `rubricSelections`；家長 API 僅在已發布時回傳老師選取的等第；前端改以 `rubricSelections` 取最差等第（與學生端一致），移除「以分數比例回推等第」作為主要邏輯。RTL／API／E2E 已新增回歸斷言（27/30 但選「精熟」→ 顯示「精熟」）。
+- **P0-2 已修**：`CreateAssignmentDrawer` 的 AI 草擬區塊包 `flags.aiTutor`、同儕互評開關／份數包 `flags.peerReview`；`GradingWorkbench` 的 `AiPregradePanel` 包 `flags.aiTutor`。
+- **P1 已修**：P1-02（移除鈕 48px 熱區）、P1-03（Shift 方向鍵 5% 微調）、P1-04（`.preview-stage` min-height 280px）、P1-05（AI 建議顯示向度名稱）、P1-09（修改分數對話框 key 重置）、P1-10（指派彈窗 720px）、P1-13（輪詢 3 秒／60 秒上限）。
+- **仍未處理 P1**：P1-01（切換學生未儲存標記提示）、P1-06／P1-07（互評與標記缺作品圖）、P1-08（成績修改紀錄查詢歷史）、P1-11（分組自訂 UI）、P1-12（發布份數改 API 欄位）。
+- **修正後驗證**：`m85a-assignments.spec.ts` 通過並重拍 9 張截圖；`visual-metrics.json` 仍為 9/9 零水平溢位、WCAG AA 0 違規；教師／學生／家長禁用工程字眼與隱私斷言維持通過。
+- 因 MiniMax 額度已近上限（業主指示 20:00 前不派 minimax），本次未再次派 M4 複審；上述修正以自動測試與 E2E 實測結果為準，已如實記錄。

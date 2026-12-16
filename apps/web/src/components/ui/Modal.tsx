@@ -20,6 +20,7 @@ export function BottomSheet({
   panelRef,
   children,
   footer,
+  wide = false,
 }: {
   title: string;
   description?: string;
@@ -29,6 +30,7 @@ export function BottomSheet({
   panelRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }) {
   return (
     <div
@@ -38,7 +40,8 @@ export function BottomSheet({
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       className={cx(
-        'relative z-10 w-full max-w-[520px] overflow-y-auto rounded-t-hero bg-surface-elevated p-5 shadow-overlay',
+        'relative z-10 w-full overflow-y-auto rounded-t-hero bg-surface-elevated p-5 shadow-overlay',
+        wide ? 'max-w-[720px]' : 'max-w-[520px]',
         'max-h-[86dvh] md:rounded-hero',
       )}
     >
@@ -81,6 +84,7 @@ export function Modal({
   description,
   children,
   footer,
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -88,6 +92,7 @@ export function Modal({
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -150,6 +155,7 @@ export function Modal({
         onClose={onClose}
         panelRef={panelRef}
         footer={footer}
+        wide={wide}
       >
         {children}
       </BottomSheet>

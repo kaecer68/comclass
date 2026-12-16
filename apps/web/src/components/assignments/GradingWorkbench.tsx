@@ -19,6 +19,7 @@ import { SubmissionPreviewCanvas } from './SubmissionPreviewCanvas.js';
 import { RubricLevelButtons } from './RubricLevelButtons.js';
 import { GroupScoreAdjuster } from './GroupScoreAdjuster.js';
 import { AiPregradePanel } from './AiPregradePanel.js';
+import { useModuleFlags } from '../ui/ModuleGate.js';
 import { ReturnForCorrectionDialog } from './ReturnForCorrectionDialog.js';
 import { PublishGradesDialog } from './PublishGradesDialog.js';
 import { MissingReminderPanel } from './MissingReminderPanel.js';
@@ -57,6 +58,7 @@ function filterRows(rows: TeacherGradeRow[], key: GradingFilterKey): TeacherGrad
  */
 export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbenchProps) {
   const toast = useToast();
+  const flags = useModuleFlags();
   const [detail, setDetail] = useState<TeacherDistributionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -484,17 +486,20 @@ export function GradingWorkbench({ distributionId, onChanged }: GradingWorkbench
                   />
                 ) : null}
 
-                <AiPregradePanel
-                  draft={aiDraft}
-                  loading={aiLoading}
-                  fallbackMessage={aiFallback}
-                  onRequest={handleAiPregrade}
-                  onAdopt={() => {
-                    if (!aiDraft) return;
-                    setSelections((current) => ({ ...current, ...aiDraft.suggestedSelections }));
-                    if (aiDraft.suggestedComment) setComment(aiDraft.suggestedComment);
-                  }}
-                />
+                {flags.aiTutor ? (
+                  <AiPregradePanel
+                    criteria={criteria}
+                    draft={aiDraft}
+                    loading={aiLoading}
+                    fallbackMessage={aiFallback}
+                    onRequest={handleAiPregrade}
+                    onAdopt={() => {
+                      if (!aiDraft) return;
+                      setSelections((current) => ({ ...current, ...aiDraft.suggestedSelections }));
+                      if (aiDraft.suggestedComment) setComment(aiDraft.suggestedComment);
+                    }}
+                  />
+                ) : null}
 
                 <div className="sticky bottom-[var(--tabbar-height)] z-20 flex min-w-0 flex-wrap items-center gap-2 border-t border-border-subtle bg-surface-elevated px-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 min-[900px]:static min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:p-0">
                   <AppButton

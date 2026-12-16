@@ -8,7 +8,10 @@ import { AppButton } from '../ui/AppButton.js';
 import { StatusPill } from '../ui/Chip.js';
 
 /** 安全檢查輪詢間隔（毫秒） */
-export const SUBMISSION_POLL_INTERVAL_MS = 2000;
+export const SUBMISSION_POLL_INTERVAL_MS = 3000;
+
+/** 安全檢查輪詢上限（20 次 × 3 秒 = 60 秒） */
+const SUBMISSION_POLL_MAX_ATTEMPTS = 20;
 
 /** 檔案大小上限（25MB） */
 const MAX_BYTES = ASSIGNMENT_LIMITS.submissionMaxBytes;
@@ -70,6 +73,11 @@ export function StudentSubmissionUploader({
   // 安全檢查輪詢：每次只排一個逾時器，狀態改變或卸載時由 effect 清理。
   useEffect(() => {
     if (phase !== 'scanning') return;
+    if (scanTick >= SUBMISSION_POLL_MAX_ATTEMPTS) {
+      setPhase('failed');
+      setAlert({ message: '檔案安全檢查逾時，請稍後再試或重新上傳' });
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
@@ -130,6 +138,7 @@ export function StudentSubmissionUploader({
       if (!uploadResponse.ok) {
         throw new Error('檔案上傳失敗，請重新上傳');
       }
+      setScanTick(0);
       setPhase('scanning');
       await apiClient.finalizeSubmissionVersion(initialized.versionId);
     } catch (caught) {

@@ -1,10 +1,11 @@
 import { Sparkles } from 'lucide-react';
-import type { AiPregradeDraft, RubricLevelKey } from '@comclass/contracts';
+import type { AiPregradeDraft, RubricCriterion, RubricLevelKey } from '@comclass/contracts';
 import { LEVEL_LABELS } from '../../lib/assignment-labels.js';
 import { AppButton } from '../ui/AppButton.js';
 import { AppIcon } from '../AppIcon.js';
 
 export interface AiPregradePanelProps {
+  criteria?: RubricCriterion[];
   draft: AiPregradeDraft | null;
   loading: boolean;
   fallbackMessage: string | null;
@@ -18,6 +19,7 @@ export interface AiPregradePanelProps {
  * - 產出的建議不寫入正式評分，教師按「採用建議」才套用。
  */
 export function AiPregradePanel({
+  criteria = [],
   draft,
   loading,
   fallbackMessage,
@@ -51,7 +53,8 @@ export function AiPregradePanel({
           <ul className="grid min-w-0 gap-1">
             {Object.entries(draft.suggestedSelections).map(([criterionId, selection]) => (
               <li key={criterionId} className="text-body text-text-primary">
-                {criterionId}：{LEVEL_LABELS[selection.levelKey as RubricLevelKey]}
+                {criteria.find((criterion) => criterion.id === criterionId)?.title ?? '向度'}：
+                {LEVEL_LABELS[selection.levelKey as RubricLevelKey]}
               </li>
             ))}
           </ul>

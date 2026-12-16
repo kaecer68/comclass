@@ -617,6 +617,7 @@ test.describe('M8.5-A 作業、評分規準、雙盲互評與成績冊', () => {
       await expect(parentPage.getByRole('heading', { name: '孩子作業與評量進度' })).toBeVisible();
       await expect(parentPage.getByText(`跨班探究報告 ${stamp}`).first()).toBeVisible();
       await expect(parentPage.getByText(/老師評語：訂正後很棒/).first()).toBeVisible();
+      await expect(parentPage.getByText('精熟').first()).toBeVisible();
       const parentText = await parentPage.locator('body').innerText();
       expect(parentText).not.toMatch(FORBIDDEN_UI);
       expect(parentText).not.toContain('aiPregradeDraft');

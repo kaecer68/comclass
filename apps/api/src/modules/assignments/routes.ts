@@ -2243,6 +2243,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
                 ? Number(grade.finalScore)
                 : null,
             teacherComment: published ? (grade?.teacherComment ?? '') : null,
+            rubricSelections: published ? parseRubricSelections(grade?.rubricSelections) : null,
             showRubricToStudents: assignment.showRubricToStudents,
             rubricSnapshot: assignment.showRubricToStudents
               ? parseRubricSnapshot(assignment.rubricSnapshot)

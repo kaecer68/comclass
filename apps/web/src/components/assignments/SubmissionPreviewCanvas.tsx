@@ -143,11 +143,11 @@ export function SubmissionPreviewCanvas({
     setDraftText('');
   }
 
-  const nudge = (pinId: string, direction: 'left' | 'right' | 'up' | 'down') => {
+  const nudge = (pinId: string, direction: 'left' | 'right' | 'up' | 'down', large = false) => {
     onAnnotationsChange(
       annotations.map((pin) => {
         if (pin.id !== pinId) return pin;
-        const step = 1;
+        const step = large ? 5 : 1;
         const deltaX = direction === 'left' ? -step : direction === 'right' ? step : 0;
         const deltaY = direction === 'up' ? -step : direction === 'down' ? step : 0;
         return {

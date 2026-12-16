@@ -81,6 +81,10 @@ const publishedItem: ParentAssignmentsResponse['items'][number] = {
   submissionStatus: 'submitted',
   finalScore: 27,
   teacherComment: '觀察紀錄完整，能連結課本題目做延伸提問。',
+  rubricSelections: {
+    'criterion-understanding': { levelKey: 'proficient', score: 3 },
+    'criterion-application': { levelKey: 'proficient', score: 3 },
+  },
   showRubricToStudents: true,
   rubricSnapshot,
 };
@@ -191,7 +195,8 @@ describe('M8.5-A 家長端孩子作業與評量進度', () => {
     expect(await screen.findByText('孩子作業與評量進度')).toBeInTheDocument();
     expect(screen.getByText('已核准親子綁定 ✓')).toBeInTheDocument();
     expect(await screen.findByText('牛頓第二運動定律實驗報告')).toBeInTheDocument();
-    expect(screen.getByText('優良')).toBeInTheDocument();
+    expect(screen.getByText('精熟')).toBeInTheDocument();
+    expect(screen.queryByText('優良')).not.toBeInTheDocument();
     expect(screen.getByText('27 / 30')).toBeInTheDocument();
     expect(
       screen.getByText('老師評語：觀察紀錄完整，能連結課本題目做延伸提問。'),

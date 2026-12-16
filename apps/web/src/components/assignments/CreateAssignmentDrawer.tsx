@@ -12,6 +12,7 @@ import { buildDefaultRubricSnapshot } from '@comclass/contracts';
 import { FileUp, Sparkles } from 'lucide-react';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { useToast } from '@comclass/ui';
+import { useModuleFlags } from '../ui/ModuleGate.js';
 import { formatDateTime } from '../../lib/assignment-labels.js';
 import { RubricEditorTable } from './RubricEditorTable.js';
 import { AppButton } from '../ui/AppButton.js';
@@ -53,6 +54,7 @@ interface AttachmentState {
  */
 export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: CreateAssignmentDrawerProps) {
   const toast = useToast();
+  const flags = useModuleFlags();
   const [title, setTitle] = useState('');
   const [unitName, setUnitName] = useState('');
   const [courseIds, setCourseIds] = useState<string[]>([]);
@@ -228,7 +230,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
           maxScore,
           rubricSnapshot: gradingMode === 'four_level' ? rubric : null,
           showRubricToStudents,
-          peerReviewEnabled,
+          peerReviewEnabled: flags.peerReview && peerReviewEnabled,
           peerReviewCount,
         },
         token,
@@ -246,6 +248,7 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
 
   return (
     <Modal
+      wide
       open={open}
       onClose={onClose}
       title="指派新作業"
@@ -588,21 +591,23 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
                 </div>
               ) : null}
 
-              <div className="grid min-w-0 gap-2 rounded-tile border border-dashed border-border-control bg-surface-panel p-3">
-                <AppButton
-                  variant="outline"
-                  icon={<AppIcon icon={Sparkles} />}
-                  loading={aiLoading}
-                  onClick={() => void handleAiDraft()}
-                >
-                  AI 依 108 課綱幫我草擬任務與評分規準
-                </AppButton>
-                {aiMessage ? (
-                  <p role="status" className="break-words text-body text-text-secondary">
-                    {aiMessage}
-                  </p>
-                ) : null}
-              </div>
+              {flags.aiTutor ? (
+                <div className="grid min-w-0 gap-2 rounded-tile border border-dashed border-border-control bg-surface-panel p-3">
+                  <AppButton
+                    variant="outline"
+                    icon={<AppIcon icon={Sparkles} />}
+                    loading={aiLoading}
+                    onClick={() => void handleAiDraft()}
+                  >
+                    AI 依 108 課綱幫我草擬任務與評分規準
+                  </AppButton>
+                  {aiMessage ? (
+                    <p role="status" className="break-words text-body text-text-secondary">
+                      {aiMessage}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               {gradingMode === 'four_level' ? (
                 <RubricEditorTable
@@ -611,43 +616,47 @@ export function CreateAssignmentDrawer({ open, onClose, courses, onCreated }: Cr
                 />
               ) : null}
 
-              <div className="flex min-h-12 items-center gap-2">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={peerReviewEnabled}
-                  aria-labelledby="assignment-peer-label"
-                  onClick={() => setPeerReviewEnabled((value) => !value)}
-                  className={cx(
-                    'inline-flex min-h-12 min-w-12 items-center rounded-full border px-4 text-body font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
-                    peerReviewEnabled
-                      ? 'border-role-teacher bg-role-teacher-soft text-role-teacher-strong'
-                      : 'border-border-control bg-surface-elevated text-text-primary',
-                  )}
-                >
-                  {peerReviewEnabled ? '開放同儕互評：開' : '開放同儕互評：關'}
-                </button>
-                <span id="assignment-peer-label" className="text-body text-text-primary">
-                  開放同儕互評
-                </span>
-              </div>
+              {flags.peerReview ? (
+                <>
+                  <div className="flex min-h-12 items-center gap-2">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={peerReviewEnabled}
+                      aria-labelledby="assignment-peer-label"
+                      onClick={() => setPeerReviewEnabled((value) => !value)}
+                      className={cx(
+                        'inline-flex min-h-12 min-w-12 items-center rounded-full border px-4 text-body font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
+                        peerReviewEnabled
+                          ? 'border-role-teacher bg-role-teacher-soft text-role-teacher-strong'
+                          : 'border-border-control bg-surface-elevated text-text-primary',
+                      )}
+                    >
+                      {peerReviewEnabled ? '開放同儕互評：開' : '開放同儕互評：關'}
+                    </button>
+                    <span id="assignment-peer-label" className="text-body text-text-primary">
+                      開放同儕互評
+                    </span>
+                  </div>
 
-              {peerReviewEnabled ? (
-                <div className="grid min-w-0 gap-1">
-                  <label className="text-title font-bold text-text-primary" htmlFor="assignment-peer-count">
-                    每位學生互評份數
-                  </label>
-                  <input
-                    id="assignment-peer-count"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={5}
-                    value={peerReviewCount}
-                    onChange={(event) => setPeerReviewCount(Number(event.target.value))}
-                    className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-elevated px-3 text-title text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                  />
-                </div>
+                  {peerReviewEnabled ? (
+                    <div className="grid min-w-0 gap-1">
+                      <label className="text-title font-bold text-text-primary" htmlFor="assignment-peer-count">
+                        每位學生互評份數
+                      </label>
+                      <input
+                        id="assignment-peer-count"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={5}
+                        value={peerReviewCount}
+                        onChange={(event) => setPeerReviewCount(Number(event.target.value))}
+                        className="min-h-12 w-full min-w-0 rounded-control border border-border-control bg-surface-elevated px-3 text-title text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                      />
+                    </div>
+                  ) : null}
+                </>
               ) : null}
 
               <div className="flex min-h-12 items-center gap-2">

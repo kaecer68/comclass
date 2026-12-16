@@ -201,6 +201,7 @@ body {
    .annotation-pin 為 .preview-sheet 的子節點並使用百分比座標，旋轉縮放都不跑位。 */
 .preview-stage {
   position: relative;
+  min-height: 280px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-tile);
   background: var(--surface-panel);

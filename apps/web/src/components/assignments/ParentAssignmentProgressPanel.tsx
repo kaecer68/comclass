@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ParentAssignmentSummary, RubricLevelKey, RubricSnapshot } from '@comclass/contracts';
+import type { ParentAssignmentSummary, RubricLevelKey, RubricSelectionMap, RubricSnapshot } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { LEVEL_ORDER } from '../../lib/assignment-labels.js';
 import { Card } from '../ui/Card.js';
@@ -32,7 +32,7 @@ const SUBMISSION_STATUS_TEXT: Record<ParentAssignmentSummary['submissionStatus']
 };
 
 /** 後端補上作業滿分前的型別相容層（回應多帶欄位時前端自動採用）。 */
-type ParentAssignmentItem = ParentAssignmentSummary & { maxScore?: number };
+type ParentAssignmentItem = ParentAssignmentSummary & { maxScore?: number; rubricSelections?: RubricSelectionMap | null };
 
 export interface ParentAssignmentProgressPanelProps {
   /** 孩子的學號（家長端以孩子切換列的值帶入） */
@@ -56,10 +56,20 @@ function resolveMaxScore(item: ParentAssignmentItem): number {
   return FALLBACK_MAX_SCORE;
 }
 
+/** 總等第：與學生端一致，取老師實際選取等第中最差者。 */
+function overallLevelFromSelections(selections: RubricSelectionMap): RubricLevelKey | null {
+  const values = Object.values(selections);
+  if (values.length === 0) return null;
+  return values.reduce((worst, selection) => {
+    const worstIndex = LEVEL_ORDER.indexOf(worst);
+    const currentIndex = LEVEL_ORDER.indexOf(selection.levelKey);
+    return currentIndex > worstIndex ? selection.levelKey : worst;
+  }, values[0]!.levelKey);
+}
+
 /**
- * 總等第：契約的 ParentAssignmentSummary 尚未帶每向度等第選擇（API 缺口），
- * 先以「最終分數 ÷ 作業滿分」的比例，對照評分標準各等第的分數帶回推一個總等第。
- * 門檻取相鄰等第分數帶的中點，等第順序固定為優良 → 精熟 → 基礎 → 待加強。
+ * 舊版後援：當 API 完全沒有提供 rubricSelections（undefined）時，
+ * 才以「最終分數 ÷ 作業滿分」的比例回推等第；新版 API 會提供欄位（含 null）。
  */
 function resolveOverallLevel(ratio: number, snapshot: RubricSnapshot | null): RubricLevelKey | null {
   if (!snapshot) return null;
@@ -93,9 +103,14 @@ function ParentAssignmentRow({ item }: { item: ParentAssignmentItem }) {
   const hasScore = item.published && finalScore !== null && Number.isFinite(finalScore);
   const showScore =
     hasScore && item.showRubricToStudents && (item.rubricSnapshot?.showScoreToStudents ?? true);
-  const level = hasScore
-    ? resolveOverallLevel((finalScore ?? 0) / maxScore, item.rubricSnapshot)
-    : null;
+  const level =
+    item.published && item.rubricSelections !== undefined
+      ? item.rubricSelections
+        ? overallLevelFromSelections(item.rubricSelections)
+        : null
+      : hasScore
+        ? resolveOverallLevel((finalScore ?? 0) / maxScore, item.rubricSnapshot)
+        : null;
   const comment = item.teacherComment?.trim() ?? '';
 
   return (

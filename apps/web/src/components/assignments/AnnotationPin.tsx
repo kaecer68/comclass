@@ -13,7 +13,7 @@ export interface AnnotationPinProps {
   /** 標記在清單中的順序（1 起算） */
   index: number;
   onRemove?: (pinId: string) => void;
-  onNudge?: (pinId: string, direction: 'left' | 'right' | 'up' | 'down') => void;
+  onNudge?: (pinId: string, direction: 'left' | 'right' | 'up' | 'down', large?: boolean) => void;
 }
 
 /**
@@ -39,7 +39,7 @@ export function AnnotationPin({
   };
   const chip = (
     <span
-      className="pin-chip inline-flex min-h-8 max-w-[12rem] items-center gap-1 truncate rounded-full border-2 border-surface-elevated bg-accent-warn px-2.5 text-meta font-bold text-on-accent"
+      className="pin-chip inline-flex min-h-8 max-w-[12rem] items-center gap-1 truncate rounded-full border-2 border-surface-elevated bg-accent-warn px-2.5 pr-5 text-meta font-bold text-on-accent"
       title={pin.text}
     >
       {marker} {pin.text}
@@ -99,7 +99,7 @@ export function AnnotationPin({
       {onRemove ? (
         <button
           type="button"
-          className="absolute -right-1 -top-1 inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface-elevated bg-surface-elevated text-text-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+          className="absolute -right-3 -top-3 inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border-2 border-surface-elevated bg-surface-elevated text-text-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
           aria-label={`移除標記 ${marker}`}
           onClick={() => onRemove(pin.id)}
         >

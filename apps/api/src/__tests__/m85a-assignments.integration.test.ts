@@ -531,6 +531,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     });
     expect(parentAfter.json().items[0].finalScore).toBe(95);
     expect(parentAfter.json().items[0].teacherComment).toBe('訂正後很棒');
+    expect(parentAfter.json().items[0].rubricSelections['criterion-understanding'].levelKey).toBe('excellent');
     expect(parentAfter.body).not.toContain('aiPregradeDraft');
   });
 
