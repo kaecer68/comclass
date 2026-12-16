@@ -2,6 +2,7 @@ import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
 import {
   startArtifactsWorker,
+  startAssignmentsWorker,
   startCommunityWorker,
   startImpactWorker,
   startImportWorker,
@@ -18,6 +19,7 @@ const importer = await startImportWorker({ db });
 const impact = await startImpactWorker({ db });
 const artifacts = await startArtifactsWorker({ db });
 const community = await startCommunityWorker({ db });
+const assignments = await startAssignmentsWorker({ db });
 const videoDeletion = startVideoDeletionWorker({
   db,
   store: createS3DeletionStore({
@@ -63,6 +65,7 @@ async function shutdown(signal: string) {
     impact.worker.close().catch((error) => errors.push(error)),
     Promise.resolve(artifacts.close()).catch((error) => errors.push(error)),
     Promise.resolve(community.close()).catch((error) => errors.push(error)),
+    Promise.resolve(assignments.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoIngest?.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoDeletion.close()).catch((error) => errors.push(error)),
   ]);
