@@ -4,6 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   AiDraftAssignmentInputSchema,
+  AssignmentAttachmentDownloadResponseSchema,
+  AssignmentAttachmentInitResponseSchema,
+  AssignmentAttachmentInitSchema,
   AiDraftAssignmentOutputSchema,
   AiDraftAssignmentResponseSchema,
   AiPregradeRequestSchema,
@@ -543,6 +546,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
     const auth = await requireAuth(request, deps.jwtSecret);
     requireTeacher(auth);
     const body = parseOrThrow(CreateAssignmentSchema, request.body, '作業派發格式錯誤');
+    const pendingAttachmentJobs: Array<{ orgId: string; assignmentId: string; attachmentId: string }> = [];
     const assignment = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
       const uniqueCourseIds = [...new Set(body.courseIds)];
       const courseList: Array<typeof courses.$inferSelect> = [];
@@ -580,6 +584,15 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
         })
         .returning();
       const assignmentRow = inserted[0]!;
+      for (const attachment of body.attachments) {
+        if (attachment.scanStatus !== 'ready' && attachment.originalKey) {
+          pendingAttachmentJobs.push({
+            orgId: auth.orgId,
+            assignmentId: assignmentRow.id,
+            attachmentId: attachment.attachmentId,
+          });
+        }
+      }
       const distributions = [];
       for (const course of courseList) {
         const perCourse = body.perCourseDueAt?.[course.id];
@@ -662,7 +675,101 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: AssignmentR
       }
       return toAssignmentDto(assignmentRow, distributions);
     });
+    if (deps.enqueueAssignmentAttachmentScan) {
+      for (const job of pendingAttachmentJobs) {
+        await deps.enqueueAssignmentAttachmentScan(job);
+      }
+    }
     return reply.status(201).send(AssignmentSchema.parse(assignment));
+  });
+
+  // ── 教師作業附件：預簽名上傳 ──
+  app.post('/api/v1/teacher/assignment-attachments/init-upload', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    requireTeacher(auth);
+    const body = parseOrThrow(AssignmentAttachmentInitSchema, request.body, '附件上傳格式錯誤');
+    const validation = validateAssignmentSubmissionInput({
+      mimeType: body.mimeType,
+      sizeBytes: body.fileSizeBytes,
+    });
+    if (!validation.ok) throw new AppError('VALIDATION_ERROR', validation.message, 400);
+    const media = requireMedia(deps.media);
+    const createUpload = media.createAssignmentAttachmentUpload;
+    if (!createUpload) throw new AppError('INTERNAL_ERROR', '媒體服務未設定', 503);
+    const attachmentId = randomUUID();
+    const ticket = await createUpload({
+      orgId: auth.orgId,
+      attachmentId,
+      mimeType: validation.mimeType,
+    });
+    return reply.status(201).send(
+      AssignmentAttachmentInitResponseSchema.parse({
+        attachmentId,
+        originalKey: ticket.key,
+        uploadUrl: ticket.uploadUrl,
+        expiresInSeconds: ticket.expiresInSeconds,
+      }),
+    );
+  });
+
+  // ── 作業附件下載（非 ready 一律 404） ──
+  app.get('/api/v1/assignment-attachments/:assignmentId/:attachmentId/download', async (request, reply) => {
+    const auth = await requireAuth(request, deps.jwtSecret);
+    const params = parseOrThrow(
+      z.object({ assignmentId: z.string().uuid(), attachmentId: z.string().uuid() }),
+      request.params,
+      '附件 ID 格式錯誤',
+    );
+    const access = await withTenantContext(deps.db, { orgId: auth.orgId, userId: auth.sub }, async (tx) => {
+      const rows = await tx.select().from(assignments).where(eq(assignments.id, params.assignmentId));
+      const assignment = rows[0];
+      if (!assignment) throw new AppError('NOT_FOUND', '找不到附件', 404);
+      const attachments = parseAttachments(assignment.attachments);
+      const attachment = attachments.find((item) => item.attachmentId === params.attachmentId);
+      if (!attachment) throw new AppError('NOT_FOUND', '找不到附件', 404);
+      const distRows = await tx
+        .select()
+        .from(assignmentDistributions)
+        .where(eq(assignmentDistributions.assignmentId, assignment.id));
+      let hasAccess = false;
+      if (isOrgAdmin(auth) || assignment.teacherId === auth.sub) hasAccess = true;
+      if (!hasAccess && auth.role === 'teacher') {
+        for (const distribution of distRows) {
+          try {
+            await requireCourseTeacher(tx, auth, distribution.courseId);
+            hasAccess = true;
+            break;
+          } catch {
+            // continue
+          }
+        }
+      }
+      if (!hasAccess && auth.role === 'student') {
+        for (const distribution of distRows) {
+          try {
+            await requireStudentEnrolled(tx, auth, distribution.courseId);
+            hasAccess = true;
+            break;
+          } catch {
+            // continue
+          }
+        }
+      }
+      if (!hasAccess) throw new AppError('NOT_FOUND', '找不到附件', 404);
+      if (attachment.scanStatus !== 'ready' || !attachment.s3Key) {
+        throw new AppError('NOT_FOUND', '找不到附件', 404);
+      }
+      return { s3Key: attachment.s3Key, fileName: attachment.name };
+    });
+    const media = requireMedia(deps.media);
+    const url = await media.createDownload(access.s3Key);
+    return reply.send(
+      AssignmentAttachmentDownloadResponseSchema.parse({
+        url,
+        expiresInSeconds: 300,
+        fileName: access.fileName,
+      }),
+    );
   });
 
   // ── 教師作業列表 ──

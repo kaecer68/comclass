@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { assignments } from '@comclass/db';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import {
   assignmentDistributions,
@@ -190,6 +191,167 @@ export async function processSubmissionVersion(
           );
       }).catch(() => undefined);
     }
+    throw error;
+  }
+}
+
+interface StoredAssignmentAttachment {
+  attachmentId: string;
+  name: string;
+  mimeType: string;
+  s3Key?: string | null;
+  originalKey?: string | null;
+  scanStatus?: string;
+  sizeBytes?: number;
+  contentSha256?: string | null;
+  exifStripped?: boolean;
+  scannedAt?: string | null;
+  scanResult?: string | null;
+}
+
+export async function processAssignmentAttachment(
+  db: Database,
+  store: MediaObjectStore,
+  input: { orgId: string; assignmentId: string; attachmentId: string },
+  scanner: MediaScanner = createAllowAllScanner(),
+): Promise<'ready' | 'quarantined' | 'failed'> {
+  try {
+    const attachment = await withTenantContext(
+      db,
+      { orgId: input.orgId, userId: null },
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.id, input.assignmentId));
+        const row = rows[0];
+        if (!row) throw new Error('找不到作業');
+        const list = Array.isArray(row.attachments)
+          ? (row.attachments as StoredAssignmentAttachment[])
+          : [];
+        const found = list.find((item) => item.attachmentId === input.attachmentId);
+        if (!found) throw new Error('找不到作業附件');
+        if (found.scanStatus === 'deleted') return null;
+        const updated = list.map((item) =>
+          item.attachmentId === input.attachmentId
+            ? { ...item, scanStatus: 'scanning' }
+            : item,
+        );
+        await tx
+          .update(assignments)
+          .set({ attachments: updated, updatedAt: new Date() })
+          .where(eq(assignments.id, input.assignmentId));
+        return found;
+      },
+    );
+    if (!attachment || !attachment.originalKey) return 'failed';
+    const original = Buffer.from(await store.getObject(attachment.originalKey));
+    const scan = await scanner.scan(original);
+    if (!scan.clean) {
+      await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
+        const rows = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.id, input.assignmentId));
+        const row = rows[0];
+        if (!row) return;
+        const list = Array.isArray(row.attachments)
+          ? (row.attachments as StoredAssignmentAttachment[])
+          : [];
+        const updated = list.map((item) =>
+          item.attachmentId === input.attachmentId
+            ? {
+                ...item,
+                scanStatus: 'quarantined',
+                scanResult: scan.reason ?? scan.scanner,
+                scannedAt: new Date().toISOString(),
+                originalKey: null,
+              }
+            : item,
+        );
+        await tx
+          .update(assignments)
+          .set({ attachments: updated, updatedAt: new Date() })
+          .where(eq(assignments.id, input.assignmentId));
+      });
+      await store.deleteObject(attachment.originalKey).catch(() => undefined);
+      return 'quarantined';
+    }
+    let outputBuffer: Uint8Array = original;
+    let outputMime = attachment.mimeType;
+    let exifStripped = false;
+    if (attachment.mimeType.startsWith('image/') || attachment.mimeType === 'application/pdf') {
+      const processed = await processMediaBuffer(original, attachment.mimeType);
+      outputBuffer = processed.buffer;
+      outputMime = processed.mimeType;
+      exifStripped = processed.exifStripped;
+    }
+    const contentSha256 = createHash('sha256').update(outputBuffer).digest('hex');
+    const s3Key = `assignments/attachments/${input.orgId}/${input.attachmentId}`;
+    await store.putObject({
+      key: s3Key,
+      body: outputBuffer,
+      contentType: outputMime,
+    });
+    await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(assignments)
+        .where(eq(assignments.id, input.assignmentId));
+      const row = rows[0];
+      if (!row) return;
+      const list = Array.isArray(row.attachments)
+        ? (row.attachments as StoredAssignmentAttachment[])
+        : [];
+      const updated = list.map((item) =>
+        item.attachmentId === input.attachmentId
+          ? {
+              ...item,
+              scanStatus: 'ready',
+              s3Key,
+              originalKey: null,
+              contentSha256,
+              sizeBytes: outputBuffer.byteLength,
+              mimeType: outputMime,
+              exifStripped,
+              scanResult: scan.scanner,
+              scannedAt: new Date().toISOString(),
+            }
+          : item,
+      );
+      await tx
+        .update(assignments)
+        .set({ attachments: updated, updatedAt: new Date() })
+        .where(eq(assignments.id, input.assignmentId));
+    });
+    await store.deleteObject(attachment.originalKey).catch(() => undefined);
+    return 'ready';
+  } catch (error) {
+    await withTenantContext(db, { orgId: input.orgId, userId: null }, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(assignments)
+        .where(eq(assignments.id, input.assignmentId));
+      const row = rows[0];
+      if (!row) return;
+      const list = Array.isArray(row.attachments)
+        ? (row.attachments as StoredAssignmentAttachment[])
+        : [];
+      const updated = list.map((item) =>
+        item.attachmentId === input.attachmentId
+          ? {
+              ...item,
+              scanStatus: 'failed',
+              scanResult: error instanceof Error ? error.message : 'unknown',
+              scannedAt: new Date().toISOString(),
+            }
+          : item,
+      );
+      await tx
+        .update(assignments)
+        .set({ attachments: updated, updatedAt: new Date() })
+        .where(eq(assignments.id, input.assignmentId));
+    }).catch(() => undefined);
     throw error;
   }
 }

@@ -54,6 +54,7 @@ export interface AssignmentRouteDeps {
   media?: MediaService;
   llm?: LlmClient | null;
   enqueueSubmissionScan?: (input: { orgId: string; versionId: string }) => Promise<void>;
+  enqueueAssignmentAttachmentScan?: (input: { orgId: string; assignmentId: string; attachmentId: string }) => Promise<void>;
 }
 
 export type AssignmentRow = typeof assignments.$inferSelect;

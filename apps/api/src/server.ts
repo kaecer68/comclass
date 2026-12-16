@@ -105,6 +105,12 @@ const app = buildApiApp({
       jobId: `assignment-version-${versionId}`,
     });
   },
+  enqueueAssignmentAttachmentScan: async ({ orgId, assignmentId, attachmentId }) => {
+    await assignmentsQueue.add('scan-attachment', { orgId, assignmentId, attachmentId }, {
+      removeOnComplete: true,
+      jobId: `assignment-attachment-${attachmentId}`,
+    });
+  },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
   },

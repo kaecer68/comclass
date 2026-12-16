@@ -151,8 +151,12 @@ export const AssignmentAttachmentSchema = z.object({
   mimeType: z.string().trim().min(1).max(120),
   s3Key: z.string().nullable().optional(),
   originalKey: z.string().nullable().optional(),
-  scanStatus: AssignmentAttachmentScanStatusSchema.default('ready'),
+  scanStatus: AssignmentAttachmentScanStatusSchema.default('pending'),
   sizeBytes: z.number().int().nonnegative().default(0),
+  contentSha256: z.string().nullable().optional(),
+  exifStripped: z.boolean().optional(),
+  scannedAt: z.string().nullable().optional(),
+  scanResult: z.string().nullable().optional(),
 });
 export type AssignmentAttachment = z.infer<typeof AssignmentAttachmentSchema>;
 
@@ -813,3 +817,25 @@ export const ExcludePeerReviewResponseSchema = z.object({
   excludedReason: z.string().nullable(),
 });
 export type ExcludePeerReviewResponse = z.infer<typeof ExcludePeerReviewResponseSchema>;
+
+export const AssignmentAttachmentInitSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z.string().trim().min(1).max(120),
+  fileSizeBytes: z.number().int().positive().max(ASSIGNMENT_LIMITS.submissionMaxBytes),
+});
+export type AssignmentAttachmentInitInput = z.infer<typeof AssignmentAttachmentInitSchema>;
+
+export const AssignmentAttachmentInitResponseSchema = z.object({
+  attachmentId: z.string().uuid(),
+  originalKey: z.string(),
+  uploadUrl: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+});
+export type AssignmentAttachmentInitResponse = z.infer<typeof AssignmentAttachmentInitResponseSchema>;
+
+export const AssignmentAttachmentDownloadResponseSchema = z.object({
+  url: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+  fileName: z.string(),
+});
+export type AssignmentAttachmentDownloadResponse = z.infer<typeof AssignmentAttachmentDownloadResponseSchema>;

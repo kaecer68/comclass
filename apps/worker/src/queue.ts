@@ -15,7 +15,7 @@ import { processAttestation } from './impact.js';
 import { findMissingEndedSessions, runArtifactGeneration } from './artifacts.js';
 import { runArtifactExport } from './artifact-exports.js';
 import { cleanupExpiredCommunityAttachments, processCommunityAttachment } from './community.js';
-import { processSubmissionVersion } from './assignments.js';
+import { processAssignmentAttachment, processSubmissionVersion } from './assignments.js';
 
 export const MEDIA_QUEUE = 'comclass-media';
 export const IMPORT_QUEUE = 'comclass-import';
@@ -308,8 +308,25 @@ export async function startAssignmentsWorker(deps: { db: ReturnType<typeof creat
   const worker = new Worker(
     ASSIGNMENTS_QUEUE,
     async (job) => {
-      const data = job.data as { orgId?: unknown; versionId?: unknown };
-      if (typeof data.orgId !== 'string' || typeof data.versionId !== 'string') {
+      const data = job.data as {
+        orgId?: unknown;
+        versionId?: unknown;
+        assignmentId?: unknown;
+        attachmentId?: unknown;
+      };
+      if (typeof data.orgId !== 'string') {
+        throw new Error('作業工作參數錯誤');
+      }
+      if (typeof data.assignmentId === 'string' && typeof data.attachmentId === 'string') {
+        await processAssignmentAttachment(
+          db,
+          store,
+          { orgId: data.orgId, assignmentId: data.assignmentId, attachmentId: data.attachmentId },
+          scanner,
+        );
+        return;
+      }
+      if (typeof data.versionId !== 'string') {
         throw new Error('作業繳交工作參數錯誤');
       }
       await processSubmissionVersion(

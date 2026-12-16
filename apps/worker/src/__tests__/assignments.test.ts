@@ -18,7 +18,7 @@ import {
   withTenantContext,
 } from '@comclass/db';
 import type { MediaObjectStore } from '../processor.js';
-import { processSubmissionVersion } from '../assignments.js';
+import { processAssignmentAttachment, processSubmissionVersion } from '../assignments.js';
 
 describe('M8.5-A 作業繳交 Worker：ClamAV、去 EXIF、SHA-256 與退回重交', () => {
   const dbUrl =
@@ -334,4 +334,71 @@ describe('M8.5-A 作業繳交 Worker：ClamAV、去 EXIF、SHA-256 與退回重�
     const groupGrade = gradeRows.find((row) => row.submissionId === groupSubmissionId);
     expect(groupGrade?.gradingStatus).toBe('draft');
   });
+  it('作業參考附件走 ClamAV 掃描、去 EXIF、SHA-256 並更新 attachments JSONB', async () => {
+    const cleanAttachmentId = randomUUID();
+    const virusAttachmentId = randomUUID();
+    const jpeg = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: { r: 250, g: 250, b: 250 } },
+    })
+      .jpeg()
+      .withMetadata({ exif: { IFD0: { Copyright: 'attach-secret' } } })
+      .toBuffer();
+    objects.set('quarantine/assignments/attach-clean', jpeg);
+    objects.set('quarantine/assignments/attach-virus', Buffer.from('eicar-attachment'));
+    await withTenantContext(db, { orgId, userId: teacherId }, async (tx) => {
+      await tx
+        .update(assignments)
+        .set({
+          attachments: [
+            {
+              attachmentId: cleanAttachmentId,
+              name: 'guide.jpg',
+              mimeType: 'image/jpeg',
+              originalKey: 'quarantine/assignments/attach-clean',
+              scanStatus: 'pending',
+              sizeBytes: jpeg.byteLength,
+            },
+            {
+              attachmentId: virusAttachmentId,
+              name: 'bad.txt',
+              mimeType: 'text/plain',
+              originalKey: 'quarantine/assignments/attach-virus',
+              scanStatus: 'pending',
+              sizeBytes: 16,
+            },
+          ],
+        })
+        .where(eq(assignments.id, assignmentId));
+    });
+    const cleanResult = await processAssignmentAttachment(
+      db,
+      store,
+      { orgId, assignmentId, attachmentId: cleanAttachmentId },
+      scanner,
+    );
+    expect(cleanResult).toBe('ready');
+    const virusResult = await processAssignmentAttachment(
+      db,
+      store,
+      { orgId, assignmentId, attachmentId: virusAttachmentId },
+      scanner,
+    );
+    expect(virusResult).toBe('quarantined');
+    expect(deletedKeys).toContain('quarantine/assignments/attach-clean');
+    expect(deletedKeys).toContain('quarantine/assignments/attach-virus');
+    const rows = await withTenantContext(db, { orgId, userId: null }, (tx) =>
+      tx.select().from(assignments).where(eq(assignments.id, assignmentId)),
+    );
+    const attachments = rows[0]!.attachments as Array<Record<string, unknown>>;
+    const clean = attachments.find((item) => item.attachmentId === cleanAttachmentId)!;
+    const virus = attachments.find((item) => item.attachmentId === virusAttachmentId)!;
+    expect(clean.scanStatus).toBe('ready');
+    expect(clean.exifStripped).toBe(true);
+    expect(clean.originalKey).toBeNull();
+    expect(clean.s3Key).toBe(`assignments/attachments/${orgId}/${cleanAttachmentId}`);
+    expect(typeof clean.contentSha256).toBe('string');
+    expect(virus.scanStatus).toBe('quarantined');
+    expect(virus.originalKey).toBeNull();
+  });
+
 });

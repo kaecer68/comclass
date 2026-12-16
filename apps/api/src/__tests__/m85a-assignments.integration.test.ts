@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { buildApiApp } from '../app.js';
 import {
+  aiAuditEvents,
+  assignments,
   auditLogs,
   courseEnrollments,
   courses,
@@ -45,6 +47,7 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
       'postgres://comclass_app:comclass_app@localhost:5432/comclass_test',
   );
   const enqueued: Array<{ orgId: string; versionId: string }> = [];
+  const enqueuedAttachments: Array<{ orgId: string; assignmentId: string; attachmentId: string }> = [];
   const media = {
     async putObject() {},
     async createUpload({ assetId }: { assetId: string }) {
@@ -62,6 +65,19 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
       return {
         key: `quarantine/assignments/${orgId}/${distributionId}/${versionId}`,
         uploadUrl: `https://s3.test/assignments/${versionId}`,
+        expiresInSeconds: 300,
+      };
+    },
+    async createAssignmentAttachmentUpload({
+      orgId,
+      attachmentId,
+    }: {
+      orgId: string;
+      attachmentId: string;
+    }) {
+      return {
+        key: `quarantine/assignments/attachments/${orgId}/${attachmentId}`,
+        uploadUrl: `https://s3.test/assignment-attachments/${attachmentId}`,
         expiresInSeconds: 300,
       };
     },
@@ -85,6 +101,9 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     media,
     enqueueSubmissionScan: async (input) => {
       enqueued.push(input);
+    },
+    enqueueAssignmentAttachmentScan: async (input) => {
+      enqueuedAttachments.push(input);
     },
     llm: null,
   });
@@ -634,6 +653,66 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     expect(second.json().cooldownRemainingSeconds).toBeGreaterThan(0);
   });
 
+
+  it('教師作業參考附件預簽名上傳、掃描前下載 404、ready 後下載', async () => {
+    const world = await setupWorld('J', 2);
+    const init = await app.inject({
+      method: 'POST',
+      url: '/api/v1/teacher/assignment-attachments/init-upload',
+      headers: world.teacher.headers,
+      payload: { fileName: '學習單.pdf', mimeType: 'application/pdf', fileSizeBytes: 2048 },
+    });
+    expect(init.statusCode).toBe(201);
+    const attachmentId = init.json().attachmentId as string;
+    const originalKey = init.json().originalKey as string;
+    const assignment = await createAssignmentViaApi(world.teacher.headers, {
+      title: '含參考附件作業',
+      courseIds: [world.course.id],
+      dueAt: new Date(Date.now() + 86400000).toISOString(),
+      description: '請參考附件',
+      attachments: [
+        {
+          attachmentId,
+          name: '學習單.pdf',
+          mimeType: 'application/pdf',
+          originalKey,
+          scanStatus: 'pending',
+          sizeBytes: 2048,
+        },
+      ],
+      rubricSnapshot: buildDefaultRubricSnapshot(),
+    });
+    expect(enqueuedAttachments.some((item) => item.attachmentId === attachmentId)).toBe(true);
+    const before = await app.inject({
+      method: 'GET',
+      url: `/api/v1/assignment-attachments/${assignment.id}/${attachmentId}/download`,
+      headers: world.teacher.headers,
+    });
+    expect(before.statusCode).toBe(404);
+    await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, async (tx) => {
+      const rows = await tx.select().from(assignments).where(eq(assignments.id, assignment.id));
+      const list = rows[0]!.attachments as Array<Record<string, unknown>>;
+      const updated = list.map((item) =>
+        item.attachmentId === attachmentId
+          ? {
+              ...item,
+              scanStatus: 'ready',
+              s3Key: `assignments/attachments/${world.org.orgId}/${attachmentId}`,
+              originalKey: null,
+            }
+          : item,
+      );
+      await tx.update(assignments).set({ attachments: updated }).where(eq(assignments.id, assignment.id));
+    });
+    const after = await app.inject({
+      method: 'GET',
+      url: `/api/v1/assignment-attachments/${assignment.id}/${attachmentId}/download`,
+      headers: world.teacher.headers,
+    });
+    expect(after.statusCode).toBe(200);
+    expect(after.json().fileName).toBe('學習單.pdf');
+  });
+
   it('AI 草擬與初評無金鑰優雅降級、受 ai_tutor 控制且不寫入正式分數', async () => {
     const world = await setupWorld('E', 2);
     const assignment = await createAssignmentViaApi(world.teacher.headers, {
@@ -684,6 +763,13 @@ describe('M8.5-A 作業、評分規準、雙盲互評與成績冊 API', () => {
     expect(gradeRows[0]?.gradingStatus).toBe('ungraded');
     expect(gradeRows[0]?.finalScore).toBeNull();
     expect(gradeRows[0]?.teacherComment).toBe('');
+    const aiAudits = await withTenantContext(db, { orgId: world.org.orgId, userId: world.teacher.id }, (tx) =>
+      tx
+        .select()
+        .from(aiAuditEvents)
+        .where(eq(aiAuditEvents.orgId, world.org.orgId)),
+    );
+    expect(aiAudits.length).toBeGreaterThanOrEqual(2);
     const studentDetail = await app.inject({
       method: 'GET',
       url: `/api/v1/student/distributions/${distId}`,
