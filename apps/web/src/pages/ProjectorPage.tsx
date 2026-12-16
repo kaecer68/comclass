@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Cast } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { ProjectedRoomState } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { useWhiteboardDocuments } from '../lib/use-whiteboards.js';
-import { SessionWsClient } from '../lib/ws-client.js';
+import { useSessionWs } from '../lib/use-session-ws.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 import { ProjectorView } from '../components/ProjectorView.js';
 import { AppIcon } from '../components/AppIcon.js';
@@ -21,42 +20,26 @@ const CONNECTION_TEXT: Record<ProjectorConnection, string> = {
   offline: '連線中斷，正在重新連線中…',
 };
 
-interface StoredProjector {
-  sessionId: string;
-  token: string;
-}
-
 export function ProjectorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
   const [code, setCode] = useState('');
-  const [state, setState] = useState<ProjectedRoomState | null>(null);
-  const [connection, setConnection] = useState<ProjectorConnection>('connecting');
   const [busy, setBusy] = useState(false);
   const whiteboardToken = id
     ? readStoredSessionToken(`comclass.projector.${id}`)
     : undefined;
+  const { state, connection: wsConnection } = useSessionWs({
+    sessionId: id,
+    token: whiteboardToken,
+  });
+  const connection: ProjectorConnection =
+    wsConnection === 'connected' ? 'connected' : wsConnection === 'disconnected' ? 'offline' : 'connecting';
   const whiteboards = useWhiteboardDocuments(
     id ?? '',
     whiteboardToken,
     state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
   );
-
-  useEffect(() => {
-    if (!id) return;
-    const raw = sessionStorage.getItem(`comclass.projector.${id}`);
-    if (!raw) return;
-    const stored = JSON.parse(raw) as StoredProjector;
-    const client = new SessionWsClient({
-      sessionId: id,
-      token: stored.token,
-      onState: setState,
-      onConnectionChange: (connected) => setConnection(connected ? 'connected' : 'offline'),
-    });
-    client.connect();
-    return () => client.close();
-  }, [id]);
 
   async function pair() {
     setBusy(true);

@@ -15,7 +15,7 @@ const MediaRoomPanelImpl = lazy(() =>
 );
 
 /**
- * 課堂視訊面板延遲載入：livekit-client 體積大，
+ * 課堂視訊面板延遲載入：媒體傳輸層體積大，
  * 只有真正掛載視訊面板時才下載對應 chunk。
  */
 export function LazyMediaRoomPanel(props: MediaRoomPanelProps) {

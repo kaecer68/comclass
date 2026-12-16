@@ -5,7 +5,8 @@ import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
 import { findWhiteboardDocument, useWhiteboardDocuments, useWhiteboardOverlaySignal } from '../lib/use-whiteboards.js';
-import { SessionWsClient, loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
+import { loadDraft, saveDraftSilently, uuidv7 } from '../lib/ws-client.js';
+import { useSessionWs } from '../lib/use-session-ws.js';
 import { readStoredSessionToken } from '../lib/stored-session.js';
 
 const WhiteboardPanel = lazy(() =>
@@ -554,10 +555,12 @@ export function StudentSessionPage() {
   const [displayName, setDisplayName] = useState('');
   const [inPhysicalRoom, setInPhysicalRoom] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [state, setState] = useState<ProjectedRoomState | null>(null);
-  const [client, setClient] = useState<SessionWsClient | null>(null);
-  const [wsConnected, setWsConnected] = useState(true);
   const storedStudent = id ? readStoredStudent(id) : null;
+  const { state, send, connected: wsConnected } = useSessionWs({
+    sessionId: id,
+    token: storedStudent?.token,
+    initialConnected: true,
+  });
   const remoteMode = storedStudent?.remote === true;
   const whiteboardToken = id ? readStoredSessionToken(`comclass.student.${id}`) : undefined;
   const whiteboards = useWhiteboardDocuments(
@@ -565,21 +568,6 @@ export function StudentSessionPage() {
     whiteboardToken,
     state ? `${state.activeBlockId}:${state.myGroupId ?? ''}` : null,
   );
-
-  useEffect(() => {
-    if (!id) return;
-    const stored = readStoredStudent(id);
-    if (!stored) return;
-    const ws = new SessionWsClient({
-      sessionId: id,
-      token: stored.token,
-      onState: setState,
-      onConnectionChange: setWsConnected,
-    });
-    setClient(ws);
-    ws.connect();
-    return () => ws.close();
-  }, [id]);
 
   useEffect(() => {
     if (!id || !remoteMode) return;
@@ -679,9 +667,7 @@ export function StudentSessionPage() {
       connectionStatus={wsConnected ? 'connected' : 'connecting'}
       onBackToWorkspace={() => navigate('/student')}
       onLeaveRemote={remoteMode ? () => void leaveRemoteSession() : undefined}
-      onSendCommand={(type, payload, clientMutationId) =>
-        client?.send(type, payload, clientMutationId)
-      }
+      onSendCommand={(type, payload, clientMutationId) => send(type, payload, clientMutationId)}
     />
   );
 }
