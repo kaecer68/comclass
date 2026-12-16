@@ -67,7 +67,7 @@
 - Playwright 全量 E2E：**25 passed（3.2m）**，既有 24 項零回歸＋新增 Wave 2 10 秒斷網 E2E 通過。E2E 過程重拍既有截圖，已以 `git restore docs/design` 還原，不納入本次變更。
 - E2E 實作備註：Chromium CDP `Network.emulateNetworkConditions` 的離線模擬不會主動關閉已建立的 WebSocket，因此測試在 CDP 離線期間關閉頁面追蹤到的 WebSocket 以模擬網路中斷，後續自動重連嘗試仍被 CDP 離線條件阻擋，復網後才重新連線成功；教材、作答草稿與教師端送達皆已驗證。
 
-## 待辦與限制
-- 等待本地全量閘門、web build 與 Playwright 全量 E2E 結果；之後 commit（DCO `-s`）、push、開 PR、等 GitHub CI 3/3 綠後回報 t1。
-- 依指示**先不合併、不部署 Mac Mini**。
+## PR 與後續
+- 已完成 DCO commit（`383f546`）並推送分支 `feat/wave2-network-resilience`，開立 PR #139（https://github.com/kaecer68/comclass/pull/139）。
+- 等待 GitHub CI 3/3 綠後回報 t1；依指示**先不合併、不部署 Mac Mini**。
 - Linux iptables／tc netem／4 教室 × 120 壓測屬 Linux 測試環境項目，本輪未實跑；不宣稱已驗。
