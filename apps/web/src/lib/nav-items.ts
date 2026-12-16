@@ -91,12 +91,18 @@ export function spaceChips(
         { label: '我的作業', href: '/student/assignments' },
       ];
       // recording_makeup 關閉時，待辦與補課與歷史紀錄兩個分頁不渲染
-      if (flags && !flags.recordingMakeup) {
-        return chips.filter(
-          (chip) => chip.href !== '/student/review' && chip.href !== '/student/history',
-        );
+      const base = flags && !flags.recordingMakeup
+        ? chips.filter(
+            (chip) => chip.href !== '/student/review' && chip.href !== '/student/history',
+          )
+        : chips;
+      if (flags?.selfDirectedPlan) {
+        base.push({ label: '自主學習', href: '/student/self-directed' });
       }
-      return chips;
+      if (flags?.selfAssessmentErrorlog) {
+        base.push({ label: '錯題本與自測', href: '/student/error-notebook' });
+      }
+      return base;
     }
     return [];
   }
@@ -109,7 +115,7 @@ export function spaceChips(
     ];
   }
   if (space === 'space') {
-    return [
+    const chips: NavChipDef[] = [
       { label: '我的班級', href: '/teacher/courses' },
       { label: '我的課表', href: '/teacher/schedules' },
       { label: '課堂管理', href: '/teacher/sessions' },
@@ -117,6 +123,10 @@ export function spaceChips(
       { label: '學習歷程審核', href: '/teacher/portfolios' },
       { label: '作業與評量', href: '/teacher/assignments' },
     ];
+    if (flags?.selfDirectedPlan) {
+      chips.push({ label: '自主學習指導', href: '/teacher/self-directed' });
+    }
+    return chips;
   }
   return [];
 }
@@ -143,6 +153,8 @@ export function spaceForPath(
     if (pathname.startsWith('/student/content')) return 'eco';
     // 作業與評量屬於「我的學習」空間
     if (pathname.startsWith('/student/assignments')) return 'space';
+    if (pathname.startsWith('/student/self-directed')) return 'space';
+    if (pathname.startsWith('/student/error-notebook')) return 'space';
     return 'space';
   }
   if (pathname === '/teacher' || pathname === '/teacher/') return 'home';
@@ -152,6 +164,7 @@ export function spaceForPath(
   }
   // 作業與評量屬於「班級管理」空間
   if (pathname.startsWith('/teacher/assignments')) return 'space';
+  if (pathname.startsWith('/teacher/self-directed')) return 'space';
   return 'space';
 }
 

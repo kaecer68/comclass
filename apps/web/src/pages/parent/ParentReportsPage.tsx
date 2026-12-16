@@ -3,8 +3,9 @@ import type { ParentChildSummary, ParentReportsResponse } from '@comclass/contra
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
 import { RoleShell } from '../../components/RoleShell.js';
 import { ParentAssignmentProgressPanel } from '../../components/assignments/ParentAssignmentProgressPanel.js';
+import { ParentLearningBlocksPanel } from '../../components/learning-blocks/ParentLearningBlocksPanel.js';
 import { Card, PageTitleCard } from '../../components/ui/Card.js';
-import { useModuleFlags } from '../../components/ui/ModuleGate.js';
+import { ModuleGate, useModuleFlags } from '../../components/ui/ModuleGate.js';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/StateViews.js';
 
 function formatDate(value: string): string {
@@ -290,6 +291,11 @@ function ParentReportsContent() {
               studentId={selectedStudentId}
               studentName={selectedChild?.displayName}
             />
+          ) : null}
+          {enabled && children.length > 0 && selectedStudentId ? (
+            <ModuleGate flag="parentDigest">
+              <ParentLearningBlocksPanel studentId={selectedStudentId} />
+            </ModuleGate>
           ) : null}
         </>
       )}

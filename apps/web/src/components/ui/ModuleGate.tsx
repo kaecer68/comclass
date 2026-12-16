@@ -5,10 +5,16 @@ import { DEFAULT_MODULE_FLAGS, toModuleFlags } from '../../lib/module-flags.js';
 import type { ModuleFlagKey, ModuleFlags } from '../../lib/module-flags.js';
 
 const ModuleFlagsContext = createContext<ModuleFlags | null>(null);
+const ModuleFlagsLoadingContext = createContext(false);
 
 /** 取用目前登入者的學習模組開關 */
 export function useModuleFlags(): ModuleFlags {
   return useContext(ModuleFlagsContext) ?? DEFAULT_MODULE_FLAGS;
+}
+
+/** 模組開關是否仍在載入（旗標尚未確認前不應呼叫受控端點） */
+export function useModuleFlagsLoading(): boolean {
+  return useContext(ModuleFlagsLoadingContext);
 }
 
 /**
@@ -18,11 +24,15 @@ export function useModuleFlags(): ModuleFlags {
 export function ModuleFlagsProvider({ children }: { children: ReactNode }) {
   const outer = useContext(ModuleFlagsContext);
   const [flags, setFlags] = useState<ModuleFlags>(outer ?? DEFAULT_MODULE_FLAGS);
+  const [loading, setLoading] = useState(() => !outer && Boolean(getToken()));
 
   useEffect(() => {
     if (outer) return;
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     void apiClient
       .getMyModuleFlags(undefined, token)
@@ -32,6 +42,9 @@ export function ModuleFlagsProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (active) setFlags(DEFAULT_MODULE_FLAGS);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -40,7 +53,11 @@ export function ModuleFlagsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => flags, [flags]);
   if (outer) return <>{children}</>;
-  return <ModuleFlagsContext.Provider value={value}>{children}</ModuleFlagsContext.Provider>;
+  return (
+    <ModuleFlagsLoadingContext.Provider value={loading}>
+      <ModuleFlagsContext.Provider value={value}>{children}</ModuleFlagsContext.Provider>
+    </ModuleFlagsLoadingContext.Provider>
+  );
 }
 
 /**

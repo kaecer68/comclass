@@ -148,6 +148,44 @@ import type {
   TeacherDistributionDetail,
   TeacherPeerReviewSummary,
   UpdatePreviewMarkupInput,
+  LearningBlockUploadInitInput,
+  LearningBlockUploadInitResponse,
+  LearningBlockDownloadResponse,
+  SelfDirectedPlan,
+  SelfDirectedPlansResponse,
+  CreateSelfDirectedPlanInput,
+  AiSplitPlanInput,
+  AiSplitPlanResponse,
+  CreatePlanRevisionInput,
+  CreatePlanRevisionResponse,
+  CreateWeeklyLogInput,
+  CreateWeeklyLogResponse,
+  CreateSelfDirectedExportInput,
+  CreateSelfDirectedExportResponse,
+  SelfDirectedExport,
+  TeacherSelfDirectedPlansResponse,
+  TeacherApprovePlanInput,
+  TeacherGuidanceInput,
+  TeacherSelfDirectedPlan,
+  ErrorNotebookEntriesResponse,
+  ErrorNotebookEntry,
+  CreateErrorEntryInput,
+  UpdateErrorEntryInput,
+  ErrorNotebookReviewResponse,
+  ErrorReviewOutcome,
+  SocraticErrorHintInput,
+  SocraticErrorHintOutput,
+  VariantQuestionResponse,
+  CreateErrorPrintExportInput,
+  ErrorNotebookPrintExport,
+  CreateSelfAssessmentInput,
+  TeacherSelfAssessment,
+  TeacherSelfAssessmentsResponse,
+  TeacherCourseConceptStats,
+  SelfAssessmentsResponse,
+  SelfAssessmentAttemptResult,
+  ImportAssessmentErrorsResponse,
+  ParentLearningBlocksDigest,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -1893,6 +1931,372 @@ export const apiClient = {
   listParentAssignments(studentId: string, authToken?: string | null) {
     return request<ParentAssignmentsResponse>(
       `/parent/children/${studentId}/assignments`,
+      {},
+      authToken,
+    );
+  },
+
+  /* ── M8.5-B 自主學習、錯題本、自我評測與家長正向摘要 ───────────────── */
+
+  /** 學生：照片／文件預簽名上傳（自主學習每週紀錄或錯題本） */
+  initLearningBlockUpload(
+    scope: 'self-directed' | 'error-notebook',
+    input: LearningBlockUploadInitInput,
+    authToken?: string | null,
+  ) {
+    const path =
+      scope === 'self-directed'
+        ? '/student/self-directed/logs/init-upload'
+        : '/student/error-notebook/init-upload';
+    return request<LearningBlockUploadInitResponse>(
+      path,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：自主學習計畫清單 */
+  listSelfDirectedPlans(authToken?: string | null) {
+    return request<SelfDirectedPlansResponse>('/student/self-directed/plans', {}, authToken);
+  },
+
+  /** 學生：建立自主學習計畫 */
+  createSelfDirectedPlan(input: CreateSelfDirectedPlanInput, authToken?: string | null) {
+    return request<SelfDirectedPlan>(
+      '/student/self-directed/plans',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：單一自主學習計畫 */
+  getSelfDirectedPlan(planId: string, authToken?: string | null) {
+    return request<SelfDirectedPlan>(`/student/self-directed/plans/${planId}`, {}, authToken);
+  },
+
+  /** 學生：AI 拆解 18 週進度草稿（無金鑰時降級標準階段） */
+  aiSplitSelfDirectedPlan(
+    planId: string,
+    input: AiSplitPlanInput,
+    authToken?: string | null,
+  ) {
+    return request<AiSplitPlanResponse>(
+      `/student/self-directed/plans/${planId}/ai-split`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：送出計畫書給指導老師審核 */
+  submitSelfDirectedPlan(planId: string, authToken?: string | null) {
+    return request<SelfDirectedPlan>(
+      `/student/self-directed/plans/${planId}/submit`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 學生：期中計畫微調（保留原版對照） */
+  createSelfDirectedPlanRevision(
+    planId: string,
+    input: CreatePlanRevisionInput,
+    authToken?: string | null,
+  ) {
+    return request<CreatePlanRevisionResponse>(
+      `/student/self-directed/plans/${planId}/revisions`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：新增每週微紀錄 */
+  createSelfDirectedLog(
+    planId: string,
+    input: CreateWeeklyLogInput,
+    authToken?: string | null,
+  ) {
+    return request<CreateWeeklyLogResponse>(
+      `/student/self-directed/plans/${planId}/logs`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：彙整多元表現成果報告 */
+  createSelfDirectedExport(
+    planId: string,
+    input: CreateSelfDirectedExportInput,
+    authToken?: string | null,
+  ) {
+    return request<CreateSelfDirectedExportResponse>(
+      `/student/self-directed/plans/${planId}/export-pdf`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：查詢匯出狀態 */
+  getSelfDirectedExport(exportId: string, authToken?: string | null) {
+    return request<SelfDirectedExport>(
+      `/student/self-directed/exports/${exportId}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：取得成果報告短效下載網址 */
+  getSelfDirectedExportDownload(exportId: string, authToken?: string | null) {
+    return request<LearningBlockDownloadResponse>(
+      `/student/self-directed/exports/${exportId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：自主學習指導雷達清單 */
+  listTeacherSelfDirectedPlans(
+    status: 'all' | 'needs_approval' | 'stuck' | 'smooth' = 'all',
+    authToken?: string | null,
+  ) {
+    return request<TeacherSelfDirectedPlansResponse>(
+      `/teacher/self-directed/plans?status=${encodeURIComponent(status)}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：核准自主學習計畫書 */
+  approveTeacherSelfDirectedPlan(
+    planId: string,
+    input: TeacherApprovePlanInput,
+    authToken?: string | null,
+  ) {
+    return request<TeacherSelfDirectedPlan>(
+      `/teacher/self-directed/plans/${planId}/approve`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：送出指導回饋 */
+  feedbackTeacherSelfDirectedPlan(
+    planId: string,
+    input: TeacherGuidanceInput,
+    authToken?: string | null,
+  ) {
+    return request<TeacherSelfDirectedPlan>(
+      `/teacher/self-directed/plans/${planId}/feedback`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：取得學生成果報告短效下載網址 */
+  getTeacherSelfDirectedExportDownload(exportId: string, authToken?: string | null) {
+    return request<LearningBlockDownloadResponse>(
+      `/teacher/self-directed/exports/${exportId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生或指導老師：取得每週紀錄照片短效下載網址 */
+  getSelfDirectedLogDownload(logId: string, authToken?: string | null) {
+    return request<LearningBlockDownloadResponse>(
+      `/learning-blocks/self-directed/logs/${logId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：個人錯題本清單（支援篩選） */
+  listErrorNotebookEntries(
+    filters: {
+      subject?: string;
+      unitName?: string;
+      cause?: string;
+      dueOnly?: boolean;
+    } = {},
+    authToken?: string | null,
+  ) {
+    const query = new URLSearchParams();
+    if (filters.subject) query.set('subject', filters.subject);
+    if (filters.unitName) query.set('unitName', filters.unitName);
+    if (filters.cause) query.set('cause', filters.cause);
+    if (filters.dueOnly) query.set('dueOnly', 'true');
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<ErrorNotebookEntriesResponse>(`/student/error-notebook${suffix}`, {}, authToken);
+  },
+
+  /** 學生：收錄錯題 */
+  createErrorNotebookEntry(input: CreateErrorEntryInput, authToken?: string | null) {
+    return request<ErrorNotebookEntry>(
+      '/student/error-notebook',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：更新錯題（含旋轉角度、自我筆記） */
+  updateErrorNotebookEntry(
+    entryId: string,
+    input: UpdateErrorEntryInput,
+    authToken?: string | null,
+  ) {
+    return request<ErrorNotebookEntry>(
+      `/student/error-notebook/${entryId}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：刪除錯題 */
+  deleteErrorNotebookEntry(entryId: string, authToken?: string | null) {
+    return request<{ deleted: true }>(
+      `/student/error-notebook/${entryId}`,
+      { method: 'DELETE' },
+      authToken,
+    );
+  },
+
+  /** 學生：回報複習結果（已克服／需再練） */
+  reviewErrorNotebookEntry(
+    entryId: string,
+    outcome: ErrorReviewOutcome,
+    authToken?: string | null,
+  ) {
+    return request<ErrorNotebookReviewResponse>(
+      `/student/error-notebook/${entryId}/review`,
+      { method: 'POST', body: JSON.stringify({ outcome }) },
+      authToken,
+    );
+  },
+
+  /** 學生：取得逐步提示（最多 3 階，不直接給答案） */
+  requestErrorNotebookHint(
+    entryId: string,
+    input: SocraticErrorHintInput,
+    authToken?: string | null,
+  ) {
+    return request<SocraticErrorHintOutput>(
+      `/student/error-notebook/${entryId}/hint`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：同概念變式練習題 */
+  requestErrorNotebookVariant(entryId: string, authToken?: string | null) {
+    return request<VariantQuestionResponse>(
+      `/student/error-notebook/${entryId}/variant`,
+      { method: 'POST', body: JSON.stringify({}) },
+      authToken,
+    );
+  },
+
+  /** 學生：建立紙本複習卷匯出 */
+  createErrorPrintExport(input: CreateErrorPrintExportInput, authToken?: string | null) {
+    return request<ErrorNotebookPrintExport>(
+      '/student/error-notebook/print-export',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 學生：查詢紙本複習卷匯出狀態 */
+  getErrorPrintExport(exportId: string, authToken?: string | null) {
+    return request<ErrorNotebookPrintExport>(
+      `/student/error-notebook/print-exports/${exportId}`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：取得紙本複習卷短效下載網址 */
+  getErrorPrintExportDownload(exportId: string, authToken?: string | null) {
+    return request<LearningBlockDownloadResponse>(
+      `/student/error-notebook/print-exports/${exportId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：取得錯題照片短效下載網址 */
+  getErrorNotebookPhotoDownload(entryId: string, authToken?: string | null) {
+    return request<LearningBlockDownloadResponse>(
+      `/learning-blocks/error-notebook/${entryId}/download`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：建立單元自我評測 */
+  createSelfAssessment(
+    courseId: string,
+    input: CreateSelfAssessmentInput,
+    authToken?: string | null,
+  ) {
+    return request<TeacherSelfAssessment>(
+      `/teacher/courses/${courseId}/self-assessments`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  /** 教師：課程自我評測清單 */
+  listTeacherSelfAssessments(courseId: string, authToken?: string | null) {
+    return request<TeacherSelfAssessmentsResponse>(
+      `/teacher/courses/${courseId}/self-assessments`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 教師：班級匿名概念熱點統計 */
+  getConceptStats(courseId: string, assessmentId: string, authToken?: string | null) {
+    return request<TeacherCourseConceptStats>(
+      `/teacher/courses/${courseId}/self-assessments/${assessmentId}/concept-stats`,
+      {},
+      authToken,
+    );
+  },
+
+  /** 學生：可作答的自我評測清單 */
+  listStudentSelfAssessments(courseId?: string, authToken?: string | null) {
+    const suffix = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    return request<SelfAssessmentsResponse>(`/student/self-assessments${suffix}`, {}, authToken);
+  },
+
+  /** 學生：送出自我評測作答（不計入正式成績） */
+  submitSelfAssessmentAttempt(
+    assessmentId: string,
+    answers: Record<string, number>,
+    authToken?: string | null,
+  ) {
+    return request<SelfAssessmentAttemptResult>(
+      `/student/self-assessments/${assessmentId}/attempts`,
+      { method: 'POST', body: JSON.stringify({ answers }) },
+      authToken,
+    );
+  },
+
+  /** 學生：把答錯題目一鍵收進個人錯題本 */
+  importAssessmentErrors(
+    assessmentId: string,
+    attemptId?: string,
+    authToken?: string | null,
+  ) {
+    return request<ImportAssessmentErrorsResponse>(
+      `/student/self-assessments/${assessmentId}/import-errors`,
+      { method: 'POST', body: JSON.stringify(attemptId ? { attemptId } : {}) },
+      authToken,
+    );
+  },
+
+  /** 家長：孩子自主學習與複習正向摘要 */
+  getParentLearningBlocksDigest(studentId: string, authToken?: string | null) {
+    return request<ParentLearningBlocksDigest>(
+      `/parent/children/${studentId}/learning-blocks`,
       {},
       authToken,
     );

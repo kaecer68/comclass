@@ -130,6 +130,16 @@ const StudentAssignmentDetailPage = lazy(() =>
   import('./pages/student/StudentAssignmentDetailPage.js').then((m) => ({ default: m.StudentAssignmentDetailPage })),
 );
 
+const StudentSelfDirectedPage = lazy(() =>
+  import('./pages/student/StudentSelfDirectedPage.js').then((m) => ({ default: m.StudentSelfDirectedPage })),
+);
+const StudentErrorNotebookPage = lazy(() =>
+  import('./pages/student/StudentErrorNotebookPage.js').then((m) => ({ default: m.StudentErrorNotebookPage })),
+);
+const TeacherSelfDirectedPage = lazy(() =>
+  import('./pages/teacher/TeacherSelfDirectedPage.js').then((m) => ({ default: m.TeacherSelfDirectedPage })),
+);
+
 const SCHOOL_ROLES = ['super_admin', 'org_admin'] as const;
 const TEACHER_ROLES = ['super_admin', 'org_admin', 'teacher'] as const;
 
@@ -329,6 +339,14 @@ export function App() {
             </RoleGuard>
           }
         />
+        <Route
+          path="/teacher/self-directed"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherSelfDirectedPage />
+            </RoleGuard>
+          }
+        />
 
         <Route
           path="/student"
@@ -423,6 +441,22 @@ export function App() {
           element={
             <RoleGuard allowedRoles={['student']}>
               <StudentAssignmentDetailPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/self-directed"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentSelfDirectedPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/error-notebook"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentErrorNotebookPage />
             </RoleGuard>
           }
         />
