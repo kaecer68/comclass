@@ -396,6 +396,9 @@ describe('M8.5-B 學生端錯題本與自我評測', () => {
     await waitFor(() =>
       expect(scope.getByRole('button', { name: '旋轉照片 90 度' })).not.toBeDisabled(),
     );
+    await waitFor(() =>
+      expect(scope.getByRole('button', { name: '存進我的錯題本' })).not.toBeDisabled(),
+    );
 
     fireEvent.click(scope.getByRole('button', { name: '存進我的錯題本' }));
     expect(await scope.findByText('請填寫對應單元')).toBeInTheDocument();
