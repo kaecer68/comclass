@@ -88,6 +88,7 @@ export function spaceChips(
         { label: '未來行事曆', href: '/student/calendar' },
         { label: '學習檔案', href: '/student/portfolio' },
         { label: '我的班級', href: '/student/courses' },
+        { label: '我的作業', href: '/student/assignments' },
       ];
       // recording_makeup 關閉時，待辦與補課與歷史紀錄兩個分頁不渲染
       if (flags && !flags.recordingMakeup) {
@@ -114,6 +115,7 @@ export function spaceChips(
       { label: '課堂管理', href: '/teacher/sessions' },
       { label: '班級學生', href: '/teacher/students' },
       { label: '學習歷程審核', href: '/teacher/portfolios' },
+      { label: '作業與評量', href: '/teacher/assignments' },
     ];
   }
   return [];
@@ -139,6 +141,8 @@ export function spaceForPath(
     if (pathname === '/student' || pathname === '/student/') return 'home';
     if (pathname.startsWith('/student/community')) return 'comm';
     if (pathname.startsWith('/student/content')) return 'eco';
+    // 作業與評量屬於「我的學習」空間
+    if (pathname.startsWith('/student/assignments')) return 'space';
     return 'space';
   }
   if (pathname === '/teacher' || pathname === '/teacher/') return 'home';
@@ -146,6 +150,8 @@ export function spaceForPath(
   if (pathname.startsWith('/teacher/lessons') || pathname.startsWith('/teacher/impact')) {
     return 'eco';
   }
+  // 作業與評量屬於「班級管理」空間
+  if (pathname.startsWith('/teacher/assignments')) return 'space';
   return 'space';
 }
 

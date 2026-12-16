@@ -120,6 +120,15 @@ const ParentDashboardPage = lazy(() =>
 const ParentReportsPage = lazy(() =>
   import('./pages/parent/ParentReportsPage.js').then((m) => ({ default: m.ParentReportsPage })),
 );
+const TeacherAssignmentsPage = lazy(() =>
+  import('./pages/teacher/TeacherAssignmentsPage.js').then((m) => ({ default: m.TeacherAssignmentsPage })),
+);
+const StudentAssignmentsPage = lazy(() =>
+  import('./pages/student/StudentAssignmentsPage.js').then((m) => ({ default: m.StudentAssignmentsPage })),
+);
+const StudentAssignmentDetailPage = lazy(() =>
+  import('./pages/student/StudentAssignmentDetailPage.js').then((m) => ({ default: m.StudentAssignmentDetailPage })),
+);
 
 const SCHOOL_ROLES = ['super_admin', 'org_admin'] as const;
 const TEACHER_ROLES = ['super_admin', 'org_admin', 'teacher'] as const;
@@ -305,6 +314,14 @@ export function App() {
           }
         />
         <Route
+          path="/teacher/assignments"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <TeacherAssignmentsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
           path="/teacher/students"
           element={
             <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
@@ -390,6 +407,22 @@ export function App() {
           element={
             <RoleGuard allowedRoles={['student']}>
               <StudentPortfolioPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/assignments"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentAssignmentsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/student/assignments/:distributionId"
+          element={
+            <RoleGuard allowedRoles={['student']}>
+              <StudentAssignmentDetailPage />
             </RoleGuard>
           }
         />
