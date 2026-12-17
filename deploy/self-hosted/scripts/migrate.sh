@@ -57,6 +57,7 @@ psql_admin -v ON_ERROR_STOP=1 -c "
   END
   \$\$;
 "
+psql_admin -v ON_ERROR_STOP=1 -c "ALTER DATABASE template1 REFRESH COLLATION VERSION;" >/dev/null 2>&1 || true
 if [ "$(psql_admin -Atc "SELECT 1 FROM pg_database WHERE datname = '${HUB_DB_NAME}'")" != "1" ]; then
   echo "create database ${HUB_DB_NAME}"
   psql_admin -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${HUB_DB_NAME} OWNER ${POSTGRES_USER};"
