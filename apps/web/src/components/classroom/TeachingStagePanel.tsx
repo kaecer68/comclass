@@ -92,6 +92,7 @@ export function TeachingStagePanel({
   onReloadWhiteboards,
   onSendCommand,
   preClassSummary,
+  hideTimeline = false,
 }: {
   state: ProjectedRoomState;
   submissions: ProjectedSubmission[];
@@ -102,6 +103,8 @@ export function TeachingStagePanel({
   onReloadWhiteboards?: () => void;
   onSendCommand: (type: string, payload: unknown) => void;
   preClassSummary: PreClassSummary | null;
+  /** 一般教室統一三欄骨架已提供左欄時間軸時傳 true，避免雙時間軸。 */
+  hideTimeline?: boolean;
 }) {
   const blocks = orderedBlocks(state);
   const activeIndex = blocks.findIndex((block) => block.id === state.activeBlockId);
@@ -160,42 +163,35 @@ export function TeachingStagePanel({
     },
   ];
 
-  return (
-    <div className="grid gap-3">
-      {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
+  const timelinePanel = (
+    <GlassPanel className="rounded-2xl p-3">
+      <h2 className="text-lg font-bold">教學時間軸</h2>
+      {readOnly ? (
+        <p className="mt-1 text-sm text-text-secondary">
+          課後回放：可切換教學活動，作答與其他控制已停用。
+        </p>
+      ) : null}
+      <div className="mt-2 grid gap-2">
+        {blocks.map((block, index) => (
+          <Button
+            key={block.id}
+            variant={index === activeIndex ? 'primary' : 'secondary'}
+            className="justify-start text-left"
+            aria-label={`${index + 1} ${block.title}`}
+            onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
+          >
+            <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
+              {index + 1}
+            </span>
+            {block.title}
+          </Button>
+        ))}
+      </div>
+    </GlassPanel>
+  );
 
-      <div
-        className={
-          isOnline
-            ? 'grid gap-3'
-            : 'grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]'
-        }
-      >
-        <GlassPanel className="rounded-2xl p-3">
-          <h2 className="text-lg font-bold">教學時間軸</h2>
-          {readOnly ? (
-            <p className="mt-1 text-sm text-text-secondary">
-              課後回放：可切換教學活動，作答與其他控制已停用。
-            </p>
-          ) : null}
-          <div className="mt-2 grid gap-2">
-            {blocks.map((block, index) => (
-              <Button
-                key={block.id}
-                variant={index === activeIndex ? 'primary' : 'secondary'}
-                className="justify-start text-left"
-                onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
-              >
-                <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
-                  {index + 1}
-                </span>
-                {block.title}
-              </Button>
-            ))}
-          </div>
-        </GlassPanel>
-
-        <GlassPanel className="rounded-2xl p-4">
+  const contentPanel = (
+    <GlassPanel className="rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold">目前內容</h2>
             <span className="rounded-full bg-accent-live px-3 py-1 text-sm font-bold text-on-accent">
@@ -252,7 +248,25 @@ export function TeachingStagePanel({
             {activeBlock?.teacherOnlyNotes ?? '此教學活動沒有教師備註'}
           </p>
         </GlassPanel>
-      </div>
+  );
+
+  return (
+    <div className="grid gap-3">
+      {preClassSummary ? <PreClassRadar summary={preClassSummary} /> : null}
+      {hideTimeline ? (
+        contentPanel
+      ) : (
+        <div
+          className={
+            isOnline
+              ? 'grid gap-3'
+              : 'grid gap-3 lg:grid-cols-[minmax(0,20fr)_minmax(0,55fr)]'
+          }
+        >
+          {timelinePanel}
+          {contentPanel}
+        </div>
+      )}
     </div>
   );
 }

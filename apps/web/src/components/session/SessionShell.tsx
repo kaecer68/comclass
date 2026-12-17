@@ -117,18 +117,18 @@ export function SessionShell({
       className="min-h-screen bg-surface-canvas text-text-primary"
     >
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface-glass backdrop-blur-[20px]">
-        <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-2 lg:flex-nowrap lg:px-4">
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2 px-3 py-2 min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center min-[480px]:justify-between lg:flex-nowrap lg:px-4">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold lg:text-xl">{courseName}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-text-secondary">
-              <span className="rounded-full bg-surface-panel px-2 py-1">{roleLabel}</span>
+              <span className="whitespace-nowrap rounded-full bg-surface-panel px-2 py-1">{roleLabel}</span>
               <span
-                className={`rounded-full px-2 py-1 ${CONNECTION_BADGE_CLASSES[connectionStatus]}`}
+                className={`whitespace-nowrap rounded-full px-2 py-1 ${CONNECTION_BADGE_CLASSES[connectionStatus]}`}
               >
                 {CONNECTION_LABELS[connectionStatus]}
               </span>
               {studentCount === undefined ? null : (
-                <span className="rounded-full bg-surface-panel px-2 py-1">
+                <span className="whitespace-nowrap rounded-full bg-surface-panel px-2 py-1">
                   學生 {studentCount} 人
                 </span>
               )}

@@ -264,6 +264,7 @@ export function LeadConsoleView({
     onReloadWhiteboards,
     onSendCommand,
     preClassSummary,
+    hideTimeline: !isOnline,
     students,
     raisedHands,
     mediaStage,

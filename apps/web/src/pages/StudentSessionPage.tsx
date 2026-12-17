@@ -441,7 +441,7 @@ export function StudentSessionView({
 
       {readOnly || isOnline ? null : (
         <Button
-          className="fixed bottom-4 right-4 z-40 rounded-full px-6 max-sm:bottom-24"
+          className="sticky bottom-3 z-40 ml-auto mt-3 w-fit rounded-full px-6 max-lg:static lg:fixed lg:bottom-4 lg:right-4"
           variant={state.myHandRaised ? 'lock' : 'primary'}
           aria-describedby="student-hand-hint"
           onClick={() => onSendCommand('student.toggle_hand', { raised: !state.myHandRaised })}

@@ -17,7 +17,6 @@ import {
   Mic,
   MicOff,
 } from 'lucide-react';
-import { Button } from '@comclass/ui';
 import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { LazyMediaRoomPanel as MediaRoomPanel } from '../LazyMediaRoomPanel.js';
 import type { MediaRoomStatus, MediaStage } from '../MediaRoomPanel.js';
@@ -29,7 +28,6 @@ import { ProjectorStatusPanel } from '../ProjectorStatusPanel.js';
 import { AppButton } from '../ui/AppButton.js';
 import { AppIcon } from '../AppIcon.js';
 import { ClassLinkButton } from './ClassLinkDialog.js';
-import { RemoteAttendanceBubble } from './RemoteAttendanceBubble.js';
 import { OnlineClassroomDock, type DockAction } from './OnlineClassroomDock.js';
 import { OnlineClassroomDrawer } from './OnlineClassroomDrawer.js';
 import { LeadBridgeLayout } from './LeadBridgeLayout.js';
@@ -113,7 +111,6 @@ export function LeadClassroomLayout(props: LeadClassroomLayoutProps) {
     setDrawerOpen,
     mediaLayout,
     setMediaLayout,
-    mediaStage,
     setMediaStage,
     mediaStatus,
     setMediaStatus,
@@ -125,14 +122,13 @@ export function LeadClassroomLayout(props: LeadClassroomLayoutProps) {
     readOnly,
     isOnline,
     raisedHands,
-    generalVideoVisible,
     setWhiteboardOpen,
     setFlipOpen,
     setClassLinkOpen,
     toolContext,
   } = props;
   const setActiveTab = changeTab;
-  if (!isOnline && (state.bridgeActive || (state.classGroups?.length ?? 0) > 1)) {
+  if (!isOnline) {
     return <LeadBridgeLayout {...props} />;
   }
   if (isOnline) {
@@ -376,80 +372,5 @@ export function LeadClassroomLayout(props: LeadClassroomLayoutProps) {
     );
   }
 
-  return (
-    <>
-      <SessionShell
-        theme="general"
-        courseName={sessionTitle}
-        roleLabel="教師"
-        connectionStatus={connectionStatus}
-        studentCount={studentCount}
-        onBackToWorkspace={onBackToWorkspace}
-        backLabel="返回教師工作台"
-        headerActions={<ClassLinkButton onClick={() => setClassLinkOpen(true)} />}
-        onLeaveSession={onEndSession ? () => onEndSession() : undefined}
-        leaveLabel={readOnly ? '已下課' : '下課'}
-        leaveHint="下課後學生端會進入唯讀回放，之後仍可從課堂管理重新進入。"
-        leaveDisabled={readOnly}
-        primary={
-          <div className="grid gap-3 pb-24">
-            {endedSummary}
-            {/*
-              遠距參與氣泡：>= 640px 浮動在視窗右下角；
-              < 640px 為主區內的靜態列，避免浮動氣泡壓住授課操作按鈕。
-            */}
-            <RemoteAttendanceBubble state={state} sessionToken={sessionToken} />
-            {lmsControls}
-            <ProjectorStatusPanel
-              state={state}
-              disabled={readOnly}
-              whiteboardToken={whiteboardToken}
-              whiteboards={whiteboards}
-              onSetView={(view) => onSendCommand('control.set_view', { view })}
-            />
-            {/*
-              課堂視訊掛載點：一般教室唯一的視訊掛載位置。
-              - 未加入視訊且不在「課堂視訊」分頁時不顯示，避免壓住右下角「遠距 N 人」氣泡。
-              - 區塊本身不卸載（只用 hidden 隱藏），切換分區不會中斷進行中的視訊連線。
-              - 視訊進行中時以輕量狀態列提示；實際畫面走浮動小窗，避開右下角氣泡。
-            */}
-            <section
-              aria-label="課堂視訊精簡列"
-              hidden={!generalVideoVisible}
-              className="rounded-card border border-border-subtle bg-surface-elevated p-3"
-            >
-              {mediaStage !== 'idle' && activeTab !== 'media' ? (
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2" role="status">
-                  <p className="text-body font-semibold text-text-primary">視訊進行中（小窗顯示，不佔用廣播主畫布）</p>
-                  <Button variant="secondary" className="min-h-12" onClick={() => setActiveTab('media')}>
-                    視訊設定
-                  </Button>
-                </div>
-              ) : null}
-              <MediaRoomPanel
-                sessionId={state.sessionId}
-                sessionStatus={state.status}
-                sessionToken={sessionToken}
-                layout={mediaStage === 'joined' ? 'pip' : mediaLayout}
-                onLayoutChange={setMediaLayout}
-                onStageChange={setMediaStage}
-                onStatusChange={setMediaStatus}
-                recording={recordingStatus}
-                onOpenRecording={() => setActiveTab('recording')}
-                hideControlBar
-                controlsRef={mediaControlsRef}
-              />
-            </section>
-            <SessionTabs
-              panels={panels}
-              activeTabId={activeTab}
-              onTabChange={changeTab}
-              label="授課畫面分區"
-            />
-          </div>
-        }
-      />
-      {sharedDialogs}
-    </>
-  );
+  return null;
 }

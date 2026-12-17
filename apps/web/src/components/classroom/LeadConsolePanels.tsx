@@ -29,6 +29,7 @@ export function createLeadConsolePanels(args: {
   onReloadWhiteboards?: () => void;
   onSendCommand: (type: string, payload: unknown) => void;
   preClassSummary: PreClassSummary | null;
+  hideTimeline?: boolean;
   students: ProjectedRoomState['participants'];
   raisedHands: ProjectedRoomState['participants'];
   mediaStage: MediaStage;
@@ -48,6 +49,7 @@ export function createLeadConsolePanels(args: {
     onReloadWhiteboards,
     onSendCommand,
     preClassSummary,
+    hideTimeline = false,
     students,
     raisedHands,
     mediaStage,
@@ -57,6 +59,19 @@ export function createLeadConsolePanels(args: {
     mediaControlsRef,
     setRecordingStatus,
   } = args;
+  const self = state.participants.find((participant) => participant.isSelf);
+  const ownClassGroupId =
+    self?.classGroupId ??
+    state.classGroups?.find((group) => group.isOriginHost)?.classGroupId ??
+    null;
+  const isBridged = Boolean(state.bridgeActive) || (state.classGroups?.length ?? 0) > 1;
+  const studentLabel = (participant: ProjectedRoomState['participants'][number]) =>
+    isBridged &&
+    ownClassGroupId &&
+    participant.classGroupId &&
+    participant.classGroupId !== ownClassGroupId
+      ? participant.anonAlias
+      : participant.displayName;
 
   return [
     {
@@ -74,6 +89,7 @@ export function createLeadConsolePanels(args: {
           onReloadWhiteboards={onReloadWhiteboards}
           onSendCommand={onSendCommand}
           preClassSummary={preClassSummary}
+          hideTimeline={hideTimeline}
         />
       ),
     },
@@ -98,7 +114,7 @@ export function createLeadConsolePanels(args: {
                   key={participant.participantId}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-panel px-3 py-2"
                 >
-                  <span className="font-semibold">{participant.displayName}</span>
+                  <span className="font-semibold">{studentLabel(participant)}</span>
                   <span className="text-sm text-text-secondary">{participant.anonAlias}</span>
                   <span className="flex flex-wrap items-center gap-1 text-xs">
                     {!participant.connected ? (
@@ -136,7 +152,7 @@ export function createLeadConsolePanels(args: {
                     key={participant.participantId}
                     className="rounded-xl bg-accent-warn p-3 text-on-accent"
                   >
-                    <p className="font-bold">{participant.displayName}</p>
+                    <p className="font-bold">{studentLabel(participant)}</p>
                     <p className="text-sm">{participant.anonAlias}</p>
                   </div>
                 ))}
