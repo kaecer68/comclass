@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const API_BASE = 'http://127.0.0.1:3001';
+const SCREENSHOT_DIR = join(process.cwd(), 'docs/design/m85c-screenshots');
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 function auth(token: string) {
   return { authorization: `Bearer ${token}` };
@@ -330,6 +334,10 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
       await page.waitForTimeout(120);
       const metrics = await measure(page);
       const contrast = await collectContrastViolations(page);
+      await page.screenshot({
+        path: join(SCREENSHOT_DIR, `${label}-${viewport.width}.png`),
+        fullPage: true,
+      });
       report.push({ role: label, viewport: viewport.name, ...metrics, contrast: contrast.length });
       expect(
         metrics.scrollWidth,
@@ -349,6 +357,10 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
     await projectorPage.waitForTimeout(120);
     const metrics = await measure(projectorPage);
     const contrast = await collectContrastViolations(projectorPage);
+    await projectorPage.screenshot({
+      path: join(SCREENSHOT_DIR, `projector-${viewport.width}.png`),
+      fullPage: false,
+    });
     report.push({ role: 'projector', viewport: viewport.name, ...metrics, contrast: contrast.length });
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
     expect(metrics.bodyScrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
@@ -357,6 +369,7 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
     expect(contrast, `projector ${viewport.name} WCAG AA 違規`).toEqual([]);
   }
 
+  writeFileSync(join(SCREENSHOT_DIR, 'visual-metrics.json'), JSON.stringify(report, null, 2));
   console.log('M85C_VISUAL_REPORT', JSON.stringify(report));
   await leadCtx.close();
   await coCtx.close();

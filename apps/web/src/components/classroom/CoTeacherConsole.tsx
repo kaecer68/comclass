@@ -1,59 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
-import type { GroupWorkCard, ProjectedRoomState } from '@comclass/contracts';
-import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
+import type { ProjectedRoomState } from '@comclass/contracts';
+import { getErrorMessage } from '../../lib/api-client.js';
+import { useClassroomController } from '../../lib/classroom/use-classroom-controller.js';
 import { SessionShell, type SessionConnectionStatus } from '../session/SessionShell.js';
 import { Modal } from '../ui/Modal.js';
-
-function deriveLocalGroupCards(
-  state: ProjectedRoomState,
-  classGroupId: string | null,
-): GroupWorkCard[] {
-  if (state.groupProgressGrid && state.groupProgressGrid.length > 0) {
-    return state.groupProgressGrid.filter(
-      (card) => !classGroupId || card.classGroupId === classGroupId,
-    );
-  }
-  const students = state.participants.filter(
-    (participant) =>
-      participant.role === 'student' &&
-      (!classGroupId || participant.classGroupId === classGroupId),
-  );
-  const cards: GroupWorkCard[] = [];
-  const seen = new Set<string>();
-  for (const student of students) {
-    const groupId = student.groupId ?? `${student.participantId}:solo`;
-    if (seen.has(groupId)) continue;
-    seen.add(groupId);
-    cards.push({
-      groupId,
-      classGroupId: classGroupId ?? 'origin',
-      displayLabel: student.groupId ? `第 ${cards.length + 1} 組` : `${student.displayName} 的個人板`,
-      progressPct: state.submissions?.some((item) => item.participantId === student.participantId)
-        ? 100
-        : student.handRaised
-          ? 40
-          : 70,
-      stuck: student.handRaised,
-      summary: student.handRaised ? '需要協助' : '共筆進行中',
-      updatedAtMs: 0,
-    });
-  }
-  if (cards.length === 0) {
-    for (let index = 1; index <= 6; index += 1) {
-      cards.push({
-        groupId: `group-${index}`,
-        classGroupId: classGroupId ?? 'origin',
-        displayLabel: `第 ${index} 組`,
-        progressPct: 0,
-        stuck: false,
-        summary: '等待小組共筆',
-        updatedAtMs: 0,
-      });
-    }
-  }
-  return cards;
-}
 
 export function CoTeacherConsole({
   state,
@@ -69,24 +20,24 @@ export function CoTeacherConsole({
   connectionStatus?: SessionConnectionStatus;
 }) {
   const toast = useToast();
-  const classGroups = state.classGroups ?? [];
-  const self = state.participants.find((participant) => participant.isSelf);
-  const ownClassGroupId =
-    self?.classGroupId ??
-    classGroups.find((group) => !group.isOriginHost)?.classGroupId ??
-    classGroups[0]?.classGroupId ??
-    null;
-  const ownGroup = classGroups.find((group) => group.classGroupId === ownClassGroupId);
-  const ownStudents = state.participants.filter(
-    (participant) =>
-      participant.role === 'student' &&
-      (!ownClassGroupId || participant.classGroupId === ownClassGroupId),
+  const controller = useClassroomController({
+    sessionId: state.sessionId,
+    state,
+    send: onSendCommand,
+    sessionToken,
+    enabled: false,
+  });
+  const {
+    session,
+    ownGroup,
+    localGroupCards: groupCards,
+    whispers,
+    actions,
+  } = controller;
+  const ownClassGroupId = session.ownClassGroupId;
+  const ownStudents = controller.students.filter(
+    (participant) => !ownClassGroupId || participant.classGroupId === ownClassGroupId,
   );
-  const groupCards = useMemo(
-    () => deriveLocalGroupCards(state, ownClassGroupId),
-    [state, ownClassGroupId],
-  );
-  const whispers = state.whispers ?? [];
   const [whisperText, setWhisperText] = useState('');
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -99,16 +50,15 @@ export function CoTeacherConsole({
   function sendWhisper() {
     const message = whisperText.trim();
     if (!message) return;
-    onSendCommand('bridge.send_whisper', { message });
+    actions.sendWhisper(message);
     setWhisperText('');
   }
 
   async function confirmLeave() {
-    const token = sessionToken ?? getToken();
-    if (!token || busy) return;
+    if (busy) return;
     setBusy(true);
     try {
-      await apiClient.leaveBridge(state.sessionId, ownClassGroupId ?? undefined, token);
+      await actions.leaveBridge(ownClassGroupId ?? undefined);
       setLeaveOpen(false);
       onBackToWorkspace?.();
     } catch (cause) {
@@ -122,7 +72,7 @@ export function CoTeacherConsole({
     <>
       <SessionShell
         theme="general"
-        courseName={`${state.activeBlock?.title ?? '課堂'}｜跨校共學`}
+        courseName={`${session.activeBlock?.title ?? '課堂'}｜跨校共學`}
         roleLabel="協同教師"
         connectionStatus={connectionStatus}
         studentCount={ownStudents.length}
@@ -136,12 +86,7 @@ export function CoTeacherConsole({
                   <Button
                     variant="secondary"
                     className="min-h-12"
-                    onClick={() =>
-                      onSendCommand('bridge.grant_speak', {
-                        classGroupId: ownClassGroupId,
-                        allowed: false,
-                      })
-                    }
+                    onClick={() => actions.grantSpeak(ownClassGroupId ?? undefined, false)}
                   >
                     本班發言中（點我結束發言）
                   </Button>
@@ -149,11 +94,7 @@ export function CoTeacherConsole({
                   <Button
                     variant="secondary"
                     className="min-h-12"
-                    onClick={() =>
-                      onSendCommand('bridge.cancel_speak', {
-                        classGroupId: ownClassGroupId,
-                      })
-                    }
+                    onClick={() => actions.cancelSpeak(ownClassGroupId ?? undefined)}
                   >
                     已申請發言（點我取消）
                   </Button>
@@ -161,11 +102,7 @@ export function CoTeacherConsole({
                   <Button
                     variant="primary"
                     className="min-h-12"
-                    onClick={() =>
-                      onSendCommand('bridge.request_speak', {
-                        classGroupId: ownClassGroupId,
-                      })
-                    }
+                    onClick={() => actions.requestSpeak(ownClassGroupId ?? undefined)}
                   >
                     申請本班發言
                   </Button>
@@ -181,10 +118,7 @@ export function CoTeacherConsole({
                   variant="secondary"
                   className="min-h-12"
                   onClick={() =>
-                    onSendCommand('bridge.toggle_local_practice', {
-                      classGroupId: ownClassGroupId,
-                      paused: !localPracticePaused,
-                    })
+                    actions.toggleLocalPractice(ownClassGroupId ?? undefined, !localPracticePaused)
                   }
                 >
                   {localPracticePaused ? '回到聯網共學' : '暫切本班練習'}
@@ -193,10 +127,7 @@ export function CoTeacherConsole({
                   variant="secondary"
                   className="min-h-12"
                   onClick={() =>
-                    onSendCommand('bridge.set_class_lock', {
-                      classGroupId: ownClassGroupId,
-                      locked: !studentsLocked,
-                    })
+                    actions.toggleClassLock(ownClassGroupId ?? undefined, !studentsLocked)
                   }
                 >
                   {studentsLocked ? '已鎖定本班平板（點我解除）' : '鎖定本班平板'}
@@ -217,10 +148,7 @@ export function CoTeacherConsole({
                     variant="secondary"
                     className="min-h-12"
                     onClick={() =>
-                      onSendCommand('bridge.toggle_local_practice', {
-                        classGroupId: ownClassGroupId,
-                        paused: false,
-                      })
+                      actions.toggleLocalPractice(ownClassGroupId ?? undefined, false)
                     }
                   >
                     回到聯網共學
@@ -257,10 +185,7 @@ export function CoTeacherConsole({
                               variant="secondary"
                               className="min-h-12"
                               onClick={() =>
-                                onSendCommand('bridge.forward_hand', {
-                                  participantId: student.participantId,
-                                  action: 'private',
-                                })
+                                actions.forwardHand(student.participantId, 'private')
                               }
                             >
                               本班處理
@@ -269,10 +194,7 @@ export function CoTeacherConsole({
                               variant="primary"
                               className="min-h-12"
                               onClick={() =>
-                                onSendCommand('bridge.forward_hand', {
-                                  participantId: student.participantId,
-                                  action: 'forward',
-                                })
+                                actions.forwardHand(student.participantId, 'forward')
                               }
                             >
                               匿名轉送主講
@@ -311,7 +233,7 @@ export function CoTeacherConsole({
                 <GlassPanel className="min-w-0 rounded-2xl p-4">
                   <h2 className="text-lg font-bold">主講畫面縮圖（大屏同步中）</h2>
                   <p className="mt-2 text-sm text-text-secondary">
-                    {ownGroup?.classLabel ?? '本班'}・主講同步：{state.activeBlock?.title ?? '等待課堂'}
+                    {ownGroup?.classLabel ?? '本班'}・主講同步：{session.activeBlock?.title ?? '等待課堂'}
                   </p>
                 </GlassPanel>
 
@@ -388,10 +310,7 @@ export function CoTeacherConsole({
             variant="danger"
             className="min-h-12"
             onClick={() => {
-              onSendCommand('bridge.emergency_interrupt', {
-                classGroupId: ownClassGroupId,
-                confirmed: true,
-              });
+              actions.emergencyInterrupt(ownClassGroupId ?? undefined);
               setEmergencyOpen(false);
             }}
           >

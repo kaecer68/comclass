@@ -126,7 +126,7 @@ export function ProjectorView({
                 </p>
               </div>
             ) : overlayOpen && sharedDoc && whiteboardToken && block?.type !== 'whiteboard' ? (
-              <div className="projector-whiteboard h-[76vh] w-full text-left" data-testid="projector-shared-whiteboard">
+              <div className="projector-whiteboard h-[46vh] w-full text-left min-[1160px]:h-[76vh]" data-testid="projector-shared-whiteboard">
                 <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
                   <WhiteboardPanel
                     documentName={sharedDoc.documentName}
@@ -155,7 +155,7 @@ export function ProjectorView({
                 </p>
               </div>
             ) : block?.type === 'whiteboard' ? (
-              <div className="projector-whiteboard h-[76vh] w-full text-left">
+              <div className="projector-whiteboard h-[46vh] w-full text-left min-[1160px]:h-[76vh]">
                 {whiteboardToken && whiteboards ? (
                   block.payload.mode === 'class' ? (
                     (() => {
@@ -204,31 +204,35 @@ export function ProjectorView({
       </main>
       </div>
       {isBridge ? (
-        <aside className="order-first min-w-0 border-b border-border-subtle bg-surface-panel p-4 min-[1160px]:order-last min-[1160px]:border-b-0 min-[1160px]:border-l" aria-label="聯網公播狀態">
-          <div className="grid gap-4">
-            <p className="text-[28px] font-bold text-text-primary">
+        <aside className="order-first min-w-0 border-b border-border-subtle bg-surface-panel p-3 min-[1160px]:order-last min-[1160px]:border-b-0 min-[1160px]:border-l min-[1160px]:p-4" aria-label="聯網公播狀態">
+          <div className="grid grid-cols-2 gap-2 min-[1160px]:grid-cols-1 min-[1160px]:gap-4">
+            <p className="text-[20px] font-bold text-text-primary min-[1160px]:text-[28px]">
               {state.classGroups?.length ?? 0} 班共學中
             </p>
-            <p className="text-[24px] font-semibold text-text-secondary">
+            <p className="text-[18px] font-semibold text-text-secondary min-[1160px]:text-[24px]">
               {ownGroup?.micActive ? '本班發言中' : '本班已靜音'}
             </p>
             {ownGroup?.localPracticePaused ? (
-              <p className="rounded-xl bg-accent-warn-soft p-3 text-[24px] font-bold text-text-primary">
+              <p className="col-span-2 rounded-xl bg-accent-warn-soft p-2 text-[18px] font-bold text-text-primary min-[1160px]:text-[24px]">
                 本班獨立討論中
               </p>
             ) : null}
-            <div>
-              <p className="text-[20px] font-semibold text-text-secondary">目前發言者</p>
-              <p className="mt-1 text-[24px] font-bold text-text-primary">
+            <div className="min-[1160px]:block">
+              <p className="text-[16px] font-semibold text-text-secondary min-[1160px]:text-[20px]">
+                目前發言者
+              </p>
+              <p className="mt-0.5 text-[18px] font-bold text-text-primary min-[1160px]:mt-1 min-[1160px]:text-[24px]">
                 {activeSpeakerGroup
                   ? activeSpeakerGroup.scope === 'cross_school'
                     ? '跨校匿名發言者'
                     : activeSpeakerGroup.classLabel
                   : '目前無人發言'}
               </p>
-              <p className="mt-1 text-[18px] text-text-secondary">其餘班級靜音防嘯叫中</p>
+              <p className="mt-0.5 text-[14px] text-text-secondary min-[1160px]:mt-1 min-[1160px]:text-[18px]">
+                其餘班級已靜音防干擾
+              </p>
             </div>
-            <div>
+            <div className="hidden min-[1160px]:block">
               <p className="text-[20px] font-semibold text-text-secondary">今日課程進度</p>
               <ol className="mt-2 grid gap-2">
                 {(state.blocksSummary ?? []).map((item, index) => (
@@ -245,6 +249,11 @@ export function ProjectorView({
                 ))}
               </ol>
             </div>
+            <p className="col-span-2 text-[14px] text-text-secondary min-[1160px]:hidden">
+              今日課程進度：
+              {(state.blocksSummary ?? []).find((item) => item.id === state.activeBlockId)?.title ??
+                '等待課堂'}
+            </p>
           </div>
         </aside>
       ) : null}

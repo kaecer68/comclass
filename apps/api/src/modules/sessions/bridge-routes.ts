@@ -3,6 +3,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  courseEnrollments,
+  courses,
   organizations,
   sessionBridgeInvites,
   sessionClassGroups,
@@ -163,12 +165,29 @@ export function registerBridgeRoutes(
       allowUserToken: true,
     });
     requireTeacher(auth);
+    const isSessionScoped = Boolean(auth.nodeRole);
+    const isLeadToken = auth.nodeRole === 'lead';
+    const isCoTeacherToken = auth.nodeRole === 'co_teacher';
     const result = await withTenantContext(
       deps.db,
       { orgId: auth.orgId, userId: auth.sub },
       async (tx) => {
         const sessionRows = await tx.select().from(sessions).where(eq(sessions.id, params.data.id));
-        if (!sessionRows[0]) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        const session = sessionRows[0];
+        if (!session) {
+          if (!isSessionScoped) {
+            throw new AppError('FORBIDDEN', '您無權查看此聯網狀態', 403);
+          }
+          throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        }
+        const isOrgAdmin = auth.role === 'org_admin' || auth.role === 'super_admin';
+        const canManageHost = isOrgAdmin || session.leadTeacherId === auth.sub;
+        if (!isSessionScoped && !canManageHost) {
+          throw new AppError('FORBIDDEN', '僅本場主講教師或校管理員可查看聯網狀態', 403);
+        }
+        if (isCoTeacherToken && !auth.classGroupId) {
+          throw new AppError('FORBIDDEN', '聯網憑證缺少班級資訊', 403);
+        }
         const groupRows = await tx
           .select()
           .from(sessionClassGroups)
@@ -178,6 +197,12 @@ export function registerBridgeRoutes(
               isNull(sessionClassGroups.leftAt),
             ),
           );
+        if (isCoTeacherToken) {
+          const ownGroup = groupRows.find((row) => row.id === auth.classGroupId);
+          if (!ownGroup) {
+            throw new AppError('FORBIDDEN', '您不屬於此聯網班級', 403);
+          }
+        }
         const inviteRows = await tx
           .select()
           .from(sessionBridgeInvites)
@@ -187,6 +212,7 @@ export function registerBridgeRoutes(
               isNull(sessionBridgeInvites.revokedAt),
             ),
           );
+        const canSeeInvites = isLeadToken || (!isCoTeacherToken && canManageHost);
         const now = Date.now();
         return {
           sessionId: params.data.id,
@@ -197,9 +223,11 @@ export function registerBridgeRoutes(
             null,
           activeSpeakerClassGroupId: null as string | null,
           classGroups: groupRows.map(toClassGroup),
-          invites: inviteRows
-            .filter((row) => row.expiresAt.getTime() > now)
-            .map(toInvite),
+          invites: canSeeInvites
+            ? inviteRows
+                .filter((row) => row.expiresAt.getTime() > now)
+                .map(toInvite)
+            : [],
         };
       },
     );
@@ -252,6 +280,42 @@ export function registerBridgeRoutes(
     );
     const classLabel = body.classLabel ?? `${memberInfo.orgName} 協同班級`;
 
+    let resolvedCourseId: string | null = null;
+    if (body.courseId) {
+      const requestedCourseId = body.courseId;
+      const courseAllowed = await withTenantContext(
+        deps.db,
+        { orgId: auth.orgId, userId: auth.sub },
+        async (tx) => {
+          const courseRows = await tx.select().from(courses).where(eq(courses.id, requestedCourseId));
+          const course = courseRows[0];
+          if (!course || course.orgId !== auth.orgId) return false;
+          if (
+            auth.role === 'org_admin' ||
+            auth.role === 'super_admin' ||
+            course.createdBy === auth.sub
+          ) {
+            return true;
+          }
+          const enrollmentRows = await tx
+            .select({ courseRole: courseEnrollments.courseRole })
+            .from(courseEnrollments)
+            .where(
+              and(
+                eq(courseEnrollments.courseId, requestedCourseId),
+                eq(courseEnrollments.userId, auth.sub),
+              ),
+            );
+          const courseRole = enrollmentRows[0]?.courseRole;
+          return courseRole === 'teacher' || courseRole === 'co_teacher';
+        },
+      );
+      if (!courseAllowed) {
+        throw new AppError('FORBIDDEN', '課程不屬於您或您無權使用', 403);
+      }
+      resolvedCourseId = requestedCourseId;
+    }
+
     const joined = await withTenantContext(
       deps.db,
       { orgId: invite.org_id, userId: auth.sub },
@@ -289,7 +353,7 @@ export function registerBridgeRoutes(
           orgId: invite.org_id,
           sessionId: invite.session_id,
           memberOrgId: auth.orgId,
-          courseId: body.courseId ?? null,
+          courseId: resolvedCourseId,
           classLabel,
           scope,
           roleInBridge: 'co_class',
@@ -363,7 +427,13 @@ export function registerBridgeRoutes(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${params.data.id}, 0))`,
         );
         const sessionRows = await tx.select().from(sessions).where(eq(sessions.id, params.data.id));
-        if (!sessionRows[0]) throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        const session = sessionRows[0];
+        if (!session) {
+          if (!auth.nodeRole) {
+            throw new AppError('FORBIDDEN', '您無權操作此聯網', 403);
+          }
+          throw new AppError('NOT_FOUND', '找不到課堂', 404);
+        }
         const activeGroups = await tx
           .select()
           .from(sessionClassGroups)
@@ -395,28 +465,47 @@ export function registerBridgeRoutes(
         ) {
           throw new AppError('FORBIDDEN', '僅能退出自己所屬班級', 403);
         }
+        if (!auth.nodeRole) {
+          const isOrgAdmin = auth.role === 'org_admin' || auth.role === 'super_admin';
+          const isHostLead = session.leadTeacherId === auth.sub;
+          if (target.roleInBridge === 'origin_host') {
+            if (!isOrgAdmin && !isHostLead) {
+              throw new AppError('FORBIDDEN', '僅本場主講教師或校管理員可解散聯網', 403);
+            }
+          } else if (!isOrgAdmin && !isHostLead) {
+            const membership = await tx
+              .select({ id: sessionParticipants.id })
+              .from(sessionParticipants)
+              .where(
+                and(
+                  eq(sessionParticipants.sessionId, session.id),
+                  eq(sessionParticipants.userId, auth.sub),
+                  eq(sessionParticipants.classGroupId, target.id),
+                  eq(sessionParticipants.nodeRole, 'co_teacher'),
+                ),
+              );
+            if (!membership[0]) {
+              throw new AppError('FORBIDDEN', '僅本場主講教師或該班協同教師可退出聯網', 403);
+            }
+          }
+        }
         const leftAt = new Date();
         if (target.roleInBridge === 'origin_host') {
+          // 先清掉其他班級的主講旗標，再設 origin_host 為 true，避免撞 uq_bridge_single_lead。
           for (const group of activeGroups) {
-            if (group.roleInBridge === 'co_class') {
-              await tx
-                .update(sessionClassGroups)
-                .set({ leftAt })
-                .where(eq(sessionClassGroups.id, group.id));
-            }
+            if (group.id === target.id) continue;
+            await tx
+              .update(sessionClassGroups)
+              .set({
+                isCurrentLead: false,
+                ...(group.roleInBridge === 'co_class' ? { leftAt } : {}),
+              })
+              .where(eq(sessionClassGroups.id, group.id));
           }
           await tx
             .update(sessionClassGroups)
             .set({ isCurrentLead: true })
             .where(eq(sessionClassGroups.id, target.id));
-          for (const group of activeGroups) {
-            if (group.id !== target.id) {
-              await tx
-                .update(sessionClassGroups)
-                .set({ isCurrentLead: false })
-                .where(eq(sessionClassGroups.id, group.id));
-            }
-          }
         } else {
           await tx
             .update(sessionClassGroups)

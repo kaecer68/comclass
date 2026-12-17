@@ -1,60 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button, GlassPanel } from '@comclass/ui';
-import type { GroupWorkCard, ProjectedRoomState } from '@comclass/contracts';
 import type { LeadClassroomLayoutProps } from './LeadClassroomLayout.js';
+import { useClassroomController } from '../../lib/classroom/use-classroom-controller.js';
 import { SessionShell } from '../session/SessionShell.js';
 import { ClassLinkButton } from './ClassLinkDialog.js';
 import { RemoteAttendanceBubble } from './RemoteAttendanceBubble.js';
 import { LazyMediaRoomPanel as MediaRoomPanel } from '../LazyMediaRoomPanel.js';
-
-function deriveGroupCards(state: ProjectedRoomState): GroupWorkCard[] {
-  if (state.groupProgressGrid && state.groupProgressGrid.length > 0) {
-    return state.groupProgressGrid;
-  }
-  const groups = state.classGroups ?? [];
-  const cards: GroupWorkCard[] = [];
-  const seen = new Set<string>();
-  for (const participant of state.participants) {
-    if (participant.role !== 'student') continue;
-    const classGroupId = participant.classGroupId ?? groups[0]?.classGroupId ?? 'origin';
-    const groupId = participant.groupId ?? `${classGroupId}:class`;
-    const key = `${classGroupId}:${groupId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const classGroup = groups.find((group) => group.classGroupId === classGroupId);
-    const cross = classGroup?.scope === 'cross_school';
-    cards.push({
-      groupId,
-      classGroupId,
-      displayLabel: cross
-        ? `匿名小組 #${String(cards.length + 1).padStart(2, '0')}`
-        : `${classGroup?.classLabel ?? '本班'} 第 ${cards.length + 1} 組`,
-      progressPct: state.submissions?.some((item) => item.participantId === participant.participantId)
-        ? 100
-        : 50,
-      stuck: participant.handRaised,
-      summary: participant.handRaised ? '學生舉手求助中' : '共筆進行中',
-      updatedAtMs: 0,
-    });
-  }
-  const coveredGroups = new Set(cards.map((card) => card.classGroupId));
-  for (const group of groups) {
-    if (coveredGroups.has(group.classGroupId)) continue;
-    cards.push({
-      groupId: `group-${group.classGroupId}`,
-      classGroupId: group.classGroupId,
-      displayLabel:
-        group.scope === 'cross_school'
-          ? `匿名小組 #${String(cards.length + 1).padStart(2, '0')}`
-          : `${group.classLabel} 第 1 組`,
-      progressPct: 0,
-      stuck: false,
-      summary: '等待小組共筆',
-      updatedAtMs: 0,
-    });
-  }
-  return cards;
-}
 
 export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
   const {
@@ -80,21 +31,32 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
   } = props;
   const [rightTab, setRightTab] = useState<'classes' | 'whispers'>('classes');
   const [whisperText, setWhisperText] = useState('');
-  const classGroups = state.classGroups ?? [];
-  const self = state.participants.find((participant) => participant.isSelf);
-  const ownClassGroupId = self?.classGroupId ?? classGroups.find((g) => g.isOriginHost)?.classGroupId ?? null;
-  const leadClassGroupId =
-    state.leadClassGroupId ?? classGroups.find((group) => group.isCurrentLead)?.classGroupId ?? null;
-  const isCurrentLead = !leadClassGroupId || leadClassGroupId === ownClassGroupId;
-  const blocks = [...state.blocksSummary].sort((left, right) => left.order - right.order);
-  const groupCards = useMemo(() => deriveGroupCards(state), [state]);
-  const whispers = state.whispers ?? [];
-  const forwardedHands = state.forwardedHands ?? [];
+  const controller = useClassroomController({
+    sessionId: state.sessionId,
+    state,
+    send: onSendCommand,
+    sessionToken,
+    enabled: false,
+  });
+  const {
+    session,
+    classGroups,
+    groupCards,
+    whispers,
+    forwardedHands,
+    actions,
+    state: controllerState,
+  } = controller;
+  const viewState = controllerState ?? state;
+  const activeBlock = session.activeBlock;
+  const activeBlockId = viewState.activeBlockId;
+  const projectedGroup = controller.stage.projectedGroup;
+  const blocks = [...session.blocksSummary].sort((left, right) => left.order - right.order);
 
   function sendWhisper() {
     const message = whisperText.trim();
     if (!message) return;
-    onSendCommand('bridge.send_whisper', { message });
+    actions.sendWhisper(message);
     setWhisperText('');
   }
 
@@ -110,11 +72,11 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
         backLabel="返回教師工作台"
         headerActions={
           <>
-            {state.viewerRole === 'lead' && !isCurrentLead ? (
+            {session.canReclaimLead ? (
               <Button
                 variant="secondary"
                 className="min-h-12"
-                onClick={() => onSendCommand('bridge.reclaim_lead', {})}
+                onClick={() => actions.reclaimLead()}
               >
                 收回主講權
               </Button>
@@ -141,9 +103,9 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                   {blocks.map((block, index) => (
                     <Button
                       key={block.id}
-                      variant={block.id === state.activeBlockId ? 'primary' : 'secondary'}
+                      variant={block.id === activeBlockId ? 'primary' : 'secondary'}
                       className="min-h-12 justify-start text-left"
-                      onClick={() => onSendCommand('control.goto_block', { blockId: block.id })}
+                      onClick={() => actions.gotoBlock(block.id)}
                     >
                       <span className="mr-2 rounded-full bg-surface-panel px-2 text-sm text-text-primary">
                         {index + 1}
@@ -158,24 +120,24 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                 <GlassPanel className="min-w-0 rounded-2xl p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-xl font-bold">
-                      {state.activeBlock?.title ?? '等待課堂內容'}
+                      {activeBlock?.title ?? '等待課堂內容'}
                     </h2>
                     <span className="rounded-full bg-surface-panel px-3 py-1 text-sm font-semibold text-text-secondary">
                       {classGroups.length > 1 ? `${classGroups.length} 班同步共學中` : '單班進行中'}
                     </span>
                   </div>
-                  {state.activeBlock?.type === 'presentation' ? (
+                  {activeBlock?.type === 'presentation' ? (
                     <div className="mt-3 grid gap-2">
-                      {state.activeBlock.payload.slides.map((slide, index) => (
+                      {activeBlock.payload.slides.map((slide, index) => (
                         <div key={slide.id ?? index} className="rounded-xl bg-surface-elevated p-3">
                           <p className="text-lg font-semibold">{slide.title}</p>
                           <p className="whitespace-pre-wrap text-text-secondary">{slide.markdown}</p>
                         </div>
                       ))}
                     </div>
-                  ) : state.activeBlock?.type === 'quiz' ? (
+                  ) : activeBlock?.type === 'quiz' ? (
                     <div className="mt-3 grid gap-2">
-                      {state.activeBlock.payload.questions.map((question) => (
+                      {activeBlock.payload.questions.map((question) => (
                         <p key={question.id} className="rounded-xl bg-surface-elevated p-3">
                           {question.prompt}
                         </p>
@@ -192,18 +154,18 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-lg font-bold">本班小組九宮格</h2>
                     <span className="text-sm text-text-secondary">
-                      目前進度：{state.activeBlock?.title ?? '等待課堂'}
+                      目前進度：{activeBlock?.title ?? '等待課堂'}
                     </span>
                   </div>
-                  {state.projectedGroupWork ? (
+                  {projectedGroup ? (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-lock-soft p-3">
                       <p className="font-semibold text-text-primary">
-                        正匿名投射作品至全體大屏：{state.projectedGroupWork.displayLabel}
+                        正匿名投射作品至全體大屏：{projectedGroup.displayLabel}
                       </p>
                       <Button
                         variant="secondary"
                         className="min-h-12"
-                        onClick={() => onSendCommand('bridge.clear_group_projection', {})}
+                        onClick={() => actions.clearGroupProjection()}
                       >
                         結束投射
                       </Button>
@@ -225,9 +187,7 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                           variant="secondary"
                           className="min-h-12"
                           disabled={readOnly}
-                          onClick={() =>
-                            onSendCommand('bridge.project_group_work', { ...card })
-                          }
+                          onClick={() => actions.projectGroup(card)}
                         >
                           匿名投射大屏
                         </Button>
@@ -281,23 +241,19 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                               <span className="rounded-full bg-surface-panel px-3 py-2 text-sm font-semibold text-text-secondary">
                                 目前主講
                               </span>
-                            ) : group.isOriginHost && state.viewerRole === 'lead' ? (
+                            ) : group.isOriginHost && session.canReclaimLead ? (
                               <Button
                                 variant="secondary"
                                 className="min-h-12"
-                                onClick={() => onSendCommand('bridge.reclaim_lead', {})}
+                                onClick={() => actions.reclaimLead()}
                               >
                                 收回主講
                               </Button>
-                            ) : state.viewerRole === 'lead' ? (
+                            ) : session.isCurrentLead ? (
                               <Button
                                 variant="secondary"
                                 className="min-h-12"
-                                onClick={() =>
-                                  onSendCommand('bridge.handoff_lead', {
-                                    classGroupId: group.classGroupId,
-                                  })
-                                }
+                                onClick={() => actions.handoffLead(group.classGroupId)}
                               >
                                 移交主講
                               </Button>
@@ -306,12 +262,7 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                               variant={group.micActive ? 'danger' : 'secondary'}
                               className="min-h-12"
                               disabled={readOnly}
-                              onClick={() =>
-                                onSendCommand('bridge.grant_speak', {
-                                  classGroupId: group.classGroupId,
-                                  allowed: !group.micActive,
-                                })
-                              }
+                              onClick={() => actions.grantSpeak(group.classGroupId, !group.micActive)}
                             >
                               {group.micActive ? '結束發言' : '准許此班發言'}
                             </Button>
@@ -320,10 +271,10 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                               className="min-h-12"
                               disabled={readOnly}
                               onClick={() =>
-                                onSendCommand('bridge.toggle_local_practice', {
-                                  classGroupId: group.classGroupId,
-                                  paused: !group.localPracticePaused,
-                                })
+                                actions.toggleLocalPractice(
+                                  group.classGroupId,
+                                  !group.localPracticePaused,
+                                )
                               }
                             >
                               {group.localPracticePaused ? '回到聯網共學' : '暫切本班練習'}
@@ -346,12 +297,7 @@ export function LeadBridgeLayout(props: LeadClassroomLayoutProps) {
                               <Button
                                 variant="ghost"
                                 className="min-h-12"
-                                onClick={() =>
-                                  onSendCommand('bridge.forward_hand', {
-                                    participantId: hand.participantId,
-                                    action: 'resolve',
-                                  })
-                                }
+                                onClick={() => actions.forwardHand(hand.participantId, 'resolve')}
                               >
                                 標記已處理
                               </Button>

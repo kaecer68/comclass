@@ -377,6 +377,28 @@ export function createEventPersister(
           payloadJson: input.event.payload,
         });
 
+        if (
+          input.event.verb === 'bridge.handoff_lead' ||
+          input.event.verb === 'bridge.reclaim_lead'
+        ) {
+          const classGroupId = input.event.payload.classGroupId;
+          if (typeof classGroupId === 'string') {
+            await tx
+              .update(sessionClassGroups)
+              .set({ isCurrentLead: false })
+              .where(eq(sessionClassGroups.sessionId, input.sessionId));
+            await tx
+              .update(sessionClassGroups)
+              .set({ isCurrentLead: true })
+              .where(
+                and(
+                  eq(sessionClassGroups.sessionId, input.sessionId),
+                  eq(sessionClassGroups.id, classGroupId),
+                ),
+              );
+          }
+        }
+
         if (input.event.verb === 'bridge.send_whisper') {
           const payload = input.event.payload;
           if (

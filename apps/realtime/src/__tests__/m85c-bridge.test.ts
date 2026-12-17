@@ -346,4 +346,33 @@ describe('M8.5-C RoomActor：班班相聯指令與防嘯叫排他鎖', () => {
     );
     expect(denied.ok).toBe(false);
   });
+
+  it('handoff transfers classroom controls to new lead and origin host can reclaim', () => {
+    const state = makeBridgeState();
+    const actor = new RoomActor(state);
+    const lead = state.participants.lead1!;
+    const co = state.participants.co1!;
+    expect(actor.applyCommand(lead, cmd('bridge.handoff_lead', { classGroupId: G2 })).ok).toBe(true);
+    expect(actor.applyCommand(lead, cmd('control.goto_block', { blockId: 'b1' })).ok).toBe(false);
+    expect(actor.applyCommand(co, cmd('control.goto_block', { blockId: 'b1' })).ok).toBe(true);
+    expect(
+      actor.applyCommand(co, cmd('bridge.grant_speak', { classGroupId: G1, allowed: true })).ok,
+    ).toBe(true);
+    expect(
+      actor.applyCommand(
+        co,
+        cmd('bridge.project_group_work', {
+          groupId: 'grp-1',
+          classGroupId: G1,
+          displayLabel: '匿名小組',
+          progressPct: 80,
+          summary: '已投射',
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(actor.applyCommand(co, cmd('bridge.clear_group_projection', {})).ok).toBe(true);
+    expect(actor.applyCommand(lead, cmd('bridge.reclaim_lead', {})).ok).toBe(true);
+    expect(actor.applyCommand(lead, cmd('control.goto_block', { blockId: 'b1' })).ok).toBe(true);
+    expect(actor.applyCommand(co, cmd('control.goto_block', { blockId: 'b1' })).ok).toBe(false);
+  });
 });

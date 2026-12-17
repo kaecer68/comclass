@@ -79,6 +79,11 @@ export interface UseClassroomControllerInput {
   sessionToken?: string;
   enabled?: boolean;
   initialConnected?: boolean;
+  /** 由既有課堂頁面傳入的投影狀態；提供時不另開 WebSocket。 */
+  state?: ProjectedRoomState | null;
+  /** 由既有頁面傳入的指令送出函式；提供時 actions 直接使用它。 */
+  send?: (type: string, payload: unknown) => unknown;
+  connected?: boolean;
   /** 教室內學生（inPhysicalRoom=true）自動 receiveVideo=false 省頻寬。 */
   inPhysicalRoom?: boolean;
   /** 需要時可覆寫自動判斷的 receiveVideo。 */
@@ -92,6 +97,9 @@ export interface UseClassroomControllerResult {
   connected: boolean;
   session: ClassroomControllerSession;
   classGroups: BridgeClassGroup[];
+  ownGroup: BridgeClassGroup | null;
+  groupCards: GroupWorkCard[];
+  localGroupCards: GroupWorkCard[];
   stage: ClassroomControllerStage;
   students: ProjectedParticipant[];
   handRaises: ProjectedParticipant[];
@@ -100,6 +108,58 @@ export interface UseClassroomControllerResult {
   submissions: NonNullable<ProjectedRoomState['submissions']>;
   media: ClassroomControllerMedia;
   actions: ClassroomControllerActions;
+}
+
+function deriveGroupCards(
+  state: ProjectedRoomState | null,
+  classGroups: BridgeClassGroup[],
+): GroupWorkCard[] {
+  if (!state) return [];
+  if (state.groupProgressGrid && state.groupProgressGrid.length > 0) {
+    return state.groupProgressGrid;
+  }
+  const cards: GroupWorkCard[] = [];
+  const seen = new Set<string>();
+  for (const participant of state.participants) {
+    if (participant.role !== 'student') continue;
+    const classGroupId = participant.classGroupId ?? classGroups[0]?.classGroupId ?? 'origin';
+    const groupId = participant.groupId ?? `${classGroupId}:class`;
+    const key = `${classGroupId}:${groupId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const classGroup = classGroups.find((group) => group.classGroupId === classGroupId);
+    const cross = classGroup?.scope === 'cross_school';
+    cards.push({
+      groupId,
+      classGroupId,
+      displayLabel: cross
+        ? `匿名小組 #${String(cards.length + 1).padStart(2, '0')}`
+        : `${classGroup?.classLabel ?? '本班'} 第 ${cards.length + 1} 組`,
+      progressPct: state.submissions?.some((item) => item.participantId === participant.participantId)
+        ? 100
+        : 50,
+      stuck: participant.handRaised,
+      summary: participant.handRaised ? '學生舉手求助中' : '共筆進行中',
+      updatedAtMs: 0,
+    });
+  }
+  const coveredGroups = new Set(cards.map((card) => card.classGroupId));
+  for (const group of classGroups) {
+    if (coveredGroups.has(group.classGroupId)) continue;
+    cards.push({
+      groupId: `group-${group.classGroupId}`,
+      classGroupId: group.classGroupId,
+      displayLabel:
+        group.scope === 'cross_school'
+          ? `匿名小組 #${String(cards.length + 1).padStart(2, '0')}`
+          : `${group.classLabel} 第 1 組`,
+      progressPct: 0,
+      stuck: false,
+      summary: '等待小組共筆',
+      updatedAtMs: 0,
+    });
+  }
+  return cards;
 }
 
 /**
@@ -111,14 +171,15 @@ export function useClassroomController(
 ): UseClassroomControllerResult {
   const { sessionId, sessionToken, enabled = true, initialConnected = false } = input;
   const wsToken = input.token ?? input.wsToken ?? null;
+  const hasExternalState = input.state !== undefined;
   const ws = useSessionWs({
     sessionId,
     token: wsToken,
-    enabled,
+    enabled: enabled && !hasExternalState,
     initialConnected,
     onConnectionChange: input.onConnectionChange,
   });
-  const state = ws.state;
+  const state = hasExternalState ? input.state ?? null : ws.state;
   const self = state?.participants.find((participant) => participant.isSelf);
   const inPhysicalRoom = input.inPhysicalRoom ?? self?.inPhysicalRoom ?? false;
   const viewerRole = state?.viewerRole;
@@ -179,7 +240,7 @@ export function useClassroomController(
       isCurrentLead,
       canReclaimLead: viewerRole === 'lead' && !isCurrentLead,
       localPracticePaused: Boolean(ownGroup?.localPracticePaused),
-      screenLocked: Boolean(ownGroup?.studentsLocked ?? state?.screenLocked),
+      screenLocked: Boolean(state?.screenLocked || ownGroup?.studentsLocked),
       ownClassGroupId,
       leadClassGroupId,
       activeSpeakerClassGroupId,
@@ -215,16 +276,31 @@ export function useClassroomController(
     () => state?.forwardedHands ?? [],
     [state?.forwardedHands],
   );
+  const groupCards = useMemo(
+    () => deriveGroupCards(state, classGroups),
+    [state, classGroups],
+  );
+  const localGroupCards = useMemo(
+    () =>
+      ownClassGroupId
+        ? groupCards.filter((card) => card.classGroupId === ownClassGroupId)
+        : groupCards,
+    [groupCards, ownClassGroupId],
+  );
   const stage = useMemo<ClassroomControllerStage>(
     () => ({
       mode: stageMode,
       projectedGroup: state?.projectedGroupWork ?? null,
-      groupProgressGrid: state?.groupProgressGrid ?? [],
+      groupProgressGrid: groupCards,
     }),
-    [stageMode, state?.projectedGroupWork, state?.groupProgressGrid],
+    [stageMode, state?.projectedGroupWork, groupCards],
   );
 
-  const send = ws.send;
+  const send = (input.send ?? ws.send) as (
+    type: string,
+    payload: unknown,
+    clientMutationId?: string,
+  ) => string | undefined;
   const actions = useMemo<ClassroomControllerActions>(() => {
     const authToken = () => sessionToken ?? getToken();
     return {
@@ -300,9 +376,12 @@ export function useClassroomController(
   return {
     state,
     connection: ws.connection,
-    connected: ws.connected,
+    connected: input.connected ?? ws.connected,
     session,
     classGroups,
+    ownGroup: ownGroup ?? null,
+    groupCards,
+    localGroupCards,
     stage,
     students,
     handRaises,
