@@ -60,6 +60,13 @@ import type {
   OrgVideoPolicy,
   DeletionReceipt,
   LiveKitToken,
+  BridgeInvite,
+  BridgeStateResponse,
+  CreateBridgeInviteInput,
+  CreateBridgeInviteResponse,
+  JoinBridgeInput,
+  JoinBridgeResponse,
+  LeaveBridgeResponse,
   PublicLesson,
   PublicLiveSession,
   PublicCalendarEvent,
@@ -703,6 +710,41 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  getBridgeState(sessionId: string, authToken?: string | null) {
+    return request<BridgeStateResponse>(`/sessions/${sessionId}/bridge`, {}, authToken);
+  },
+
+  createBridgeInvite(
+    sessionId: string,
+    input: CreateBridgeInviteInput,
+    authToken?: string | null,
+  ) {
+    return request<CreateBridgeInviteResponse>(`/sessions/${sessionId}/bridge/invites`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }, authToken);
+  },
+
+  joinBridge(input: JoinBridgeInput, authToken?: string | null) {
+    return request<JoinBridgeResponse>('/sessions/bridge/join', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }, authToken);
+  },
+
+  leaveBridge(sessionId: string, classGroupId?: string, authToken?: string | null) {
+    return request<LeaveBridgeResponse>(`/sessions/${sessionId}/bridge/leave`, {
+      method: 'POST',
+      body: JSON.stringify(classGroupId ? { classGroupId } : {}),
+    }, authToken);
+  },
+
+  revokeBridgeInvite(sessionId: string, inviteId: string, authToken?: string | null) {
+    return request<BridgeInvite>(`/sessions/${sessionId}/bridge/invites/${inviteId}`, {
+      method: 'DELETE',
+    }, authToken);
   },
 
   getAdminOverview(authToken?: string | null) {

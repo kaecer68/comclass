@@ -492,7 +492,7 @@ export function WhiteboardPanel({
     <div
       data-testid="whiteboard-panel"
       className={cx(
-        'relative flex min-h-0 flex-col overflow-hidden rounded-card border border-border-subtle bg-surface-elevated',
+        'relative flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-card border border-border-subtle bg-surface-elevated',
         compact ? 'h-[56vh] min-h-[420px]' : toolbarVisible ? 'h-full min-h-[480px]' : 'h-[72vh] min-h-[560px]',
       )}
     >
@@ -671,7 +671,7 @@ export function WhiteboardPanel({
         </p>
       ) : null}
 
-      <div className="relative min-h-0 flex-1 bg-surface-elevated">
+      <div className="relative min-h-0 min-w-0 flex-1 bg-surface-elevated">
         <Excalidraw
           excalidrawAPI={(api) => {
             apiRef.current = api;

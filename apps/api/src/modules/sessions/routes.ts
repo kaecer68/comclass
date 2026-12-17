@@ -8,6 +8,7 @@ import {
   ensureCommunityGroupForEndedSession,
   lessons,
   quizSubmissions,
+  sessionClassGroups,
   sessionParticipants,
   sessions,
   users,
@@ -37,10 +38,16 @@ import type {
 } from '@comclass/contracts';
 import { z } from 'zod';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireSessionAuth, requireTeacher } from '../auth/guard.js';
+import {
+  isCommunityScopedToken,
+  isSessionScopedToken,
+  requireAuth,
+  requireSessionAuth,
+  requireTeacher,
+} from '../auth/guard.js';
 import { computeSessionMetrics } from '../impact/metrics.js';
 import type { AuthClaims } from '../auth/jwt.js';
-import { signToken } from '../auth/jwt.js';
+import { signToken, verifyToken } from '../auth/jwt.js';
 import {
   generateAuditCode,
   generateJoinCode,
@@ -135,6 +142,7 @@ export function registerSessionRoutes(
 
               const sessionId = randomUUID();
               const participantId = randomUUID();
+              const classGroupId = randomUUID();
               const auditCode = body.auditPolicy === 'code_required' ? generateAuditCode() : null;
               let joinCode = generateJoinCode();
               let pairingCode = generatePairingCode();
@@ -178,6 +186,18 @@ export function registerSessionRoutes(
                 auditCode,
               });
 
+              await tx.insert(sessionClassGroups).values({
+                id: classGroupId,
+                orgId: auth.orgId,
+                sessionId,
+                memberOrgId: auth.orgId,
+                courseId: course?.id ?? null,
+                classLabel: course?.name ?? `${displayName} 的班級`,
+                scope: 'same_school',
+                roleInBridge: 'origin_host',
+                isCurrentLead: true,
+              });
+
               await tx.insert(sessionParticipants).values({
                 id: participantId,
                 sessionId,
@@ -186,6 +206,8 @@ export function registerSessionRoutes(
                 displayName,
                 anonAlias: 'T-01',
                 nodeRole: 'lead',
+                classGroupId,
+                memberOrgId: auth.orgId,
                 inPhysicalRoom: true,
                 isGuest: false,
               });
@@ -316,6 +338,26 @@ export function registerSessionRoutes(
       const session = lookup.rows[0];
       if (!session) throw new AppError('NOT_FOUND', '課堂代碼無效', 404);
 
+      let linkedStudentUserId: string | null = null;
+      let linkedMemberOrgId: string | null = null;
+      const bearer = request.headers.authorization;
+      if (bearer?.startsWith('Bearer ')) {
+        try {
+          const claims = await verifyToken(bearer.slice('Bearer '.length), deps.jwtSecret);
+          if (
+            claims.role === 'student' &&
+            !isSessionScopedToken(claims) &&
+            !isCommunityScopedToken(claims) &&
+            claims.orgId === session.org_id
+          ) {
+            linkedStudentUserId = claims.sub;
+            linkedMemberOrgId = claims.orgId;
+          }
+        } catch {
+          linkedStudentUserId = null;
+        }
+      }
+
       const participantId = randomUUID();
       const result = await withTenantContext(
         deps.db,
@@ -343,8 +385,10 @@ export function registerSessionRoutes(
             displayName,
             anonAlias: alias,
             nodeRole: 'student',
+            userId: linkedStudentUserId,
+            memberOrgId: linkedMemberOrgId,
             inPhysicalRoom: body.inPhysicalRoom,
-            isGuest: true,
+            isGuest: linkedStudentUserId === null,
             expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           });
           return { alias, displayName };
@@ -577,12 +621,19 @@ export function registerSessionRoutes(
                 userId: auth.sub,
                 displayName,
                 anonAlias: studentAlias(Number(totals[0]?.value ?? 0) + 1),
-                nodeRole: 'student',
+                nodeRole,
                 inPhysicalRoom: true,
                 isGuest: false,
               })
               .returning();
             participant = insertedRows[0];
+          } else if (participant.nodeRole !== nodeRole) {
+            const updatedRows = await tx
+              .update(sessionParticipants)
+              .set({ nodeRole })
+              .where(eq(sessionParticipants.id, participant.id))
+              .returning();
+            participant = updatedRows[0] ?? participant;
           }
           if (!participant) throw new AppError('INTERNAL_ERROR', '無法建立課堂參與者', 500);
           participantId = participant.id;

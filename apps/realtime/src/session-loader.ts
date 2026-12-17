@@ -3,15 +3,21 @@ import {
   closeOpenAttendanceIntervals,
   ensureCommunityGroupForEndedSession,
   quizSubmissions,
+  sessionClassGroups,
   sessionParticipants,
+  sessionTeacherWhispers,
   sessions,
   sessionEvents,
   withTenantContext,
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import type {
+  BridgeClassGroup,
+  ForwardedHand,
+  GroupWorkCard,
   InternalRoomState,
   InternalSubmission,
+  ProjectedWhisper,
   ProjectorView,
 } from '@comclass/contracts';
 import type { RoomEvent } from './room-actor.js';
@@ -25,6 +31,25 @@ export function createSessionLoader(
       const session = sessionRows[0];
       if (!session) throw new Error('找不到課堂');
 
+      const classGroupRows = (
+        await tx
+          .select()
+          .from(sessionClassGroups)
+          .where(eq(sessionClassGroups.sessionId, sessionId))
+      ).filter((row) => row.leftAt === null);
+      const classGroups: BridgeClassGroup[] = classGroupRows.map((row) => ({
+        classGroupId: row.id,
+        memberOrgId: row.memberOrgId,
+        classLabel: row.classLabel,
+        scope: row.scope,
+        isCurrentLead: row.isCurrentLead,
+        isOriginHost: row.roleInBridge === 'origin_host',
+        micActive: false,
+        speakRequested: false,
+        localPracticePaused: row.localPracticePaused,
+        studentsLocked: row.studentsLocked,
+        connectedCount: 0,
+      }));
       const participantRows = await tx
         .select()
         .from(sessionParticipants)
@@ -39,6 +64,8 @@ export function createSessionLoader(
             anonAlias: row.anonAlias,
             role: row.nodeRole,
             groupId: row.groupId,
+            classGroupId: row.classGroupId,
+            memberOrgId: row.memberOrgId,
             inPhysicalRoom: row.inPhysicalRoom,
             connected: true,
             handRaised: false,
@@ -84,6 +111,13 @@ export function createSessionLoader(
       let status = session.status;
       let fieldTask: InternalRoomState['fieldTask'] = null;
       const fieldAssets: InternalRoomState['fieldAssets'] = [];
+      let leadClassGroupId =
+        classGroups.find((group) => group.isCurrentLead)?.classGroupId ?? null;
+      let activeSpeakerClassGroupId: string | null = null;
+      let projectedGroupWork: GroupWorkCard | null = null;
+      const groupProgressGrid: GroupWorkCard[] = [];
+      const whispers: ProjectedWhisper[] = [];
+      const forwardedHands: ForwardedHand[] = [];
       for (const event of eventRows) {
         if (event.verb === 'goto_block') {
           const blockId = event.payloadJson.blockId;
@@ -159,6 +193,106 @@ export function createSessionLoader(
             });
           }
         }
+        if (event.verb === 'bridge.handoff_lead' || event.verb === 'bridge.reclaim_lead') {
+          const classGroupId = event.payloadJson.classGroupId;
+          if (typeof classGroupId === 'string') {
+            for (const group of classGroups) {
+              group.isCurrentLead = group.classGroupId === classGroupId;
+            }
+            leadClassGroupId = classGroupId;
+          }
+        }
+        if (event.verb === 'bridge.grant_speak') {
+          const classGroupId = event.payloadJson.classGroupId;
+          const allowed = event.payloadJson.allowed;
+          if (typeof classGroupId === 'string') {
+            const next = allowed === true ? classGroupId : null;
+            for (const group of classGroups) {
+              group.micActive = next !== null && group.classGroupId === next;
+              if (group.classGroupId === next) group.speakRequested = false;
+            }
+            activeSpeakerClassGroupId = next;
+          }
+        }
+        if (event.verb === 'bridge.request_speak' && typeof event.payloadJson.classGroupId === 'string') {
+          const group = classGroups.find((item) => item.classGroupId === event.payloadJson.classGroupId);
+          if (group) group.speakRequested = true;
+        }
+        if (event.verb === 'bridge.cancel_speak' && typeof event.payloadJson.classGroupId === 'string') {
+          const group = classGroups.find((item) => item.classGroupId === event.payloadJson.classGroupId);
+          if (group) group.speakRequested = false;
+        }
+        if (event.verb === 'bridge.emergency_interrupt' && typeof event.payloadJson.classGroupId === 'string') {
+          const classGroupId = event.payloadJson.classGroupId;
+          for (const group of classGroups) {
+            group.micActive = group.classGroupId === classGroupId;
+            if (group.classGroupId === classGroupId) group.speakRequested = false;
+          }
+          activeSpeakerClassGroupId = classGroupId;
+        }
+        if (event.verb === 'bridge.toggle_local_practice') {
+          const group = classGroups.find((item) => item.classGroupId === event.payloadJson.classGroupId);
+          if (group && typeof event.payloadJson.paused === 'boolean') {
+            group.localPracticePaused = event.payloadJson.paused;
+          }
+        }
+        if (event.verb === 'bridge.set_class_lock') {
+          const locked = event.payloadJson.locked;
+          if (typeof locked === 'boolean') {
+            if (event.payloadJson.all === true || event.payloadJson.classGroupId === null) {
+              for (const group of classGroups) group.studentsLocked = locked;
+              screenLocked = locked;
+            } else if (typeof event.payloadJson.classGroupId === 'string') {
+              const group = classGroups.find((item) => item.classGroupId === event.payloadJson.classGroupId);
+              if (group) group.studentsLocked = locked;
+            }
+          }
+        }
+        if (event.verb === 'bridge.project_group_work') {
+          const payload = event.payloadJson;
+          if (typeof payload.groupId === 'string' && typeof payload.classGroupId === 'string') {
+            projectedGroupWork = {
+              groupId: payload.groupId,
+              classGroupId: payload.classGroupId,
+              displayLabel: typeof payload.displayLabel === 'string' ? payload.displayLabel : '匿名小組',
+              progressPct: typeof payload.progressPct === 'number' ? payload.progressPct : 0,
+              stuck: payload.stuck === true,
+              summary: typeof payload.summary === 'string' ? payload.summary : '',
+              updatedAtMs: typeof payload.updatedAtMs === 'number' ? payload.updatedAtMs : 0,
+            };
+          }
+        }
+        if (event.verb === 'bridge.clear_group_projection') projectedGroupWork = null;
+        if (event.verb === 'bridge.send_whisper') {
+          const payload = event.payloadJson;
+          if (typeof payload.whisperId === 'string' && typeof payload.message === 'string') {
+            whispers.push({
+              whisperId: payload.whisperId,
+              senderLabel: typeof payload.senderLabel === 'string' ? payload.senderLabel : '教師',
+              senderClassGroupId:
+                typeof payload.senderClassGroupId === 'string' ? payload.senderClassGroupId : null,
+              message: payload.message,
+              isQuickAlert: payload.isQuickAlert === true,
+              createdAtMs: typeof payload.createdAtMs === 'number' ? payload.createdAtMs : 0,
+            });
+          }
+        }
+        if (event.verb === 'bridge.forward_hand') {
+          const payload = event.payloadJson;
+          if (typeof payload.participantId === 'string' && typeof payload.classGroupId === 'string') {
+            const existing = forwardedHands.findIndex((hand) => hand.participantId === payload.participantId);
+            if (existing >= 0) forwardedHands.splice(existing, 1);
+            if (payload.action !== 'private' && payload.action !== 'resolve') {
+              forwardedHands.push({
+                participantId: payload.participantId,
+                classGroupId: payload.classGroupId,
+                anonAlias: typeof payload.anonAlias === 'string' ? payload.anonAlias : 'S-??',
+                displayLabel: `匿名學生 ${typeof payload.anonAlias === 'string' ? payload.anonAlias : 'S-??'}`,
+                forwardedAtMs: event.createdAt.getTime(),
+              });
+            }
+          }
+        }
         if (event.verb === 'session_status_changed') {
           const changed = event.payloadJson.status;
           if (
@@ -196,6 +330,13 @@ export function createSessionLoader(
         seenMutationIds,
         fieldTask,
         fieldAssets: fieldAssets.slice(0, 50),
+        classGroups,
+        leadClassGroupId,
+        activeSpeakerClassGroupId,
+        projectedGroupWork,
+        groupProgressGrid,
+        whispers: whispers.slice(-100),
+        forwardedHands,
       };
     });
 }
@@ -235,6 +376,26 @@ export function createEventPersister(
           objectId: input.event.objectId,
           payloadJson: input.event.payload,
         });
+
+        if (input.event.verb === 'bridge.send_whisper') {
+          const payload = input.event.payload;
+          if (
+            typeof payload.whisperId === 'string' &&
+            typeof payload.message === 'string'
+          ) {
+            await tx.insert(sessionTeacherWhispers).values({
+              id: payload.whisperId,
+              orgId: input.orgId,
+              sessionId: input.sessionId,
+              senderUserId: typeof payload.senderUserId === 'string' ? payload.senderUserId : input.actorParticipantId ?? '00000000-0000-0000-0000-000000000000',
+              senderClassGroupId:
+                typeof payload.senderClassGroupId === 'string' ? payload.senderClassGroupId : null,
+              senderLabel: typeof payload.senderLabel === 'string' ? payload.senderLabel : '教師',
+              message: payload.message,
+              isQuickAlert: payload.isQuickAlert === true,
+            });
+          }
+        }
 
         if (input.event.verb === 'open_pre_class') {
           await tx

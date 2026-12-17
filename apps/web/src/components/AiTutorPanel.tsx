@@ -11,6 +11,11 @@ interface AiTutorMessage {
 }
 
 const HINT_LABELS = ['一般引導', '小幅提示', '明確提示', '步驟拆解'] as const;
+const SCAFFOLD_PROMPTS = [
+  '為什麼水溫低溶氧高？',
+  '請檢查我們圖表缺了什麼',
+  '我不確定下一步要從哪裡開始',
+] as const;
 
 /** 學生課堂 AI 助教側板：僅登入學生且教師開啟時顯示；提示式、不給最終答案。 */
 export function AiTutorPanel({
@@ -77,7 +82,7 @@ export function AiTutorPanel({
   return (
     <GlassPanel className="mx-auto mt-4 max-w-3xl rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">AI 助教（蘇格拉底式提問）</h2>
+        <h2 className="text-lg font-bold">蘇格拉底 AI 助教（只引導思考）</h2>
         <label className="flex min-h-12 items-center gap-2 text-sm font-semibold">
           提示層級
           <select
@@ -120,6 +125,19 @@ export function AiTutorPanel({
         ))}
         {busy ? <p className="text-xs text-text-secondary">助教正在想一個問題…</p> : null}
       </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {SCAFFOLD_PROMPTS.map((prompt) => (
+          <Button
+            key={prompt}
+            variant="secondary"
+            className="min-h-12"
+            type="button"
+            onClick={() => setInput(prompt)}
+          >
+            {prompt}
+          </Button>
+        ))}
+      </div>
       <label className="mt-3 grid gap-1 text-sm font-semibold">
         你的想法或卡住的地方
         <textarea
@@ -127,7 +145,7 @@ export function AiTutorPanel({
           maxLength={2000}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="例如：我不知道第一步要從哪個條件開始"
+          placeholder="輸入你想問的問題…"
         />
       </label>
       <Button className="mt-2 min-h-12" disabled={busy || input.trim().length === 0} onClick={() => void send()}>

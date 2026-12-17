@@ -16,6 +16,8 @@ const AuthClaimsSchema = z.object({
   inPhysicalRoom: z.boolean().optional(),
   scope: z.enum(['community']).optional(),
   groupId: z.string().min(1).optional(),
+  classGroupId: z.string().min(1).optional(),
+  memberOrgId: z.string().min(1).optional(),
 });
 
 export type AuthClaims = {
@@ -30,6 +32,8 @@ export type AuthClaims = {
   inPhysicalRoom?: boolean;
   scope?: 'community';
   groupId?: string;
+  classGroupId?: string;
+  memberOrgId?: string;
 };
 
 export async function signToken(

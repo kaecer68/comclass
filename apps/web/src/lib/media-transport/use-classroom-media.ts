@@ -54,8 +54,10 @@ export function useClassroomMedia(input: {
   sessionId: string;
   sessionToken?: string;
   sessionStatus?: string;
+  /** 教室內學生可設 false，省下視訊頻寬；預設 true。 */
+  receiveVideo?: boolean;
 }): UseClassroomMediaResult {
-  const { sessionId, sessionToken, sessionStatus } = input;
+  const { sessionId, sessionToken, sessionStatus, receiveVideo = true } = input;
   const adapterRef = useRef<ClassroomMediaPort | null>(null);
   if (!adapterRef.current) adapterRef.current = new LiveKitMediaAdapter();
   const adapter = adapterRef.current;
@@ -124,6 +126,7 @@ export function useClassroomMedia(input: {
           cameraDeviceId: options?.cameraDeviceId,
           microphoneDeviceId: options?.microphoneDeviceId,
           speakerDeviceId: options?.speakerDeviceId,
+          receiveVideo,
         });
         setLobbyOpen(false);
       } catch (cause) {
@@ -134,7 +137,7 @@ export function useClassroomMedia(input: {
         setBusy(false);
       }
     },
-    [adapter, requestToken],
+    [adapter, requestToken, receiveVideo],
   );
 
   const cancelLobby = useCallback(() => {

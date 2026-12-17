@@ -45,6 +45,8 @@ const WsClaimsSchema = z.object({
   displayName: z.string().min(1).optional(),
   anonAlias: z.string().min(1).optional(),
   inPhysicalRoom: z.boolean().optional(),
+  classGroupId: z.string().min(1).optional(),
+  memberOrgId: z.string().min(1).optional(),
 });
 
 export interface RealtimeDeps {
@@ -178,6 +180,30 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
             (signal) => {
               // 與 WS 指令共用序列化管線，保證事件持久化與跨節點同步一致
               enqueueSessionCommand(sessionId, async () => {
+                if (signal.bridgeSync) {
+                  try {
+                    const fresh = await deps.loadInitialSession(sessionId, orgId);
+                    const connectedIds = new Set(
+                      [...(connections.get(sessionId) ?? [])].map(
+                        (connection) => connection.viewer.participantId,
+                      ),
+                    );
+                    for (const participant of Object.values(fresh.participants)) {
+                      participant.connected = connectedIds.has(participant.participantId);
+                    }
+                    actor.replaceState(fresh);
+                    rebindViewers(sessionId, fresh);
+                    broadcast(sessionId);
+                    await deps.eventBus.publish({
+                      sessionId,
+                      originNodeId: nodeId,
+                      state: actor.getState(),
+                    });
+                  } catch {
+                    // 重載失敗時保留現有房間狀態，等待下一次事件同步。
+                  }
+                  return;
+                }
                 const result = signal.speaking
                   ? actor.applyExternalSpeaking(
                       signal.speaking.participantId,
@@ -393,7 +419,26 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
         return;
       }
 
-      const state = actor.getState();
+      let state = actor.getState();
+      if (!state.participants[claims.participantId]) {
+        try {
+          const fresh = await deps.loadInitialSession(sessionId, claims.orgId);
+          const connectedIds = new Set(
+            [...(connections.get(sessionId) ?? [])].map(
+              (connection) => connection.viewer.participantId,
+            ),
+          );
+          for (const participant of Object.values(fresh.participants)) {
+            participant.connected = connectedIds.has(participant.participantId);
+          }
+          actor.replaceState(fresh);
+          rebindViewers(sessionId, fresh);
+          state = actor.getState();
+          broadcast(sessionId);
+        } catch {
+          // 載入失敗時沿用現有房間狀態，必要時以憑證補上參與者。
+        }
+      }
       const existingViewer = state.participants[claims.participantId];
       let resolvedViewer = existingViewer;
       if (!resolvedViewer && claims.displayName && claims.anonAlias) {
@@ -403,6 +448,8 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           displayName: claims.displayName,
           anonAlias: claims.anonAlias,
           role: claims.nodeRole,
+          classGroupId: claims.classGroupId ?? null,
+          memberOrgId: claims.memberOrgId ?? null,
           inPhysicalRoom: claims.inPhysicalRoom ?? true,
           connected: true,
           handRaised: false,
@@ -411,6 +458,13 @@ export function buildRealtimeApp(deps: RealtimeDeps): FastifyInstance {
           lastSeenAtMs: Date.now(),
         };
         state.participants[claims.participantId] = resolvedViewer;
+      } else if (resolvedViewer) {
+        if (!resolvedViewer.classGroupId && claims.classGroupId) {
+          resolvedViewer.classGroupId = claims.classGroupId;
+        }
+        if (!resolvedViewer.memberOrgId && claims.memberOrgId) {
+          resolvedViewer.memberOrgId = claims.memberOrgId;
+        }
       }
       if (!resolvedViewer) {
         socket.close(4403, 'Participant not found');

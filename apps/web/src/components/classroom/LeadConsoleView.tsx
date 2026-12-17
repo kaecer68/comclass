@@ -17,6 +17,7 @@ import { LeadLmsControls } from './LeadLmsControls.js';
 import { LeadClassroomDialogs } from './LeadClassroomDialogs.js';
 import { createLeadConsolePanels } from './LeadConsolePanels.js';
 import { LeadClassroomLayout } from './LeadClassroomLayout.js';
+import { CoTeacherConsole } from './CoTeacherConsole.js';
 
 export interface LeadConsoleViewProps {
   state: ProjectedRoomState;
@@ -221,6 +222,9 @@ export function LeadConsoleView({
   const students = state.participants.filter((participant) => participant.role === 'student');
   const studentCount = students.length;
 
+  const classGroupCount = state.classGroups?.length ?? 0;
+  const allClassesLocked =
+    classGroupCount > 1 && (state.classGroups ?? []).every((group) => group.studentsLocked);
   const lmsControls = (
     <LeadLmsControls
       state={state}
@@ -231,6 +235,22 @@ export function LeadConsoleView({
       onUpdateAiSettings={(patch) => void updateAiSettings(patch)}
       onSendCommand={onSendCommand}
       onOpenWhiteboard={() => setWhiteboardOpen(true)}
+      lockLabel={
+        classGroupCount > 1
+          ? allClassesLocked
+            ? `解除全部 ${classGroupCount} 班鎖定`
+            : `鎖定全部 ${classGroupCount} 班學生畫面`
+          : undefined
+      }
+      onToggleLock={
+        classGroupCount > 1
+          ? () =>
+              onSendCommand('bridge.set_class_lock', {
+                lockedAll: true,
+                locked: !allClassesLocked,
+              })
+          : undefined
+      }
     />
   );
 
@@ -264,6 +284,7 @@ export function LeadConsoleView({
       onWhiteboardOpenChange={setWhiteboardOpen}
       whiteboards={whiteboards}
       whiteboardToken={whiteboardToken}
+      sessionToken={sessionToken}
       isOnline={isOnline}
       flipOpen={flipOpen}
       onFlipOpenChange={setFlipOpen}
@@ -295,6 +316,18 @@ export function LeadConsoleView({
       ) : null}
     </GlassPanel>
   ) : null;
+
+  if (state.viewerRole === 'co_teacher') {
+    return (
+      <CoTeacherConsole
+        state={state}
+        onSendCommand={onSendCommand}
+        sessionToken={sessionToken}
+        onBackToWorkspace={onBackToWorkspace}
+        connectionStatus={connectionStatus}
+      />
+    );
+  }
 
   return (
     <LeadClassroomLayout

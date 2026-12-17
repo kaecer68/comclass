@@ -224,3 +224,26 @@ body {
     transition: none;
   }
 }
+
+/* M8.5-C：Excalidraw 的雷射筆／對齊線圖層固定在視口會讓 100vw 超出窄螢幕寬度，
+   改為約束在白板容器內，避免學生平板水平溢位。 */
+.excalidraw .SVGLayer {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* M8.5-C：白板工具列沿用課堂 48px 互動熱區規範。 */
+.excalidraw button {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* 大屏白板只顯示作品內容，不顯示任何按鈕或工具列（零操作介面）。 */
+.projector-whiteboard .excalidraw button,
+.projector-whiteboard .excalidraw .layer-ui__wrapper,
+.projector-whiteboard .excalidraw .App-menu_top,
+.projector-whiteboard .excalidraw .App-menu_bottom {
+  display: none !important;
+}

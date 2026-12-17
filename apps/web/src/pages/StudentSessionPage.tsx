@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Hand, Mic, MicOff, PhoneOff, Presentation, Video, VideoOff } from 'lucide-react';
+import { Hand, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../lib/api-client.js';
@@ -20,7 +20,7 @@ import { LazyMediaRoomPanel as MediaRoomPanel } from '../components/LazyMediaRoo
 import type { MediaRoomControls, MediaRoomStatus } from '../components/LazyMediaRoomPanel.js';
 import { ClassLinkButton, ClassLinkDialog } from '../components/classroom/ClassLinkDialog.js';
 import { OnlineClassroomDock, type DockAction } from '../components/classroom/OnlineClassroomDock.js';
-import { WhiteboardOverlay, resolveClassWhiteboardDocument } from '../components/classroom/WhiteboardOverlay.js';
+import { resolveClassWhiteboardDocument } from '../components/classroom/WhiteboardOverlay.js';
 import type { MediaLayout } from '../components/media/media-layout.js';
 import { SessionShell, type SessionConnectionStatus } from '../components/session/SessionShell.js';
 import { AppIcon } from '../components/AppIcon.js';
@@ -35,6 +35,10 @@ export interface StudentSessionViewProps {
   onLeaveRemote?: () => void;
   /** 即時連線狀態，顯示在課堂外殼頁首 */
   connectionStatus?: SessionConnectionStatus;
+  /** 是否在實體教室內（true 時學生自動關閉遠端視訊以省頻寬）。 */
+  inPhysicalRoom?: boolean;
+  /** 需要時可覆寫 receiveVideo。 */
+  receiveVideo?: boolean;
 }
 
 export function StudentSessionView({
@@ -46,6 +50,8 @@ export function StudentSessionView({
   onBackToWorkspace,
   onLeaveRemote,
   connectionStatus = 'connected',
+  inPhysicalRoom = true,
+  receiveVideo,
 }: StudentSessionViewProps) {
   const [answers, setAnswers] = useState<Record<string, unknown>>(
     () => loadDraft<Record<string, unknown>>(state.sessionId, state.activeBlockId) ?? {},
@@ -89,8 +95,9 @@ export function StudentSessionView({
   const [mediaLayout, setMediaLayout] = useState<MediaLayout>('side-by-side');
   const isOnline = state.deliveryMode === 'online';
   const [classLinkOpen, setClassLinkOpen] = useState(false);
-  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [promptCollapsed, setPromptCollapsed] = useState(false);
   const [mediaStatus, setMediaStatus] = useState<MediaRoomStatus | null>(null);
+  const shouldReceiveVideo = receiveVideo ?? !inPhysicalRoom;
   const mediaControlsRef = useRef<MediaRoomControls | null>(null);
   const sharedDoc = resolveClassWhiteboardDocument(whiteboards, state.activeBlockId);
   const teacherOverlayOpen = useWhiteboardOverlaySignal(sharedDoc?.documentName, whiteboardToken);
@@ -118,6 +125,7 @@ export function StudentSessionView({
       onStatusChange={setMediaStatus}
       hideControlBar={isOnline}
       controlsRef={mediaControlsRef}
+      receiveVideo={shouldReceiveVideo}
     />
   );
 
@@ -146,13 +154,6 @@ export function StudentSessionView({
       active: mediaStatus?.cameraEnabled ?? false,
       disabled: readOnly || !mediaStatus?.canPublish,
       onClick: () => void mediaControlsRef.current?.toggleCamera(),
-    },
-    {
-      id: 'whiteboard',
-      label: '白板',
-      ariaLabel: '開啟共用電子白板',
-      icon: Presentation,
-      onClick: () => setWhiteboardOpen(true),
     },
     {
       id: 'hand',
@@ -214,7 +215,7 @@ export function StudentSessionView({
         </p>
       ) : null}
 
-      <fieldset disabled={readOnly} className="mx-auto mt-4 max-w-3xl border-0 p-0">
+      <fieldset disabled={readOnly} className="mx-auto mt-4 w-full min-w-0 max-w-3xl border-0 p-0">
       <section>
         {block?.type === 'presentation' ? (
           <GlassPanel className="rounded-3xl p-6">
@@ -326,7 +327,22 @@ export function StudentSessionView({
 
         {block?.type === 'whiteboard' ? (
           <GlassPanel className="rounded-3xl p-4">
-            <h1 className="text-2xl font-bold">{block.title}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-2xl font-bold">{block.title}</h1>
+              <Button
+                variant="secondary"
+                className="min-h-12"
+                aria-expanded={!promptCollapsed}
+                onClick={() => setPromptCollapsed((value) => !value)}
+              >
+                {promptCollapsed ? '展開題目' : '收折題目'}
+              </Button>
+            </div>
+            {promptCollapsed ? null : (
+              <p className="mt-2 rounded-xl bg-surface-panel px-3 py-2 text-sm text-text-secondary">
+                任務題目：請在小組白板上完成討論與紀錄，完成後可即時同步給組員與老師。
+              </p>
+            )}
             {whiteboardToken && whiteboards ? (
               (() => {
                 const document = findWhiteboardDocument(
@@ -345,13 +361,12 @@ export function StudentSessionView({
                 }
                 const self = state.participants.find((participant) => participant.isSelf);
                 return (
-                  <div className="mt-4">
+                  <div className="mt-4 min-h-[55dvh]">
                     <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
                       <WhiteboardPanel
                         documentName={document.documentName}
                         token={whiteboardToken}
                         readOnly={state.screenLocked || readOnly}
-                        compact
                         userName={self?.anonAlias ?? '匿名學生'}
                       />
                     </Suspense>
@@ -518,16 +533,6 @@ export function StudentSessionView({
         onClose={() => setClassLinkOpen(false)}
         state={state}
       />
-      <WhiteboardOverlay
-        open={whiteboardOpen}
-        onClose={() => setWhiteboardOpen(false)}
-        whiteboards={whiteboards}
-        activeBlockId={state.activeBlockId}
-        token={whiteboardToken}
-        userName={selfAnon}
-        readOnly={state.screenLocked || readOnly}
-        theme={isOnline ? 'online' : 'general'}
-      />
     </div>
   );
 }
@@ -667,6 +672,8 @@ export function StudentSessionPage() {
       connectionStatus={wsConnected ? 'connected' : 'connecting'}
       onBackToWorkspace={() => navigate('/student')}
       onLeaveRemote={remoteMode ? () => void leaveRemoteSession() : undefined}
+      inPhysicalRoom={!remoteMode}
+      receiveVideo={remoteMode}
       onSendCommand={(type, payload, clientMutationId) => send(type, payload, clientMutationId)}
     />
   );
