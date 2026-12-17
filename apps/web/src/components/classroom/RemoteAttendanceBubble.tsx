@@ -11,8 +11,8 @@ import { AppIcon } from '../AppIcon.js';
  * 收合時不佔版面；展開後才顯示遠距名冊、等候室、發言權，並可按需開啟課堂視訊（不拉全員視訊格）。
  *
  * 版位：
- * - >= 640px：浮動在視窗右下角（`fixed`），收合時只佔一小塊。
- * - < 640px：改為主區內的靜態列（`relative`），避免浮動氣泡壓住授課操作按鈕。
+ * - >= 1024px（lg）：浮動在視窗右下角（`fixed`），收合時只佔一小塊。
+ * - < 1024px：改為主區內的靜態列（`relative`），避免浮動氣泡遮蓋卡片或按鈕。
  */
 export function RemoteAttendanceBubble({
   state,
@@ -43,13 +43,13 @@ export function RemoteAttendanceBubble({
   }, [open]);
 
   return (
-    <div className="pointer-events-none relative z-40 flex flex-col items-stretch gap-2 sm:fixed sm:inset-x-auto sm:bottom-4 sm:right-4 sm:items-end">
+    <div className="pointer-events-none relative z-40 flex flex-col items-stretch gap-2 lg:fixed lg:inset-x-auto lg:bottom-4 lg:right-4 lg:items-end">
       {open ? (
         <div
           ref={panelRef}
           role="region"
           aria-label="遠距參與管理"
-          className="pointer-events-auto flex max-h-[72dvh] w-full flex-col gap-3 overflow-y-auto rounded-hero border border-border-subtle bg-surface-elevated p-4 shadow-overlay sm:w-[380px]"
+          className="pointer-events-auto flex max-h-[72dvh] w-full flex-col gap-3 overflow-y-auto rounded-hero border border-border-subtle bg-surface-elevated p-4 shadow-overlay lg:w-[380px]"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-title font-bold text-text-primary">遠距參與</h2>

@@ -243,6 +243,16 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
   expect(coJoin.ok()).toBeTruthy();
   const coJoined = (await coJoin.json()) as { wsToken: string };
 
+  const n1SessionResponse = await request.post(`${API_BASE}/api/v1/sessions`, {
+    headers: auth(leadReg.token),
+    data: { lessonId: lesson.id, startMode: 'live' },
+  });
+  expect(n1SessionResponse.ok()).toBeTruthy();
+  const n1Session = (await n1SessionResponse.json()) as {
+    sessionId: string;
+    wsToken: string;
+  };
+
   const projectorPair = await request.post(`${API_BASE}/api/v1/sessions/pair-projector`, {
     data: { pairingCode: session.pairingCode },
   });
@@ -275,6 +285,19 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
   );
   await lead.goto(`/sessions/${session.sessionId}/lead`);
   await expect(lead.getByText('2 班同步共學中')).toBeVisible();
+
+  const leadN1Ctx = await browser.newContext();
+  const leadN1 = await leadN1Ctx.newPage();
+  await leadN1.addInitScript(
+    ([id, ws, token]) => {
+      sessionStorage.setItem('comclass.token', token);
+      sessionStorage.setItem(`comclass.lead.${id}`, JSON.stringify({ token: ws }));
+    },
+    [n1Session.sessionId, n1Session.wsToken, leadReg.token],
+  );
+  await leadN1.goto(`/sessions/${n1Session.sessionId}/lead`);
+  await expect(leadN1.getByText('本班即時動態')).toBeVisible();
+  await expect(leadN1.getByText('班級與發言')).toHaveCount(0);
 
   const coCtx = await browser.newContext();
   const co = await coCtx.newPage();
@@ -325,6 +348,7 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
   ];
 
   for (const [label, page] of [
+    ['lead-n1', leadN1],
     ['lead', lead],
     ['co-teacher', co],
     ['student', student],
@@ -372,6 +396,7 @@ test('M8.5-C 五載具＋大屏多尺寸量測（無溢位、48px 熱區、大�
   writeFileSync(join(SCREENSHOT_DIR, 'visual-metrics.json'), JSON.stringify(report, null, 2));
   console.log('M85C_VISUAL_REPORT', JSON.stringify(report));
   await leadCtx.close();
+  await leadN1Ctx.close();
   await coCtx.close();
   await projectorCtx.close();
   await studentCtx.close();

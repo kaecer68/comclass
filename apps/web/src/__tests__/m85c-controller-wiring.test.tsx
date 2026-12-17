@@ -148,4 +148,49 @@ describe('M8.5-C controller 接線', () => {
       }),
     );
   });
+
+  it('N=1 與 N>=2 由同一統一三欄元件與 controller 驅動，N=1 不含班級與發言', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(null)));
+    const mockedHook = vi.mocked(useClassroomController);
+
+    const n1 = bridgeState('lead');
+    n1.bridgeActive = false;
+    n1.classGroups = [];
+    n1.leadClassGroupId = null;
+    mockedHook.mockClear();
+    const { unmount } = renderView(n1);
+    expect(screen.getByLabelText('教案流程時間軸')).toBeInTheDocument();
+    expect(screen.getByText('教學時間軸')).toBeInTheDocument();
+    expect(screen.getByText('授課主舞台')).toBeInTheDocument();
+    expect(screen.getByLabelText('即時互動與協作欄')).toBeInTheDocument();
+    expect(screen.getByText('本班即時動態')).toBeInTheDocument();
+    expect(screen.getByText('跨班共學提示')).toBeInTheDocument();
+    expect(screen.getByText('本班小組九宮格')).toBeInTheDocument();
+    expect(screen.queryByText('班級與發言')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^外景/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^錄影/ })).toBeInTheDocument();
+    expect(screen.getByText('作答與作品')).toBeInTheDocument();
+    expect(mockedHook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({ bridgeActive: false }),
+        send: expect.any(Function),
+      }),
+    );
+    unmount();
+
+    mockedHook.mockClear();
+    renderView(bridgeState('lead'));
+    expect(screen.getByLabelText('教案流程時間軸')).toBeInTheDocument();
+    expect(screen.getByText('授課主舞台')).toBeInTheDocument();
+    expect(screen.getByText('班級與發言')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^外景/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^錄影/ })).toBeInTheDocument();
+    expect(screen.getByText('作答與作品')).toBeInTheDocument();
+    expect(mockedHook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({ bridgeActive: true }),
+        send: expect.any(Function),
+      }),
+    );
+  });
 });

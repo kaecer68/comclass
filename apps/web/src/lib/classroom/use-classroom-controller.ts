@@ -159,6 +159,21 @@ function deriveGroupCards(
       updatedAtMs: 0,
     });
   }
+  if (cards.length === 0) {
+    const classGroup = classGroups[0];
+    cards.push({
+      groupId: `group-${classGroup?.classGroupId ?? 'origin'}`,
+      classGroupId: classGroup?.classGroupId ?? 'origin',
+      displayLabel:
+        classGroup?.scope === 'cross_school'
+          ? '匿名小組 #01'
+          : `${classGroup?.classLabel ?? '本班'} 第 1 組`,
+      progressPct: 0,
+      stuck: false,
+      summary: '等待小組共筆',
+      updatedAtMs: 0,
+    });
+  }
   return cards;
 }
 
