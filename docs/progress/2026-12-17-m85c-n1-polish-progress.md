@@ -40,3 +40,78 @@
 - 本地全量閘門：`check:licenses`（942 packages）、`check:zh-hant`、`check:env-contract`、`typecheck`、`lint`、`pnpm test --force`、`@comclass/web build` 全部通過。
   - 測試統計：contracts 70、db 23、api 174、realtime 46（2 skipped）、worker 60、web 312、whiteboard-sync 8、ui 3、offline-sync 6。
 - 全量 Playwright E2E：27 passed（chromium 26 ＋ webkit-fcp 1），零失敗零跳過（3.6m）。
+
+## 五、合併與 Mac Mini 生產部署驗證（2026-12-17）
+
+- PR #144（`b847af7`）已 Squash Merge 至 `main`：`9ee4fda`，遠端分支已刪除。
+- 本機與 Mac Mini `~/workspace/comclass` 已同步至 `9ee4fda`。
+- 部署指令（沿用既有 `.env` 與 `--profile scan`，未輸出／未改動密鑰；本次無新增 DB migration）：
+  `deploy/self-hosted/scripts/deploy-local.sh deploy/self-hosted/.env`
+- 部署結果：exit 0；`Local build deployment complete: api=comclass-api:latest realtime=comclass-realtime:latest worker=comclass-worker:latest web=comclass-web:latest replicas=2`。
+
+### 容器層（部署後實測）
+
+```
+comclass-api-1|Up 28 seconds (healthy)
+comclass-caddy-1|Up 22 seconds (healthy)
+comclass-clamav-1|Up 37 hours (healthy)
+comclass-egress-1|Up 2 days
+comclass-garage-1|Up 2 days (healthy)
+comclass-livekit-1|Up 8 hours
+comclass-postgres-1|Up 2 days (healthy)
+comclass-realtime-1|Up 28 seconds (healthy)
+comclass-realtime-2|Up 28 seconds (healthy)
+comclass-redis-1|Up 2 days (healthy)
+comclass-web-1|Up 31 seconds (healthy)
+comclass-worker-1|Up 28 seconds
+/comclass-worker-1|running|RestartCount=0
+/comclass-livekit-1|running|health=none
+livekit error/fatal/panic log count: 0
+```
+
+### 前端 bundle 與路由驗證
+
+- 生產 `/` 載入 `index-T_4j1csi.js`，與本機 build 一致。
+- 生產 `LeadConsolePage-C4QYTklx.js` 200，內含新版字串「本班即時動態」「跨班共學提示」，確認新前端 bundle 已上線。
+- 路由實測全部 200：
+
+```
+/ -> 200
+/login -> 200
+/bridge/join -> 200
+/sessions/:id/lead -> 200
+/sessions/:id/student -> 200
+```
+
+### N=1 單班一般教室實頁驗證（Playwright）
+
+以隔離暫存教師／教案／課堂在生產環境開啟 `/sessions/:id/lead`，實測：
+
+```json
+{
+  "threeColumns": true,
+  "hasN1Dynamics": true,
+  "hasHint": true,
+  "hasGroupGrid": true,
+  "hasClassSpeechTab": false,
+  "bodyContainsClassSpeech": false,
+  "hasRequiredTabs": true,
+  "gridClass": "grid min-w-0 gap-3 min-[1160px]:grid-cols-[minmax(0,18fr)_minmax(0,56fr)_minmax(0,26fr)]"
+}
+```
+
+### 暫存資料清理（逐表 remaining=0）
+
+```
+users|0
+audit_logs|0
+sessions|0
+session_participants|0
+session_class_groups|0
+session_bridge_invites|0
+session_teacher_whispers|0
+session_events|0
+lessons|0
+```
+
+結論：PR #144 已部署 Mac Mini 生產環境，容器 healthy／worker RestartCount=0／livekit 無異常；新版前端 bundle 上線，N=1 單班一般教室呈現統一三欄且不含「班級與發言」，所有指定路由 200，暫存資料清理為 0。
