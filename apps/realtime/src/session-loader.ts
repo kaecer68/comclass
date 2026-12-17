@@ -195,7 +195,12 @@ export function createSessionLoader(
         }
         if (event.verb === 'bridge.handoff_lead' || event.verb === 'bridge.reclaim_lead') {
           const classGroupId = event.payloadJson.classGroupId;
-          if (typeof classGroupId === 'string') {
+          // 已離場班級的歷史 handoff 事件不可把主講指標拉回不存在的班級；
+          // 此時以 DB 的 is_current_lead（leave 已收斂回 origin_host）為準。
+          if (
+            typeof classGroupId === 'string' &&
+            classGroups.some((group) => group.classGroupId === classGroupId)
+          ) {
             for (const group of classGroups) {
               group.isCurrentLead = group.classGroupId === classGroupId;
             }

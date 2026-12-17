@@ -111,6 +111,29 @@ describe('M8.5-C Realtime：主講移交事件同步 DB 與房間重載一致', 
       handoffState.classGroups?.filter((group) => group.isCurrentLead).map((g) => g.classGroupId),
     ).toEqual([groupGuest]);
 
+    // 模擬 B 班離場：leave 端點已把 DB 主講收回 origin_host；歷史 handoff 事件不可覆蓋。
+    const leftAt = new Date();
+    await withTenantContext(db, { orgId, userId }, async (tx) => {
+      await tx
+        .update(sessionClassGroups)
+        .set({ isCurrentLead: false })
+        .where(eq(sessionClassGroups.sessionId, sessionId));
+      await tx
+        .update(sessionClassGroups)
+        .set({ leftAt, isCurrentLead: false })
+        .where(eq(sessionClassGroups.id, groupGuest));
+      await tx
+        .update(sessionClassGroups)
+        .set({ isCurrentLead: true })
+        .where(eq(sessionClassGroups.id, groupOrigin));
+    });
+    const afterLeaveState = await loader(sessionId, orgId);
+    expect(afterLeaveState.leadClassGroupId).toBe(groupOrigin);
+    expect(afterLeaveState.classGroups?.map((group) => group.classGroupId)).toEqual([groupOrigin]);
+    expect(afterLeaveState.classGroups?.find((group) => group.isCurrentLead)?.classGroupId).toBe(
+      groupOrigin,
+    );
+
     await persister({
       sessionId,
       orgId,
