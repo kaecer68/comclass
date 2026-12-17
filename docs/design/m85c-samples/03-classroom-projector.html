@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass｜教室大屏純公播畫布</title>
+  <style>
+    :root {
+      --bg-canvas: #F4F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #E8EEF5;
+      --border-subtle: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --brand-teacher: #0F766E;
+      --brand-teacher-soft: #CCFBF1;
+      --brand-blue: #0369A1;
+      --brand-blue-soft: #E0F2FE;
+      --accent-speak: #15803D;
+      --accent-speak-soft: #DCFCE7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    /* 100% 純公播大屏：主畫布 82% ｜ 右側獨立窄邊條 18%（絕不浮動遮擋主內容） */
+    .projector-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 82fr) minmax(260px, 18fr);
+      gap: 24px;
+      min-height: 100dvh;
+      padding: 26px 32px;
+    }
+
+    .projector-layout > * { min-width: 0; }
+
+    .main-canvas {
+      background: var(--bg-surface);
+      border: 2px solid var(--border-subtle);
+      border-radius: 28px;
+      padding: 36px 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+    }
+
+    .course-h1 {
+      margin: 0;
+      font-size: clamp(48px, 3.2vw, 60px);
+      line-height: 1.15;
+      font-weight: 800;
+    }
+
+    .scene {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .scene.active { display: flex; }
+
+    .phase-pill {
+      display: inline-block;
+      width: fit-content;
+      padding: 8px 16px;
+      border-radius: 12px;
+      background: var(--brand-teacher-soft);
+      color: var(--brand-teacher);
+      font-size: clamp(16px, 1.5vw, 24px);
+      font-weight: 800;
+    }
+
+    .scene-title {
+      margin: 12px 0 6px;
+      font-size: clamp(24px, 2.3vw, 42px);
+      line-height: 1.25;
+    }
+
+    .station-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 18px;
+    }
+
+    .station-card {
+      background: var(--bg-canvas);
+      border: 2px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: clamp(16px, 1.6vw, 26px);
+    }
+
+    .station-card h3 {
+      margin: 0 0 10px;
+      font-size: clamp(20px, 1.6vw, 28px);
+      color: var(--brand-teacher);
+    }
+
+    .metric {
+      font-size: clamp(32px, 2.8vw, 50px);
+      font-weight: 800;
+      margin: 6px 0;
+    }
+
+    .copy {
+      margin: 0;
+      font-size: clamp(16px, 1.3vw, 23px);
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* 同步白板 */
+    .board-surface {
+      flex: 1;
+      border: 2px dashed #94A3B8;
+      border-radius: 22px;
+      padding: 34px;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 22px;
+    }
+
+    /* 匿名隨堂投票 */
+    .poll-stack {
+      display: grid;
+      gap: 22px;
+    }
+
+    .poll-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .track {
+      height: 36px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+    }
+
+    .fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--brand-teacher);
+    }
+
+    /* 主講一鍵全螢幕匿名展示小組白板 */
+    .group-spotlight {
+      flex: 1;
+      border: 3px solid var(--brand-blue);
+      border-radius: 22px;
+      background: #F8FAFC;
+      padding: 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    /* 右側獨立窄邊條 18%（絕不壓在主畫布上） */
+    .side-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .info-card {
+      background: var(--bg-surface);
+      border: 2px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 18px 20px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: var(--bg-subtle);
+      font-size: 21px;
+      font-weight: 800;
+    }
+
+    .status-badge.speaking {
+      background: var(--accent-speak-soft);
+      color: var(--accent-speak);
+      border: 2px solid var(--accent-speak);
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #64748B;
+      flex-shrink: 0;
+    }
+
+    .status-badge.speaking .dot { background: var(--accent-speak); }
+
+    .speaker-frame {
+      height: 180px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #0F766E, #0369A1);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 14px;
+      gap: 6px;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .timeline-mini {
+      display: grid;
+      gap: 8px;
+      font-size: 19px;
+      color: var(--text-secondary);
+    }
+
+    .timeline-mini .step {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg-canvas);
+      font-weight: 700;
+    }
+
+    .timeline-mini .step.active {
+      background: var(--brand-teacher-soft);
+      color: var(--brand-teacher);
+      font-weight: 800;
+    }
+
+    /* 相容 1024×768（4:3 舊投影機）與窄幅大屏（< 1160px）：邊條移至上方純資訊列，維持 0 按鈕、0 溢位 */
+    @media (max-width: 1159px) {
+      .projector-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        padding: 16px 20px;
+        gap: 14px;
+      }
+      .side-strip {
+        order: -1;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 12px;
+      }
+      .side-strip .info-card {
+        flex: 1 1 240px;
+        padding: 12px 14px;
+      }
+      .speaker-frame {
+        height: 92px;
+        font-size: 16px;
+      }
+      .timeline-mini {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        font-size: 14px;
+      }
+      .main-canvas {
+        padding: 20px 24px;
+      }
+      .course-h1 {
+        font-size: clamp(32px, 3.6vw, 48px);
+      }
+      .status-badge {
+        font-size: 16px;
+        padding: 8px 12px;
+      }
+      .poll-head {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 教室大屏純公播視窗：0 顆按鈕、0 條控制列、0 則私密耳語、0 個學生真名 -->
+  <div class="projector-layout">
+    <main class="main-canvas" aria-label="教室大屏主畫布">
+      <header>
+        <h1 class="course-h1">高一自然探究｜跨校水質與生態實作</h1>
+      </header>
+
+      <!-- 場景 1（快捷鍵 1）：概念探究教材 -->
+      <section id="scene1" class="scene active">
+        <div>
+          <span class="phase-pill">② 概念探究・四班測站即時對照</span>
+          <h2 class="scene-title">水溫、流速與溶氧量（DO）的關聯比較</h2>
+        </div>
+        <div class="station-grid">
+          <article class="station-card">
+            <h3>台北高一甲・乙</h3>
+            <div class="metric">5.8 mg/L</div>
+            <p class="copy">水溫 26.4°C｜都會區緩流排水道，水面布袋蓮覆蓋偏高</p>
+          </article>
+          <article class="station-card">
+            <h3>花蓮鳳林・一年忠班</h3>
+            <div class="metric">8.4 mg/L</div>
+            <p class="copy">水溫 18.2°C｜溪流中游礫石跌水區，擾動充分且含氧高</p>
+          </article>
+          <article class="station-card">
+            <h3>台南善化・電機一甲</h3>
+            <div class="metric">6.7 mg/L</div>
+            <p class="copy">水溫 27.1°C｜灌溉圳溝測站，自製感測器即時回傳</p>
+          </article>
+        </div>
+        <p class="copy">請各小組於平板上繪製水溫與溶氧推論圖，稍後由主講老師匿名投射全班觀摩。</p>
+      </section>
+
+      <!-- 場景 2（快捷鍵 2）：同步白板筆記 -->
+      <section id="scene2" class="scene">
+        <div>
+          <span class="phase-pill">③ 共筆總結・主講同步白板筆記</span>
+          <h2 class="scene-title">影響溪流與排水道溶氧差異的兩大關鍵</h2>
+        </div>
+        <div class="board-surface">
+          <p class="scene-title" style="font-size:34px;margin:0;color:#0F766E;">1. 物理因素：低水溫飽和溶氧較高，且跌水曝氣增加氣體交換。</p>
+          <p class="scene-title" style="font-size:34px;margin:0;color:#0369A1;">2. 生物因素：沈水植物行光合作用釋氧；浮水植物遮光則抑制產氧。</p>
+        </div>
+        <p class="copy">本頁板書自動存入四班同學的課後復習紀錄。</p>
+      </section>
+
+      <!-- 場景 3（快捷鍵 3）：匿名隨堂投票 -->
+      <section id="scene3" class="scene">
+        <div>
+          <span class="phase-pill">④ 匿名隨堂投票（四班共 118 份）</span>
+          <h2 class="scene-title">最主要造成花蓮測站溶氧高達 8.4 mg/L 的原因？</h2>
+        </div>
+        <div class="poll-stack">
+          <div>
+            <div class="poll-head"><span>A. 水溫較低且跌水曝氣充分</span><span>68%（80 票）</span></div>
+            <div class="track"><div class="fill" style="width:68%;"></div></div>
+          </div>
+          <div>
+            <div class="poll-head"><span>B. 僅因水生植物覆蓋面積較廣</span><span>21%（25 票）</span></div>
+            <div class="track"><div class="fill" style="width:21%;background:#0369A1;"></div></div>
+          </div>
+          <div>
+            <div class="poll-head"><span>C. 感測器電極尚未清洗導致偏高</span><span>11%（13 票）</span></div>
+            <div class="track"><div class="fill" style="width:11%;background:#94A3B8;"></div></div>
+          </div>
+        </div>
+        <p class="copy">僅呈全體統計分布，不公開個人或單一學校作答表現。</p>
+      </section>
+
+      <!-- 場景 4（快捷鍵 4）：主講一鍵全螢幕匿名廣播某小組白板 -->
+      <section id="scene4" class="scene">
+        <div>
+          <span class="phase-pill" style="background:#E0F2FE;color:#0369A1;">小組作品匿名觀摩｜主講教師投射</span>
+          <h2 class="scene-title">台南善化高工・匿名小組 #B1 白板作品</h2>
+        </div>
+        <div class="group-spotlight">
+          <p class="scene-title" style="font-size:34px;margin:0;color:#0F172A;">
+            實測觀察：圳溝水流經閘門跌落後 30 秒，溶氧感測讀數由 6.2 上升至 6.9 mg/L，證明氣體混合速率與水流擾動高度相關。
+          </p>
+          <p class="copy" style="color:#0369A1;">跨校大屏嚴格隱藏組員真實姓名，歡迎其他班級針對推論過程發問！</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- 右側獨立窄邊條 18%（絕不壓在主畫布文字上） -->
+    <aside class="side-strip" aria-label="教室聯網狀態邊條">
+      <div class="info-card">
+        <div id="modeBadge" class="status-badge">4 班共學中</div>
+        <div id="micPill" class="status-badge">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="micText">本班已靜音</span>
+        </div>
+      </div>
+
+      <div id="speakerCard" class="info-card">
+        <div id="speakerHeader" style="font-size:18px;font-weight:800;color:#0F766E;">目前發言者（跨校匿名）</div>
+        <div class="speaker-frame">
+          <span id="speakerName">台北高一甲<br />主講 林怡君老師</span>
+        </div>
+        <div id="speakerSub" style="font-size:18px;color:#475569;font-weight:600;">其餘班級靜音防嘯叫中</div>
+      </div>
+
+      <div class="info-card">
+        <div style="font-size:18px;font-weight:800;color:#334155;">今日課程進度</div>
+        <div class="timeline-mini">
+          <div class="step" data-step="1">① 課前破冰</div>
+          <div class="step active" data-step="2">② 概念探究</div>
+          <div class="step" data-step="3">③ 小組共筆白板</div>
+          <div class="step" data-step="4">④ 匿名隨堂投票</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // 審查切換快捷鍵：1/2/3 切階段、4 切匿名小組白板投射、M 切本班靜音／發言態、B 切單班 N=1 ↔ 4 班聯網（畫面上零按鈕）
+    let localSpeaking = false;
+    let bridgeMode = true;
+
+    function setScene(n) {
+      [1, 2, 3, 4].forEach((idx) => {
+        document.getElementById(`scene${idx}`).classList.toggle('active', idx === n);
+      });
+      document.querySelectorAll('.timeline-mini .step').forEach((node) => {
+        const s = Number(node.dataset.step);
+        const mapped = n === 1 ? 2 : n === 2 ? 3 : n === 3 ? 4 : 3;
+        node.classList.toggle('active', s === mapped);
+      });
+    }
+
+    function renderBridgeInfo() {
+      document.getElementById('modeBadge').textContent = bridgeMode ? '4 班共學中' : '單班授課（高一甲）';
+      document.getElementById('micPill').style.display = bridgeMode ? 'inline-flex' : 'none';
+      document.getElementById('speakerHeader').textContent = bridgeMode ? '目前發言者（跨校匿名）' : '本班授課教師';
+      document.getElementById('speakerName').innerHTML = !bridgeMode
+        ? '高一甲<br />林怡君老師'
+        : localSpeaking
+          ? '花蓮鳳林高中<br />匿名學生 #H08'
+          : '台北高一甲<br />主講 林怡君老師';
+      document.getElementById('speakerSub').textContent = !bridgeMode
+        ? '單班大屏同步展示中'
+        : localSpeaking
+          ? '已由協同老師轉送提問開麥中'
+          : '其餘班級靜音防嘯叫中';
+    }
+
+    function toggleMic() {
+      if (!bridgeMode) return;
+      localSpeaking = !localSpeaking;
+      const pill = document.getElementById('micPill');
+      pill.classList.toggle('speaking', localSpeaking);
+      document.getElementById('micText').textContent = localSpeaking ? '本班發言中' : '本班已靜音';
+      renderBridgeInfo();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '1') setScene(1);
+      if (e.key === '2') setScene(2);
+      if (e.key === '3') setScene(3);
+      if (e.key === '4') setScene(4);
+      if (e.key === 'm' || e.key === 'M') toggleMic();
+      if (e.key === 'b' || e.key === 'B') { bridgeMode = !bridgeMode; renderBridgeInfo(); }
+    });
+  </script>
+</body>
+</html>

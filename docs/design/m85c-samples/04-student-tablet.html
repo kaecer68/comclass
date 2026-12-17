@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass｜學生翻轉學習畫布</title>
+  <style>
+    :root {
+      --bg-canvas: #F4F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #E8EEF5;
+      --border-subtle: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --brand-student: #0369A1;
+      --brand-student-soft: #E0F2FE;
+      --brand-teacher: #0F766E;
+      --brand-teacher-soft: #CCFBF1;
+      --accent-ai: #6D28D9;
+      --accent-ai-soft: #EDE9FE;
+      --accent-warn: #B45309;
+      --accent-warn-soft: #FEF3C7;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    button { font-family: inherit; cursor: pointer; color: inherit; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 3px solid var(--brand-student);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 16px 88px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      min-height: 100dvh;
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .shell > * { min-width: 0; }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 2px solid var(--brand-student);
+      border-radius: 16px;
+      padding: 8px 14px;
+    }
+
+    .id-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .student-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--brand-student);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .wifi-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--brand-teacher-soft);
+      color: var(--brand-teacher);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    /* 審查對照列：模擬主講推進積木與遠距請假生切換 */
+    .preview-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 8px 12px;
+    }
+
+    .btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+      transition: background 180ms var(--ease-spring);
+    }
+
+    .btn.active {
+      background: var(--brand-student);
+      border-color: var(--brand-student);
+      color: #FFFFFF;
+    }
+
+    .btn.warn {
+      background: var(--accent-warn-soft);
+      border-color: var(--accent-warn);
+      color: var(--accent-warn);
+    }
+
+    /* 遠距請假生專用單路視訊（教室內學生完全隱藏不佔頻寬） */
+    .remote-card {
+      display: none;
+      background: var(--bg-surface);
+      border: 2px solid var(--brand-teacher);
+      border-radius: 16px;
+      padding: 12px 14px;
+      gap: 10px;
+    }
+
+    .remote-card.open { display: grid; }
+
+    .remote-box {
+      height: 120px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0F766E, #0369A1);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 12px;
+      font-weight: 800;
+    }
+
+    .remote-box.audio-only {
+      height: 68px;
+      background: var(--accent-warn-soft);
+      color: #78350F;
+      border: 1px solid var(--accent-warn);
+    }
+
+    /* 單一沉浸任務畫布（無白板彈窗！） */
+    .task-canvas {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 500px;
+    }
+
+    .prompt-strip {
+      background: var(--brand-student-soft);
+      border: 1px solid #BAE6FD;
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .prompt-detail.collapsed { display: none; }
+
+    /* 全畫面直出小組共筆白板（直接操作、免開彈窗） */
+    .board-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      min-height: 360px;
+      border: 2px solid var(--border-subtle);
+      border-radius: 14px;
+      background: #FFFFFF;
+      overflow: hidden;
+    }
+
+    canvas#groupBoard {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .opt-btn {
+      min-height: 48px;
+      min-width: 48px;
+      width: 100%;
+      text-align: left;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .opt-btn.selected {
+      background: var(--brand-student-soft);
+      border: 2px solid var(--brand-student);
+      color: var(--brand-student);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      padding: 12px;
+      font-family: inherit;
+      font-size: 15px;
+    }
+
+    /* 右下角常駐兩顆簡潔浮鈕：AI 助教 ＋ 舉手（無多餘 Dock） */
+    .corner-fab {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 40;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .fab-ai {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 2px solid var(--accent-ai);
+      background: var(--accent-ai);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(109, 40, 217, 0.25);
+    }
+
+    .fab-hand {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 2px solid var(--brand-student);
+      background: var(--bg-surface);
+      color: var(--brand-student);
+      font-size: 14px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+    }
+
+    .fab-hand.raised {
+      background: var(--accent-warn-soft);
+      border-color: var(--accent-warn);
+      color: var(--accent-warn);
+    }
+
+    /* 蘇格拉底 AI 助教側邊抽屜（不洩漏答案） */
+    .ai-drawer {
+      position: fixed;
+      right: 16px;
+      bottom: 76px;
+      width: min(92vw, 380px);
+      background: var(--bg-surface);
+      border: 2px solid var(--accent-ai);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2);
+      display: none;
+      gap: 10px;
+      z-index: 45;
+    }
+
+    .ai-drawer.open { display: grid; }
+
+    .ai-bubble {
+      background: var(--accent-ai-soft);
+      color: #3B0764;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .lock-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.92);
+      color: #FFFFFF;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 14px;
+      z-index: 60;
+    }
+
+    .lock-overlay.open { display: flex; }
+
+    /* 平板橫屏／桌機（>= 960px）維持寬廣白板空間；< 700px 手機改底部雙按鈕安全條防壓蓋 */
+    @media (max-width: 699px) {
+      .shell {
+        padding: 10px 10px 92px;
+      }
+      .preview-strip {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .preview-strip > span {
+        grid-column: 1 / -1;
+      }
+      .canvas-wrap {
+        min-height: 280px;
+      }
+      .corner-fab {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 10px 12px;
+        background: rgba(244, 247, 249, 0.96);
+        border-top: 1px solid var(--border-subtle);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        backdrop-filter: blur(12px);
+      }
+      .ai-drawer {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        bottom: 76px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="id-row">
+        <span class="student-pill">學生（花蓮鳳林・王小明）</span>
+        <span style="font-size:16px;font-weight:800;">高一自然探究｜第 2 組協作學習</span>
+        <span id="bridgeScopePill" class="wifi-pill" style="background:#E0F2FE;color:#0369A1;">單班課堂進行中</span>
+      </div>
+      <span id="wifiBadge" class="wifi-pill">教室內模式：零視訊流，已省下教室網路頻寬</span>
+    </header>
+
+    <!-- 審查對照條：驗證從單班擴展到 4 班、以及各積木與在班／遠距的完全連貫 -->
+    <section class="preview-strip" aria-label="學習階段切換與情境對照">
+      <span style="font-size:12px;font-weight:800;color:#475569;">教學與情境對照：</span>
+      <button id="scopeToggleBtn" type="button" class="btn">目前：單班（點我模擬聯網 4 班）</button>
+      <button type="button" class="btn" data-phase="inquiry">② 探究講義</button>
+      <button type="button" class="btn active" data-phase="board">③ 小組共筆白板</button>
+      <button type="button" class="btn" data-phase="poll">④ 隨堂投票</button>
+      <button id="remoteToggleBtn" type="button" class="btn">遠距請假生預覽</button>
+      <button id="lockPreviewBtn" type="button" class="btn">老師鎖屏預覽</button>
+    </section>
+
+    <!-- 遠距請假生才出現的輕量單路視訊 -->
+    <section id="remoteCard" class="remote-card" aria-label="遠距學生專屬連線畫面">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <strong>遠距同步｜台北高一甲 主講老師</strong>
+        <button id="audioOnlyBtn" type="button" class="btn">切為語音＋簡報省流</button>
+      </div>
+      <div id="remoteBox" class="remote-box">
+        <span id="remoteBoxTitle">主講教師與投影片輕量串流中（不顯示他校同學影像）</span>
+      </div>
+    </section>
+
+    <!-- 單一沉浸任務畫布（依階段自動切換，白板直接嵌在主畫面、絕不跳彈窗） -->
+    <main id="taskCanvas" class="task-canvas" aria-label="目前學習任務畫布"></main>
+  </div>
+
+  <!-- 右下角常駐：蘇格拉底 AI 助教 ＋ 舉手 -->
+  <div class="corner-fab">
+    <button id="aiBtn" type="button" class="fab-ai">AI 助教</button>
+    <button id="handBtn" type="button" class="fab-hand">舉手</button>
+  </div>
+
+  <!-- 蘇格拉底 AI 助教抽屜 -->
+  <aside id="aiDrawer" class="ai-drawer" role="dialog" aria-label="蘇格拉底 AI 助教">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>蘇格拉底 AI 助教（只引導思考）</strong>
+      <button id="closeAiBtn" type="button" class="btn">收合</button>
+    </div>
+    <div id="aiHistory" style="display:grid;gap:8px;max-height:220px;overflow-y:auto;">
+      <div class="ai-bubble">我看見你們這組正在比較花蓮溪流與台北水溝的溶氧！想問哪裡卡住了？我會陪你一步步推理，不直接給答案喔。</div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="aiPrompt1" type="button" class="btn">為什麼水溫低溶氧高？</button>
+      <button id="aiPrompt2" type="button" class="btn">請檢查我們圖表缺了什麼</button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input id="aiCustomInput" type="text" placeholder="輸入你想問的問題…" style="flex:1;min-width:0;min-height:48px;border-radius:12px;border:1px solid var(--border-subtle);padding:8px 12px;font-family:inherit;font-size:14px;" />
+      <button id="aiSendBtn" type="button" class="btn active">送出</button>
+    </div>
+  </aside>
+
+  <!-- 老師鎖屏提醒 -->
+  <div id="lockOverlay" class="lock-overlay" role="alertdialog" aria-modal="true">
+    <h2 style="margin:0;font-size:28px;">本班陳志明老師已暫時鎖定平板</h2>
+    <p style="margin:0;max-width:420px;color:#CBD5E1;font-size:16px;">現在請抬頭看前方教室大螢幕，正在匿名展示台南善化第 1 組的白板作品。</p>
+    <button id="closeLockBtn" type="button" class="btn active">關閉鎖屏預覽</button>
+  </div>
+
+  <script>
+    const state = {
+      phase: 'board', // 'inquiry' | 'board' | 'poll'
+      linkedFour: false,
+      promptCollapsed: typeof window !== 'undefined' && window.innerWidth < 700,
+      remoteMode: false,
+      audioOnly: false,
+      handRaised: false,
+      aiOpen: false,
+      selectedOpt: 'A',
+      pollSubmitted: false,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function renderPhase() {
+      document.querySelectorAll('[data-phase]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.phase === state.phase);
+      });
+
+      const host = el('taskCanvas');
+      host.innerHTML = '';
+
+      if (state.phase === 'board') {
+        host.innerHTML = `
+          <div class="prompt-strip">
+            <div style="flex:1;min-width:220px;">
+              <strong>③ 小組共筆白板實作（第 2 組：王小明・林雅婷等 4 人）</strong>
+              <div id="promptDetail" class="prompt-detail ${state.promptCollapsed ? 'collapsed' : ''}" style="font-size:14px;color:#334155;margin-top:4px;">
+                任務題目：請在下方白板畫出「水溫」與「水流擾動」如何一起影響測站溶氧量（8.4 mg/L vs 5.8 mg/L），畫圖時可隨時收折此題目條。
+              </div>
+            </div>
+            <button id="togglePromptBtn" type="button" class="btn">${state.promptCollapsed ? '展開題目' : '收折題目'}</button>
+          </div>
+          <div class="board-tools">
+            <button type="button" class="btn active" data-pen="#0F172A">黑筆</button>
+            <button type="button" class="btn" data-pen="#0F766E">綠筆</button>
+            <button type="button" class="btn" data-pen="#0369A1">藍筆</button>
+            <button type="button" class="btn" id="clearGroupBoard">清除重畫</button>
+            <span style="font-size:13px;color:#0F766E;font-weight:700;">即時同步給組員與本班陳老師</span>
+          </div>
+          <div class="canvas-wrap"><canvas id="groupBoard"></canvas></div>
+        `;
+        el('togglePromptBtn').onclick = () => {
+          state.promptCollapsed = !state.promptCollapsed;
+          renderPhase();
+        };
+        initGroupCanvas();
+      } else if (state.phase === 'inquiry') {
+        host.innerHTML = `
+          <h2 style="margin:0;">② 概念探究講義與我的隨堂筆記</h2>
+          <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:14px;padding:16px;font-size:15px;line-height:1.6;">
+            <ul style="margin:0;padding-left:20px;">
+              <li>水溫上升會使氣體在水中飽和溶氧量下降（台北 26.4°C 對應較低基礎上限）。</li>
+              <li>溪流礫石跌水造成的物理曝氣，會加速氧氣溶入水體。</li>
+              <li>浮水植物過度遮蓋水面，會減少沈水植物光合產氧與大氣交換。</li>
+            </ul>
+          </div>
+          <label for="stuNote" style="font-size:14px;font-weight:800;">我的隨堂觀察筆記（自動存入我的學習紀錄）</label>
+          <textarea id="stuNote">我們花蓮溪流測到 18.2°C、溶氧 8.4 mg/L，除了低溫外，水一直撞石頭冒氣泡也是關鍵。</textarea>
+        `;
+      } else {
+        const pollScopeNote = state.linkedFour
+          ? '送出後僅匿名計入四班大屏統計（他校看不到你的姓名）'
+          : '送出後僅匿名計入本班統計';
+        host.innerHTML = `
+          <h2 style="margin:0;">④ 匿名隨堂投票</h2>
+          <p style="margin:0;color:#475569;">請選出最主要造成花蓮測站溶氧高達 8.4 mg/L 的原因（${pollScopeNote}）：</p>
+          <div style="display:grid;gap:10px;">
+            <button type="button" class="opt-btn ${state.selectedOpt === 'A' ? 'selected' : ''}" data-opt="A">A. 水溫較低且溪流跌水曝氣充分</button>
+            <button type="button" class="opt-btn ${state.selectedOpt === 'B' ? 'selected' : ''}" data-opt="B">B. 僅因水生植物覆蓋面積較廣</button>
+            <button type="button" class="opt-btn ${state.selectedOpt === 'C' ? 'selected' : ''}" data-opt="C">C. 感測器電極尚未清洗導致偏高</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button id="submitPollBtn" type="button" class="btn active">${state.pollSubmitted ? '已送出匿名投票' : '送出我的選擇'}</button>
+            <span style="font-size:13px;color:#0F766E;font-weight:700;">${state.pollSubmitted ? '已計入大屏長條圖，老師與同學看不到你選了哪一項。' : ''}</span>
+          </div>
+        `;
+        host.querySelectorAll('.opt-btn').forEach((b) => {
+          b.onclick = () => { state.selectedOpt = b.dataset.opt; renderPhase(); };
+        });
+        el('submitPollBtn').onclick = () => { state.pollSubmitted = true; renderPhase(); };
+      }
+    }
+
+    function initGroupCanvas() {
+      const canvas = el('groupBoard');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let pen = '#0F172A';
+      let drawing = false;
+      const fit = () => {
+        const r = canvas.parentElement.getBoundingClientRect();
+        if (r.width > 10 && r.height > 10) {
+          canvas.width = r.width;
+          canvas.height = r.height;
+        }
+      };
+      setTimeout(fit, 10);
+      canvas.onpointerdown = (e) => {
+        drawing = true;
+        const r = canvas.getBoundingClientRect();
+        ctx.beginPath();
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+      };
+      canvas.onpointermove = (e) => {
+        if (!drawing) return;
+        const r = canvas.getBoundingClientRect();
+        ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+        ctx.stroke();
+      };
+      window.addEventListener('pointerup', () => { drawing = false; });
+      document.querySelectorAll('[data-pen]').forEach((btn) => {
+        btn.onclick = () => {
+          pen = btn.dataset.pen;
+          document.querySelectorAll('[data-pen]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+        };
+      });
+      el('clearGroupBoard').onclick = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    document.querySelectorAll('[data-phase]').forEach((btn) => {
+      btn.onclick = () => { state.phase = btn.dataset.phase; renderPhase(); };
+    });
+
+    el('scopeToggleBtn').onclick = () => {
+      state.linkedFour = !state.linkedFour;
+      el('scopeToggleBtn').classList.toggle('active', state.linkedFour);
+      el('scopeToggleBtn').textContent = state.linkedFour
+        ? '目前：4 班跨校共學中（點我回單班）'
+        : '目前：單班（點我模擬聯網 4 班）';
+      el('bridgeScopePill').textContent = state.linkedFour ? '4 班跨校共學中（匿名保護）' : '單班課堂進行中';
+      renderPhase();
+    };
+
+    el('remoteToggleBtn').onclick = () => {
+      state.remoteMode = !state.remoteMode;
+      el('remoteToggleBtn').classList.toggle('active', state.remoteMode);
+      el('remoteCard').classList.toggle('open', state.remoteMode);
+      el('wifiBadge').textContent = state.remoteMode
+        ? '遠距請假生模式：已啟用單路輕量主講視訊'
+        : '教室內模式：零視訊流，已省下教室網路頻寬';
+    };
+
+    el('audioOnlyBtn').onclick = () => {
+      state.audioOnly = !state.audioOnly;
+      el('remoteBox').classList.toggle('audio-only', state.audioOnly);
+      el('remoteBoxTitle').textContent = state.audioOnly
+        ? '已切為語音＋講義省流模式（人像已暫停）'
+        : '主講教師與投影片輕量串流中（不顯示他校同學影像）';
+      el('audioOnlyBtn').textContent = state.audioOnly ? '恢復主講視訊' : '切為語音＋簡報省流';
+    };
+
+    el('lockPreviewBtn').onclick = () => el('lockOverlay').classList.add('open');
+    el('closeLockBtn').onclick = () => el('lockOverlay').classList.remove('open');
+
+    el('handBtn').onclick = () => {
+      state.handRaised = !state.handRaised;
+      el('handBtn').classList.toggle('raised', state.handRaised);
+      el('handBtn').textContent = state.handRaised ? '已舉手（陳老師檢視中）' : '舉手';
+    };
+
+    el('aiBtn').onclick = () => {
+      state.aiOpen = !state.aiOpen;
+      el('aiDrawer').classList.toggle('open', state.aiOpen);
+    };
+    el('closeAiBtn').onclick = () => {
+      state.aiOpen = false;
+      el('aiDrawer').classList.remove('open');
+    };
+
+    function appendAiReply(q, a) {
+      const h = el('aiHistory');
+      h.innerHTML += `<div style="background:#EEF2F7;border-radius:12px;padding:8px 12px;font-size:13px;"><strong>你：</strong>${q}</div>`;
+      h.innerHTML += `<div class="ai-bubble"><strong>AI 助教：</strong>${a}</div>`;
+      h.scrollTop = h.scrollHeight;
+    }
+
+    el('aiPrompt1').onclick = () => appendAiReply(
+      '為什麼水溫低溶氧反而比較高？',
+      '提示：試著回想一下，冰汽水放進室溫變熱時會冒出很多氣泡還是把氣體留住？氣體分子在水溫升高時運動變快，會發生什麼事？把這個推論畫進你們的白板裡吧！',
+    );
+    el('aiPrompt2').onclick = () => appendAiReply(
+      '請檢查我們圖表缺了什麼',
+      '提示：圖表上有呈現兩個測站的水溫數字了，但有沒有標出「水流速度或跌水擾動」這個變因與座標單位呢？',
+    );
+
+    function sendCustomAi() {
+      const input = el('aiCustomInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      appendAiReply(
+        text,
+        '很棒的提問！試著從「水溫變化」與「水流擾動接觸空氣的面積」兩個線索對照你們剛才的數值，你覺得哪一個先改變了飽和上限？',
+      );
+    }
+    el('aiSendBtn').onclick = sendCustomAi;
+    el('aiCustomInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendCustomAi();
+    });
+
+    renderPhase();
+  </script>
+</body>
+</html>
