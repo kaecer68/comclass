@@ -201,6 +201,7 @@ export async function startHubWorker(deps: {
   worker.on('failed', (job, error) => {
     console.error('hub job failed', job?.id, error);
   });
+  console.log('hub worker started');
   const patrolTimer = setInterval(() => {
     void runHubLinkPatrol({ db: deps.hubDb }).catch((error) => {
       console.error('hub link patrol failed', error);

@@ -1,16 +1,16 @@
-import { createHubDb } from '@comclass/hub-db';
+import { Pool } from 'pg';
 import { Queue } from 'bullmq';
 import { buildHubApiApp } from './app.js';
 import { readHubEnv } from './env.js';
 
 const env = readHubEnv(process.env);
-const { db, pool } = createHubDb(env.HUB_DATABASE_URL);
+const pool = new Pool({ connectionString: env.HUB_DATABASE_URL });
 const mediaQueue = env.REDIS_URL
   ? new Queue('comclass-hub', { connection: { url: env.REDIS_URL } })
   : null;
 
 const app = buildHubApiApp({
-  db: db as unknown as { query: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> },
+  db: pool,
   jwtSecret: env.HUB_JWT_SECRET,
   bridgeHmacSecret: env.HUB_BRIDGE_HMAC_SECRET,
   corsOrigin: env.CORS_ORIGIN,
