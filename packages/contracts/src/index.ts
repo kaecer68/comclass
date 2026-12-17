@@ -15,3 +15,6 @@ export * from './community.js';
 export * from './assignments.js';
 export * from './learning-blocks.js';
 export * from './classroom-bridge.js';
+export * from './hub.js';
+export * from './hub-notebooklm.js';
+export * from './hub-env.js';

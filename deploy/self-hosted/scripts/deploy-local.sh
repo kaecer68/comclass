@@ -27,12 +27,14 @@ API_IMAGE="${API_IMAGE:-comclass-api:latest}"
 REALTIME_IMAGE="${REALTIME_IMAGE:-comclass-realtime:latest}"
 WORKER_IMAGE="${WORKER_IMAGE:-comclass-worker:latest}"
 WEB_IMAGE="${WEB_IMAGE:-comclass-web:latest}"
+HUB_API_IMAGE="${HUB_API_IMAGE:-comclass-hub-api:latest}"
 
 cd "$ROOT_DIR"
 docker build -f deploy/docker/api.Dockerfile -t "$API_IMAGE" .
 docker build -f deploy/docker/realtime.Dockerfile -t "$REALTIME_IMAGE" .
 docker build -f deploy/docker/worker.Dockerfile -t "$WORKER_IMAGE" .
 docker build -f deploy/docker/web.Dockerfile -t "$WEB_IMAGE" .
+docker build -f deploy/docker/hub-api.Dockerfile -t "$HUB_API_IMAGE" .
 
 REALTIME_REPLICAS="${REALTIME_REPLICAS:-1}"
 docker compose --profile scan --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build \
@@ -43,5 +45,5 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy \
 # realtime 容器重建後 Docker DNS/IP 會變；Caddy 的 dynamic upstream 可能暫存舊 IP。
 # 重啟 Caddy 讓 /ws 路由立刻指向新容器，避免部署後登入卡在「正在連線課堂」。
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart caddy >/dev/null
-printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s replicas=%s\n' \
-  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$REALTIME_REPLICAS"
+printf 'Local build deployment complete: api=%s realtime=%s worker=%s web=%s hub-api=%s replicas=%s\n' \
+  "$API_IMAGE" "$REALTIME_IMAGE" "$WORKER_IMAGE" "$WEB_IMAGE" "$HUB_API_IMAGE" "$REALTIME_REPLICAS"

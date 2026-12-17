@@ -1,4 +1,6 @@
 import { createDb } from '@comclass/db';
+import { Pool } from 'pg';
+import { startHubWorker } from './hub.js';
 import { parseEnv } from '@comclass/contracts';
 import {
   startArtifactsWorker,
@@ -14,6 +16,12 @@ import { createS3DeletionStore, startVideoDeletionWorker } from './video-deletio
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
+const hubPool = env.HUB_DATABASE_URL
+  ? new Pool({ connectionString: env.HUB_DATABASE_URL })
+  : null;
+const hub = hubPool
+  ? await startHubWorker({ hubDb: hubPool, env: process.env })
+  : null;
 
 const media = await startMediaWorker({ db });
 const importer = await startImportWorker({ db });
@@ -71,8 +79,10 @@ async function shutdown(signal: string) {
     Promise.resolve(learningBlocks.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoIngest?.close()).catch((error) => errors.push(error)),
     Promise.resolve(videoDeletion.close()).catch((error) => errors.push(error)),
+    Promise.resolve(hub?.close()).catch((error) => errors.push(error)),
   ]);
   await pool.end().catch((error) => errors.push(error));
+  await hubPool?.end().catch((error) => errors.push(error));
   if (errors.length > 0) {
     console.error('shutdown errors', errors);
     process.exit(1);

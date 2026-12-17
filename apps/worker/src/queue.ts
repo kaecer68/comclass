@@ -432,3 +432,5 @@ export async function startLearningBlocksWorker(deps: { db: ReturnType<typeof cr
     },
   };
 }
+
+export { HUB_QUEUE, processHubMediaAsset, runHubLinkPatrol } from './hub.js';

@@ -45,4 +45,10 @@ if ! garage bucket info "$S3_BUCKET" >/dev/null 2>&1; then
 fi
 
 garage bucket allow --read --write --owner "$S3_BUCKET" --key "$S3_ACCESS_KEY_ID"
-printf 'Garage bucket ready: %s\n' "$S3_BUCKET"
+
+HUB_S3_BUCKET="${HUB_S3_BUCKET:-comclass-hub}"
+if ! garage bucket info "$HUB_S3_BUCKET" >/dev/null 2>&1; then
+  garage bucket create "$HUB_S3_BUCKET"
+fi
+garage bucket allow --read --write --owner "$HUB_S3_BUCKET" --key "$S3_ACCESS_KEY_ID"
+printf 'Garage bucket ready: %s, %s\n' "$S3_BUCKET" "$HUB_S3_BUCKET"

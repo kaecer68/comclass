@@ -134,6 +134,23 @@ export const EnvSchema = z.object({
   STT_LANGUAGE: z.string().min(1).default('zh'),
   PORT: z.coerce.number().int().positive().default(3001),
   REALTIME_PORT: z.coerce.number().int().positive().default(3002),
+  HUB_DATABASE_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  HUB_S3_BUCKET: z.string().min(1).default('comclass-hub'),
+  HUB_BRIDGE_HMAC_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
+  HUB_JWT_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
+  HUB_API_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

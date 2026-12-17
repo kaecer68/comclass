@@ -12,6 +12,7 @@ import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerLessonRoutes } from './modules/lessons/routes.js';
 import { registerSessionRoutes } from './modules/sessions/routes.js';
 import { registerBridgeRoutes } from './modules/sessions/bridge-routes.js';
+import { registerHubBridgeRoutes } from './modules/sessions/hub-bridge-routes.js';
 import { registerRemoteRoutes } from './modules/remote/routes.js';
 import { registerWhiteboardRoutes } from './modules/whiteboards/routes.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
@@ -54,6 +55,9 @@ export interface ApiDeps {
   egress?: EgressClient | null;
   egressWebhook?: { apiKey: string; apiSecret: string } | null;
   publicBaseUrl?: string;
+  hubApiUrl?: string;
+  hubBridgeHmacSecret?: string;
+  hubFetch?: typeof fetch;
   livekit?: LiveKitTokenConfig | null;
   publishExternalSignal?: ExternalSignalPublisher['publish'];
   embedding?: EmbeddingClient | null;
@@ -92,6 +96,13 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     db: deps.db,
     jwtSecret: deps.jwtSecret,
     publishExternalSignal: deps.publishExternalSignal,
+  });
+  registerHubBridgeRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    hubApiUrl: deps.hubApiUrl,
+    hubBridgeHmacSecret: deps.hubBridgeHmacSecret,
+    hubFetch: deps.hubFetch,
   });
   registerRemoteRoutes(app, deps);
   registerWhiteboardRoutes(app, deps);
