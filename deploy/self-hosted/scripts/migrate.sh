@@ -5,10 +5,17 @@ POSTGRES_HOST="${POSTGRES_HOST:-postgres}"
 POSTGRES_PORT="${POSTGRES_PORT:-5432}"
 POSTGRES_USER="${POSTGRES_ADMIN_USER:-comclass_admin}"
 POSTGRES_DB="${POSTGRES_DB:-comclass}"
+HUB_DB_NAME="${HUB_DB_NAME:-comclass_hub}"
+HUB_APP_DB_USER="${HUB_APP_DB_USER:-comclass_hub_app}"
+HUB_APP_DB_PASSWORD="${HUB_APP_DB_PASSWORD:-comclass_hub_app}"
 export PGPASSWORD="${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD is required}"
 
 psql_cmd() {
   psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+}
+
+psql_admin() {
+  psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d postgres "$@"
 }
 
 for _ in $(seq 1 60); do
@@ -26,6 +33,7 @@ psql_cmd -v ON_ERROR_STOP=1 -c "
 "
 
 for migration in /migrations/*.sql; do
+  [ -f "$migration" ] || continue
   name="$(basename "$migration")"
   applied="$(psql_cmd -Atc "SELECT 1 FROM schema_migrations WHERE filename = '$name'")"
   if [ "$applied" = "1" ]; then
@@ -36,5 +44,62 @@ for migration in /migrations/*.sql; do
   psql_cmd -v ON_ERROR_STOP=1 -f "$migration"
   psql_cmd -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations (filename) VALUES ('$name') ON CONFLICT DO NOTHING"
 done
+
+# ---- Hub-Free independent database / role（冪等；既有 volume 不會重跑 initdb） ----
+psql_admin -v ON_ERROR_STOP=1 -c "
+  DO \$\$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${HUB_APP_DB_USER}') THEN
+      CREATE ROLE ${HUB_APP_DB_USER} LOGIN PASSWORD '${HUB_APP_DB_PASSWORD}';
+    ELSE
+      ALTER ROLE ${HUB_APP_DB_USER} WITH LOGIN PASSWORD '${HUB_APP_DB_PASSWORD}';
+    END IF;
+  END
+  \$\$;
+"
+if [ "$(psql_admin -Atc "SELECT 1 FROM pg_database WHERE datname = '${HUB_DB_NAME}'")" != "1" ]; then
+  echo "create database ${HUB_DB_NAME}"
+  psql_admin -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${HUB_DB_NAME} OWNER ${POSTGRES_USER};"
+fi
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${POSTGRES_DB} FROM PUBLIC;"
+psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${POSTGRES_USER};"
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${HUB_DB_NAME} FROM PUBLIC;"
+psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${HUB_DB_NAME} TO ${POSTGRES_USER};"
+psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${HUB_DB_NAME} TO ${HUB_APP_DB_USER};"
+psql_admin -v ON_ERROR_STOP=1 -c "
+  DO \$\$
+  BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'comclass_app') THEN
+      GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO comclass_app;
+      REVOKE CONNECT ON DATABASE ${HUB_DB_NAME} FROM comclass_app;
+    END IF;
+  END
+  \$\$;
+"
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${POSTGRES_DB} FROM ${HUB_APP_DB_USER};" || true
+
+psql_hub() {
+  psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$HUB_DB_NAME" "$@"
+}
+psql_hub -v ON_ERROR_STOP=1 -c "
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    filename text PRIMARY KEY,
+    applied_at timestamptz NOT NULL DEFAULT now()
+  );
+"
+if [ -d /hub-migrations ]; then
+  for migration in /hub-migrations/*.sql; do
+    [ -f "$migration" ] || continue
+    name="$(basename "$migration")"
+    applied="$(psql_hub -Atc "SELECT 1 FROM schema_migrations WHERE filename = '$name'")"
+    if [ "$applied" = "1" ]; then
+      echo "skip hub $name"
+      continue
+    fi
+    echo "apply hub $name"
+    psql_hub -v ON_ERROR_STOP=1 -f "$migration"
+    psql_hub -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations (filename) VALUES ('$name') ON CONFLICT DO NOTHING"
+  done
+fi
 
 echo "migrations complete"

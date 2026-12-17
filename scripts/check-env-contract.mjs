@@ -42,6 +42,22 @@ const required = {
     'CORS_ORIGIN',
     'ALLOW_REGISTRATION',
     'LIVEKIT_TURN_TLS_PORT',
+    'HUB_API_URL',
+    'HUB_BRIDGE_HMAC_SECRET',
+  ],
+  'hub-api': [
+    'NODE_ENV',
+    'PORT',
+    'HUB_DATABASE_URL',
+    'REDIS_URL',
+    'HUB_JWT_SECRET',
+    'HUB_BRIDGE_HMAC_SECRET',
+    'S3_ENDPOINT',
+    'S3_REGION',
+    'HUB_S3_BUCKET',
+    'S3_ACCESS_KEY_ID',
+    'S3_SECRET_ACCESS_KEY',
+    'CORS_ORIGIN',
   ],
   realtime: [
     'NODE_ENV',
@@ -67,6 +83,8 @@ const required = {
     'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY',
     'CORS_ORIGIN',
+    'HUB_DATABASE_URL',
+    'HUB_S3_BUCKET',
   ],
 };
 
@@ -130,6 +148,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (turnMissing.length > 0) {
     failed = true;
     console.error(`livekit turn missing contract: ${turnMissing.join(', ')}`);
+  }
+  const hubKeys = [
+    'HUB_DB_NAME',
+    'HUB_APP_DB_USER',
+    'HUB_APP_DB_PASSWORD',
+    'HUB_JWT_SECRET',
+    'HUB_BRIDGE_HMAC_SECRET',
+    'HUB_S3_BUCKET',
+    'HUB_DOMAIN',
+  ];
+  const hubMissing = hubKeys.filter(
+    (key) => !new RegExp(`^${key}=`, 'm').test(envExample) || !compose.includes(`\${${key}`),
+  );
+  if (hubMissing.length > 0) {
+    failed = true;
+    console.error(`hub env missing contract: ${hubMissing.join(', ')}`);
   }
   if (failed) process.exit(1);
   console.log('env contract passed');

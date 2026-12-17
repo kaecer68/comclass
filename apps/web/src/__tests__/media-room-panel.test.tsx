@@ -139,7 +139,7 @@ describe('課堂視訊：預檢區與加入流程', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '加入視訊' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '立即加入' })).toBeInTheDocument());
-    expect(devices.created.length).toBeGreaterThan(0);
+    await waitFor(() => expect(devices.created.length).toBeGreaterThan(0));
 
     fireEvent.click(screen.getAllByRole('button', { name: '取消' })[0]!);
 

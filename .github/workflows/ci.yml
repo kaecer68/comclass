@@ -60,6 +60,21 @@ jobs:
           for migration in packages/db/migrations/*.sql; do
             psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_hub_app LOGIN PASSWORD 'comclass_hub_app';"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE comclass_hub_test OWNER comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO comclass_hub_app;"
+          for migration in packages/hub-db/migrations/*.sql; do
+            psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO comclass_hub_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM comclass_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM comclass_hub_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_hub_app;"
 
       - name: 生產依賴漏洞掃描
         run: pnpm audit --prod --audit-level high
@@ -133,6 +148,21 @@ jobs:
           for migration in packages/db/migrations/*.sql; do
             psql -h 127.0.0.1 -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_hub_app LOGIN PASSWORD 'comclass_hub_app';"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE comclass_hub_test OWNER comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO comclass_hub_app;"
+          for migration in packages/hub-db/migrations/*.sql; do
+            psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -h 127.0.0.1 -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO comclass_hub_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM comclass_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM comclass_hub_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_app;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_admin;"
+          psql -h 127.0.0.1 -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_hub_app;"
 
       - name: 安裝 Playwright Chromium 與 WebKit
         run: pnpm exec playwright install --with-deps chromium webkit

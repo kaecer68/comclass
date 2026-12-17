@@ -45,4 +45,23 @@ assert.ok(
     envExample,
   ).includes('api:LIVEKIT_TURN_TLS_PORT'),
 );
+
+assert.deepEqual(
+  missingEnvironmentKeys(compose, 'hub-api', [
+    'PORT',
+    'HUB_DATABASE_URL',
+    'HUB_JWT_SECRET',
+    'HUB_BRIDGE_HMAC_SECRET',
+    'HUB_S3_BUCKET',
+  ]),
+  [],
+);
+assert.ok(serviceEnvironmentKeys(compose, 'worker').includes('HUB_DATABASE_URL'));
+assert.ok(serviceEnvironmentKeys(compose, 'worker').includes('HUB_S3_BUCKET'));
+assert.ok(serviceEnvironmentKeys(compose, 'api').includes('HUB_BRIDGE_HMAC_SECRET'));
+assert.ok(serviceEnvironmentKeys(compose, 'api').includes('HUB_API_URL'));
+assert.match(envExample, /^HUB_JWT_SECRET=/m);
+assert.match(envExample, /^HUB_BRIDGE_HMAC_SECRET=/m);
+assert.match(envExample, /^HUB_S3_BUCKET=comclass-hub$/m);
+
 console.log('env contract test passed');

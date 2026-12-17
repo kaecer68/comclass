@@ -61,6 +61,8 @@ export const lessons = pgTable(
       .$type<'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved'>()
       .notNull(),
     forkedFromId: uuid('forked_from_id'),
+    forkedFromHubVersionId: uuid('forked_from_hub_version_id'),
+    forkedFromHubAttribution: jsonb('forked_from_hub_attribution').$type<Record<string, unknown>>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

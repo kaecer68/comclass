@@ -76,6 +76,8 @@ const app = buildApiApp({
   db,
   jwtSecret: env.JWT_SECRET,
   publishExternalSignal: externalSignals.publish,
+  hubApiUrl: env.HUB_API_URL,
+  hubBridgeHmacSecret: env.HUB_BRIDGE_HMAC_SECRET,
   embedding,
   llm,
   enqueueImport: async (orgId: string, jobId: string) => {
