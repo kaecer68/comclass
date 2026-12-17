@@ -18,6 +18,8 @@ export function LeadLmsControls({
   onUpdateAiSettings,
   onSendCommand,
   onOpenWhiteboard,
+  lockLabel,
+  onToggleLock,
 }: {
   state: ProjectedRoomState;
   readOnly: boolean;
@@ -27,6 +29,10 @@ export function LeadLmsControls({
   onUpdateAiSettings: (patch: { enabled?: boolean; maxHintLevel?: number }) => void;
   onSendCommand: (type: string, payload: unknown) => void;
   onOpenWhiteboard: () => void;
+  /** 班班相聯時隨班數同步的鎖屏文案。 */
+  lockLabel?: string;
+  /** 自訂鎖屏切換（單班沿用 control.set_lock，多班走 bridge.set_class_lock）。 */
+  onToggleLock?: () => void;
 }) {
   return (
     <GlassPanel className="rounded-2xl p-3">
@@ -35,10 +41,14 @@ export function LeadLmsControls({
           <Button
             variant={state.screenLocked ? 'lock' : 'primary'}
             disabled={readOnly}
-            onClick={() => onSendCommand('control.set_lock', { locked: !state.screenLocked })}
+            onClick={() =>
+              onToggleLock
+                ? onToggleLock()
+                : onSendCommand('control.set_lock', { locked: !state.screenLocked })
+            }
           >
             <AppIcon icon={state.screenLocked ? LockOpen : Lock} />
-            {state.screenLocked ? '解除鎖定' : '鎖定學生畫面'}
+            {lockLabel ?? (state.screenLocked ? '解除鎖定' : '鎖定學生畫面')}
           </Button>
           <Button
             variant="secondary"

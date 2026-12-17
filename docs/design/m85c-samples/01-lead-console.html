@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass｜主講教師統一課堂中控台（N=1 單班 ↔ N=2～6 班班相聯）</title>
+  <style>
+    :root {
+      --bg-canvas: #F4F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #E8EEF5;
+      --border-subtle: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --brand-teacher: #0F766E;
+      --brand-teacher-soft: #CCFBF1;
+      --accent-blue: #0369A1;
+      --accent-blue-soft: #E0F2FE;
+      --accent-warn: #B45309;
+      --accent-warn-soft: #FEF3C7;
+      --accent-danger: #B91C1C;
+      --accent-ok: #15803D;
+      --accent-ok-soft: #DCFCE7;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    button { font-family: inherit; cursor: pointer; color: inherit; }
+    button:focus-visible {
+      outline: 3px solid var(--brand-teacher);
+      outline-offset: 2px;
+    }
+
+    .page-shell {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 12px 16px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr;
+      gap: 12px;
+      min-height: 100dvh;
+    }
+
+    .page-shell > * { min-width: 0; }
+
+    /* 對齊 SessionShell 頁首結構：左課程＋角色/連線/人數；右功能＋【班班相聯】＋返回＋下課 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 2px solid var(--brand-teacher);
+      border-radius: 16px;
+      padding: 10px 14px;
+    }
+
+    .title-block {
+      min-width: 0;
+      flex: 1 1 300px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .course-h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 700;
+    }
+
+    .pill.role {
+      background: var(--brand-teacher);
+      color: #FFFFFF;
+    }
+
+    .pill.live {
+      background: var(--accent-ok-soft);
+      color: var(--accent-ok);
+    }
+
+    .pill.bridge {
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+    }
+
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+      transition: background 180ms var(--ease-spring);
+    }
+
+    .ctrl-btn.active {
+      background: var(--brand-teacher);
+      border-color: var(--brand-teacher);
+      color: #FFFFFF;
+    }
+
+    .ctrl-btn.bridge-active {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #FFFFFF;
+    }
+
+    .ctrl-btn.ghost {
+      background: var(--bg-surface);
+    }
+
+    .ctrl-btn.warn {
+      background: var(--accent-warn-soft);
+      border-color: var(--accent-warn);
+      color: var(--accent-warn);
+    }
+
+    .ctrl-btn.danger {
+      background: var(--accent-danger);
+      border-color: var(--accent-danger);
+      color: #FFFFFF;
+    }
+
+    .sig-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--accent-ok);
+      flex-shrink: 0;
+    }
+
+    .ctrl-btn.warn .sig-dot { background: var(--accent-warn); }
+
+    .degrade-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--accent-warn);
+      background: var(--accent-warn-soft);
+      color: #78350F;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .degrade-bar.open { display: flex; }
+
+    /* 三欄骨幹：無論 N=1 或 N=2..6 結構一動不動 */
+    .three-col {
+      display: grid;
+      grid-template-columns: minmax(210px, 18%) minmax(0, 1fr) minmax(260px, 22%);
+      gap: 12px;
+      align-items: stretch;
+      min-height: 0;
+    }
+
+    .three-col > * { min-width: 0; }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-secondary);
+    }
+
+    .timeline-list {
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+
+    .block-btn {
+      display: grid;
+      gap: 4px;
+      text-align: left;
+      min-height: 48px;
+      min-width: 48px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+    }
+
+    .block-btn.active {
+      background: var(--brand-teacher-soft);
+      border: 2px solid var(--brand-teacher);
+    }
+
+    .block-phase { font-size: 11px; font-weight: 800; color: var(--brand-teacher); }
+    .block-name { font-size: 14px; font-weight: 800; line-height: 1.3; }
+    .block-meta { font-size: 12px; color: var(--text-secondary); }
+
+    .sync-hint {
+      margin-top: auto;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* 中欄主舞台 */
+    .stage-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 520px;
+    }
+
+    .stage-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+    }
+
+    .mode-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .stage-mode-btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .stage-mode-btn.active {
+      background: var(--brand-teacher);
+      border-color: var(--brand-teacher);
+      color: #FFFFFF;
+    }
+
+    .broadcast-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+      border-bottom: 1px solid #BAE6FD;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .broadcast-banner.open { display: flex; }
+
+    .stage-body {
+      flex: 1;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 420px;
+    }
+
+    .board-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .board-wrap {
+      flex: 1;
+      min-height: 290px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      background: #FFFFFF;
+      overflow: hidden;
+    }
+
+    canvas#leadCanvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+    .groups-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .group-card {
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      background: var(--bg-canvas);
+      display: grid;
+      gap: 8px;
+    }
+
+    .group-card.stuck { border-color: var(--accent-warn); background: #FFFBEB; }
+
+    .sketch-box {
+      height: 74px;
+      border-radius: 10px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    /* 右欄外置視訊＋對象群組 */
+    .speaker-box {
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      background: var(--bg-canvas);
+      padding: 10px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .speaker-screen {
+      height: 98px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0F766E, #0369A1);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .speaker-screen.audio-only {
+      height: 60px;
+      background: var(--accent-warn-soft);
+      color: #78350F;
+      border: 1px solid var(--accent-warn);
+    }
+
+    .right-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .right-tabs.hidden { display: none; }
+
+    .rtab-btn {
+      min-height: 48px;
+      min-width: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .rtab-btn.active {
+      background: var(--brand-teacher);
+      border-color: var(--brand-teacher);
+      color: #FFFFFF;
+    }
+
+    .right-list { display: grid; gap: 8px; align-content: start; overflow-y: auto; }
+
+    .class-item {
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px;
+      background: var(--bg-canvas);
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .class-item.live-mic {
+      border: 2px solid var(--brand-teacher);
+      background: var(--brand-teacher-soft);
+    }
+
+    .row-between {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .mini-btn.primary {
+      background: var(--brand-teacher);
+      border-color: var(--brand-teacher);
+      color: #FFFFFF;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: min(94vw, 520px);
+      background: var(--bg-surface);
+      border-radius: 18px;
+      border: 1px solid var(--border-subtle);
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+
+    /* 手機分段切換列（< 700px） */
+    .mobile-pane-nav {
+      display: none;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 6px;
+    }
+
+    .mobile-pane-btn {
+      min-height: 48px;
+      min-width: 48px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 8px;
+    }
+
+    .mobile-pane-btn.active { background: var(--brand-teacher); color: #FFFFFF; }
+
+    /* 直屏平板／摺疊屏展開（700px–1099px） */
+    @media (min-width: 700px) and (max-width: 1099px) {
+      .three-col {
+        grid-template-columns: minmax(0, 62fr) minmax(240px, 38fr);
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      .timeline-panel { grid-column: 1 / -1; }
+      .timeline-list { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 2px; }
+      .block-btn { flex: 0 0 164px; }
+      .sync-hint { display: none; }
+      .groups-grid { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
+    }
+
+    /* 一般手機（< 700px） */
+    @media (max-width: 699px) {
+      .page-shell { padding: 10px 10px 18px; }
+      .mobile-pane-nav { display: grid; }
+      .three-col { grid-template-columns: minmax(0, 1fr); }
+      .three-col[data-mobile-pane="stage"] .timeline-panel,
+      .three-col[data-mobile-pane="stage"] .right-panel { display: none; }
+      .three-col[data-mobile-pane="timeline"] .stage-panel,
+      .three-col[data-mobile-pane="timeline"] .right-panel { display: none; }
+      .three-col[data-mobile-pane="right"] .timeline-panel,
+      .three-col[data-mobile-pane="right"] .stage-panel { display: none; }
+      .stage-panel { min-height: 440px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- 頂部對齊既有 SessionShell：按鈕順序永遠一致（【班班相聯】→【返回教師工作台】→【下課】） -->
+    <header class="topbar">
+      <div class="title-block">
+        <h1 class="course-h1">高一自然探究｜跨校水質與生態實作</h1>
+        <div class="meta-pills">
+          <span id="roleBadge" class="pill role">教師（高一甲・林怡君｜目前主講）</span>
+          <span class="pill live">已連線</span>
+          <span id="studentCountPill" class="pill">學生 32 人</span>
+          <span id="bridgeBadge" class="pill bridge" hidden></span>
+        </div>
+      </div>
+      <div class="top-controls">
+        <button id="leadMicBtn" type="button" class="ctrl-btn active">麥克風：開</button>
+        <button id="reclaimLeadBtn" type="button" class="ctrl-btn warn" hidden>收回主講權</button>
+        <button id="lockAllBtn" type="button" class="ctrl-btn">鎖定學生畫面</button>
+        <button id="signalBtn" type="button" class="ctrl-btn" title="點擊模擬弱網">
+          <span class="sig-dot" aria-hidden="true"></span>
+          <span id="signalLabel">連線良好</span>
+        </button>
+        <button id="classLinkBtn" type="button" class="ctrl-btn">班班相聯</button>
+        <button id="backBtn" type="button" class="ctrl-btn ghost">返回教師工作台</button>
+        <button id="endBtn" type="button" class="ctrl-btn danger">下課</button>
+      </div>
+    </header>
+
+    <!-- 弱網單行保語音提示 -->
+    <div id="degradeBar" role="status" class="degrade-bar">
+      <span>跨校網路不穩，已優先保留語音與簡報</span>
+      <button id="restoreBtn" type="button" class="ctrl-btn">恢復完整視訊</button>
+    </div>
+
+    <!-- 手機分段切換列（僅 < 700px 顯示） -->
+    <nav class="mobile-pane-nav" aria-label="手機版分區切換">
+      <button type="button" class="mobile-pane-btn" data-mpane="timeline">教案流程</button>
+      <button type="button" class="mobile-pane-btn active" data-mpane="stage">主舞台</button>
+      <button type="button" class="mobile-pane-btn" data-mpane="right" id="mobileRightLabel">學生與發言</button>
+    </nav>
+
+    <!-- 統一三欄中控台（N=1 單班與 N=2..6 班班相聯共用同一骨架） -->
+    <main id="threeCol" class="three-col" data-mobile-pane="stage">
+      <!-- 左欄 18%：教案積木時間軸 -->
+      <aside class="panel timeline-panel" aria-label="教案積木時間軸">
+        <h2 class="panel-title">教案流程時間軸</h2>
+        <div id="timelineList" class="timeline-list"></div>
+        <div id="syncHint" class="sync-hint">
+          點擊任一積木，本班大屏與學生平板會同步推進；若透過頂部【班班相聯】接入他班，各校大屏與學生會自動維持同一步調。
+        </div>
+      </aside>
+
+      <!-- 中欄 60%：無遮擋主舞台 -->
+      <section class="stage-panel" aria-label="主教學舞台">
+        <div class="stage-head">
+          <div class="mode-switch">
+            <button id="modeStageBtn" type="button" class="stage-mode-btn active">教案／白板</button>
+            <button id="modeGridBtn" type="button" class="stage-mode-btn">本班小組九宮格</button>
+          </div>
+          <span id="stageBlockTag" style="font-size:13px;font-weight:700;color:#0F766E;">目前進度：③ 分組共筆白板實作</span>
+        </div>
+
+        <div id="broadcastBanner" class="broadcast-banner">
+          <span id="broadcastText">正匿名投射作品至全體大屏</span>
+          <button id="stopBroadcastBtn" type="button" class="mini-btn">結束投射</button>
+        </div>
+
+        <div id="stageBody" class="stage-body"></div>
+      </section>
+
+      <!-- 右欄 22%：參與對象群組（N=1 本班學生名單與舉手；N>=2 原地擴為多班群組＋教師耳語） -->
+      <aside class="panel right-panel" aria-label="參與對象與發言控制">
+        <div class="speaker-box">
+          <div class="row-between">
+            <strong id="speakerTitle" style="font-size:13px;">本班主講畫面</strong>
+            <span style="font-size:11px;color:#0F766E;font-weight:700;">外置不擋舞台</span>
+          </div>
+          <div id="speakerScreen" class="speaker-screen">高一甲教室主講畫面（單班進行中）</div>
+        </div>
+
+        <!-- N >= 2 時自動浮現「班級與發言｜教師耳語」雙分頁；N = 1 時隱藏零雜訊 -->
+        <div id="rightTabs" class="right-tabs hidden" role="tablist">
+          <button type="button" class="rtab-btn active" data-rtab="classes">班級與發言</button>
+          <button type="button" class="rtab-btn" data-rtab="whisper">教師耳語 (<span id="whisperBadge">1</span>)</button>
+        </div>
+
+        <div id="rightContent" class="right-list"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div id="modalCard" class="modal-card"></div>
+  </div>
+
+  <script>
+    // 預設從 N=1 單班（高一甲）開課；點頂部【班班相聯】即可原地加入他班
+    const state = {
+      activeBlockId: 'b3',
+      stageMode: 'lesson',
+      projectedGroupId: null,
+      leadClassId: 'c1',
+      activeSpeakerClassId: 'c1',
+      leadMicOn: true,
+      allLocked: false,
+      poorNetwork: false,
+      rightTab: 'classes',
+      linkedIds: [], // 預設為空（僅本班 c1）；加入後擴為 2..6 班
+      blocks: [
+        { id: 'b1', phase: '① 導入', title: '水域照片情境破冰', meta: '5 分鐘｜暖身', kind: 'intro' },
+        { id: 'b2', phase: '② 探究', title: '水溫與溶氧概念探究', meta: '10 分鐘｜對照表', kind: 'inquiry' },
+        { id: 'b3', phase: '③ 共筆', title: '分組共筆白板實作', meta: '15 分鐘｜小組協作', kind: 'board' },
+        { id: 'b4', phase: '④ 評量', title: '匿名隨堂投票與講評', meta: '8 分鐘｜即時統計', kind: 'poll' },
+        { id: 'b5', phase: '⑤ 總結', title: '結論與課後任務', meta: '7 分鐘｜學習紀錄', kind: 'summary' },
+      ],
+      localStudents: [
+        { id: 'stu1', name: '03 王冠宇', group: '第 1 組', handRaised: true, speaking: false },
+        { id: 'stu2', name: '11 陳思穎', group: '第 2 組', handRaised: true, speaking: false },
+        { id: 'stu3', name: '18 林哲緯', group: '第 3 組', handRaised: false, speaking: false },
+        { id: 'stu4', name: '25 張詠晴', group: '第 4 組', handRaised: false, speaking: false },
+      ],
+      catalogClasses: [
+        { id: 'c2', name: '高一乙（台北本校）', scope: 'same', label: '同校', students: 31, requesting: false },
+        { id: 'c3', name: '花蓮鳳林高中 一年忠班', scope: 'cross', label: '跨校', students: 28, requesting: true, questionTag: '學生 #H08 舉手申請提問' },
+        { id: 'c4', name: '台南善化高工 電機一甲', scope: 'cross', label: '跨校', students: 33, requesting: false },
+        { id: 'c5', name: '台東蘭嶼高中 高一甲', scope: 'cross', label: '跨校', students: 22, requesting: false },
+        { id: 'c6', name: '高一丙（台北本校）', scope: 'same', label: '同校', students: 30, requesting: false },
+      ],
+      localGroups: [
+        { id: 'g1', classId: 'c1', label: '高一甲 第 1 組（王冠宇等 4 人）', progress: '90%', status: '已完成草圖', stuck: false, summary: '水溫曲線＋布袋蓮遮光標註完成' },
+        { id: 'g2', classId: 'c1', label: '高一甲 第 2 組（陳思穎等 4 人）', progress: '75%', status: '共筆進行中', stuck: false, summary: '補繪都市排水道對照圖中' },
+        { id: 'g3', classId: 'c1', label: '高一甲 第 3 組（林哲緯等 4 人）', progress: '60%', status: '需要提示', stuck: true, summary: '比較水溫 26°C 溶氧基準值' },
+      ],
+      remoteGroups: [
+        { id: 'rg1', classId: 'c2', label: '高一乙 第 3 組（同校）', progress: '80%', status: '共筆進行中', stuck: false, summary: '都會區緩流觀測筆記' },
+        { id: 'rg2', classId: 'c3', label: '花蓮鳳林 匿名小組 #H2', progress: '88%', status: '待分享作品', stuck: false, summary: '溪流礫石跌水溶氧變化折線圖' },
+        { id: 'rg3', classId: 'c3', label: '花蓮鳳林 匿名小組 #H4', progress: '40%', status: '協同老師輔導中', stuck: true, summary: '電極溫度補償疑問' },
+        { id: 'rg4', classId: 'c4', label: '台南善化 匿名小組 #B1', progress: '95%', status: '感測波形就緒', stuck: false, summary: '水溫＋溶氧雙軸感測即時圖' },
+      ],
+      whispers: [
+        { from: '花蓮鳳林 陳志明老師', text: '我們班第 4 組電極校正有疑問，我先處理；第 2 組可待會分享。' },
+      ],
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function activeClassrooms() {
+      const host = { id: 'c1', name: '高一甲（台北本校）', scope: 'same', baseLabel: '本校', students: 32, requesting: false };
+      const linked = state.linkedIds
+        .map((id) => state.catalogClasses.find((c) => c.id === id))
+        .filter(Boolean)
+        .map((c) => ({ ...c, baseLabel: c.label }));
+      return [host, ...linked].map((c) => ({
+        ...c,
+        label: c.id === state.leadClassId ? '主講' : c.baseLabel,
+      }));
+    }
+
+    function isLinked() {
+      return state.linkedIds.length > 0;
+    }
+
+    function renderHeader() {
+      const classes = activeClassrooms();
+      if (!classes.some((c) => c.id === state.leadClassId)) state.leadClassId = 'c1';
+      if (!classes.some((c) => c.id === state.activeSpeakerClassId)) state.activeSpeakerClassId = state.leadClassId;
+
+      const totalStudents = classes.reduce((acc, c) => acc + c.students, 0);
+      el('studentCountPill').textContent = classes.length > 1
+        ? `${classes.length} 班共 ${totalStudents} 人`
+        : `學生 ${totalStudents} 人`;
+
+      const leadClass = classes.find((c) => c.id === state.leadClassId) || classes[0];
+      el('roleBadge').textContent = state.leadClassId === 'c1'
+        ? '教師（高一甲・林怡君｜目前主講）'
+        : `教師（高一甲・林怡君｜已移交 ${leadClass.name} 主講）`;
+      el('reclaimLeadBtn').hidden = state.leadClassId === 'c1';
+
+      el('lockAllBtn').classList.toggle('warn', state.allLocked);
+      el('lockAllBtn').textContent = state.allLocked
+        ? (classes.length > 1 ? `已鎖定 ${classes.length} 班平板` : '已鎖定本班平板')
+        : '鎖定學生畫面';
+
+      const badge = el('bridgeBadge');
+      if (classes.length > 1) {
+        const same = classes.filter((c) => c.scope === 'same').length;
+        const cross = classes.filter((c) => c.scope === 'cross').length;
+        badge.hidden = false;
+        badge.textContent = `${classes.length} 班聯網（同校 ${same}＋跨校 ${cross}）`;
+        el('classLinkBtn').classList.add('bridge-active');
+        el('classLinkBtn').textContent = `班班相聯（${classes.length} 班）`;
+        el('modeGridBtn').textContent = '各組九宮格監看';
+        el('mobileRightLabel').textContent = '班級與耳語';
+      } else {
+        badge.hidden = true;
+        el('classLinkBtn').classList.remove('bridge-active');
+        el('classLinkBtn').textContent = '班班相聯';
+        el('modeGridBtn').textContent = '本班小組九宮格';
+        el('mobileRightLabel').textContent = '學生與發言';
+      }
+    }
+
+    function renderTimeline() {
+      const host = el('timelineList');
+      host.innerHTML = '';
+      state.blocks.forEach((b) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'block-btn' + (state.activeBlockId === b.id ? ' active' : '');
+        btn.innerHTML = `
+          <span class="block-phase">${b.phase}</span>
+          <span class="block-name">${b.title}</span>
+          <span class="block-meta">${b.meta}</span>
+        `;
+        btn.onclick = () => {
+          state.activeBlockId = b.id;
+          state.stageMode = 'lesson';
+          state.projectedGroupId = null;
+          renderAll();
+        };
+        host.appendChild(btn);
+      });
+    }
+
+    function visibleGroups() {
+      const ids = new Set(activeClassrooms().map((c) => c.id));
+      return [...state.localGroups, ...state.remoteGroups].filter((g) => ids.has(g.classId));
+    }
+
+    function renderStage() {
+      const activeBlock = state.blocks.find((b) => b.id === state.activeBlockId) || state.blocks[0];
+      el('stageBlockTag').textContent = `目前進度：${activeBlock.phase} ${activeBlock.title}`;
+      el('modeStageBtn').classList.toggle('active', state.stageMode === 'lesson');
+      el('modeGridBtn').classList.toggle('active', state.stageMode === 'grid');
+
+      const allGroups = visibleGroups();
+      const projected = allGroups.find((g) => g.id === state.projectedGroupId);
+      el('broadcastBanner').classList.toggle('open', Boolean(projected));
+      if (projected) {
+        el('broadcastText').textContent = isLinked()
+          ? `四班大屏目前匿名展示：${projected.label} 白板作品`
+          : `本班大屏目前展示：${projected.label}`;
+      }
+
+      const body = el('stageBody');
+      body.innerHTML = '';
+
+      if (state.stageMode === 'grid') {
+        const grid = document.createElement('div');
+        grid.className = 'groups-grid';
+        allGroups.forEach((g) => {
+          const card = document.createElement('article');
+          card.className = 'group-card' + (g.stuck ? ' stuck' : '');
+          card.innerHTML = `
+            <div class="row-between">
+              <strong>${g.label}</strong>
+              <span style="font-size:12px;font-weight:700;color:${g.stuck ? '#B45309' : '#0F766E'};">${g.progress}</span>
+            </div>
+            <div class="sketch-box">${g.summary}</div>
+            <div class="row-between">
+              <span style="font-size:12px;color:#475569;">${g.status}</span>
+              <button type="button" class="mini-btn primary">匿名投射大屏</button>
+            </div>
+          `;
+          card.querySelector('button').onclick = () => {
+            state.projectedGroupId = g.id;
+            renderStage();
+          };
+          grid.appendChild(card);
+        });
+        body.appendChild(grid);
+        return;
+      }
+
+      if (projected) {
+        body.innerHTML = `
+          <div style="border:2px solid #0369A1;border-radius:16px;padding:24px;background:#F0F9FF;display:grid;gap:12px;">
+            <span style="font-size:13px;font-weight:800;color:#0369A1;">正在大屏匿名展示小組作品</span>
+            <h3 style="margin:0;font-size:24px;">${projected.label}</h3>
+            <p style="margin:0;font-size:16px;color:#334155;">${projected.summary}（進度 ${projected.progress}）</p>
+            <div style="height:200px;border-radius:12px;background:#FFFFFF;border:1px dashed #0369A1;display:flex;align-items:center;justify-content:center;color:#0369A1;font-weight:700;">
+              小組即時共筆白板同步放大預覽（大屏隱藏學生個人資訊）
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (activeBlock.kind === 'board') {
+        body.innerHTML = `
+          <div class="board-toolbar">
+            <button type="button" class="mini-btn primary" data-pen="#0F172A">黑筆</button>
+            <button type="button" class="mini-btn" data-pen="#0F766E">綠筆</button>
+            <button type="button" class="mini-btn" data-pen="#B91C1C">紅筆</button>
+            <button type="button" class="mini-btn" id="clearLeadBoard">清除</button>
+            <button type="button" class="mini-btn" id="saveLeadBoard">存為課程板書</button>
+            <span id="boardSavedTip" style="font-size:12px;font-weight:700;color:#0F766E;"></span>
+          </div>
+          <div class="board-wrap"><canvas id="leadCanvas"></canvas></div>
+        `;
+        initLeadCanvas();
+      } else if (activeBlock.kind === 'poll') {
+        const countLabel = isLinked() ? '四班共 118 / 124 份' : '本班共 31 / 32 份';
+        body.innerHTML = `
+          <h3 style="margin:0;font-size:22px;">匿名隨堂投票（${countLabel}）</h3>
+          <p style="margin:0;color:#475569;">題目：最主要造成山區溪流溶氧高於都會排水道的原因？</p>
+          <div style="display:grid;gap:12px;margin-top:8px;">
+            <div><strong>A. 水溫較低且跌水曝氣充分 — 68%</strong><div style="height:18px;border-radius:999px;background:#E2E8F0;margin-top:4px;"><div style="width:68%;height:100%;border-radius:999px;background:#0F766E;"></div></div></div>
+            <div><strong>B. 水生植物覆蓋面積廣 — 21%</strong><div style="height:18px;border-radius:999px;background:#E2E8F0;margin-top:4px;"><div style="width:21%;height:100%;border-radius:999px;background:#0369A1;"></div></div></div>
+            <div><strong>C. 感測器電極尚未清洗 — 11%</strong><div style="height:18px;border-radius:999px;background:#E2E8F0;margin-top:4px;"><div style="width:11%;height:100%;border-radius:999px;background:#94A3B8;"></div></div></div>
+          </div>
+        `;
+      } else {
+        const classes = activeClassrooms();
+        body.innerHTML = `
+          <span style="display:inline-block;width:fit-content;padding:4px 10px;border-radius:8px;background:#CCFBF1;color:#0F766E;font-size:13px;font-weight:800;">
+            ${activeBlock.phase}・${classes.length > 1 ? `${classes.length} 班同步共學中` : '高一甲單班進行中'}
+          </span>
+          <h3 style="margin:0;font-size:26px;">${activeBlock.title}</h3>
+          <p style="margin:0;color:#334155;font-size:16px;line-height:1.6;">
+            本階段教案已同步呈現於課堂大屏與學生平板；教師可在單班進行到一半時，隨時點擊頂部【班班相聯】加入友班一起共學。
+          </p>
+        `;
+      }
+    }
+
+    function initLeadCanvas() {
+      const canvas = el('leadCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let pen = '#0F172A';
+      let drawing = false;
+      const fit = () => {
+        const r = canvas.parentElement.getBoundingClientRect();
+        if (r.width > 10 && r.height > 10) { canvas.width = r.width; canvas.height = r.height; }
+      };
+      setTimeout(fit, 10);
+      canvas.onpointerdown = (e) => {
+        drawing = true;
+        const r = canvas.getBoundingClientRect();
+        ctx.beginPath();
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+      };
+      canvas.onpointermove = (e) => {
+        if (!drawing) return;
+        const r = canvas.getBoundingClientRect();
+        ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+        ctx.stroke();
+      };
+      window.addEventListener('pointerup', () => { drawing = false; });
+      document.querySelectorAll('[data-pen]').forEach((btn) => {
+        btn.onclick = () => {
+          pen = btn.dataset.pen;
+          document.querySelectorAll('[data-pen]').forEach((b) => b.classList.remove('primary'));
+          btn.classList.add('primary');
+        };
+      });
+      el('clearLeadBoard').onclick = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+      el('saveLeadBoard').onclick = () => { el('boardSavedTip').textContent = '已保存至本堂課程紀錄'; };
+    }
+
+    function renderRight() {
+      const classes = activeClassrooms();
+      const linked = classes.length > 1;
+      const speaker = classes.find((c) => c.id === state.activeSpeakerClassId) || classes[0];
+
+      el('speakerTitle').textContent = linked ? `目前發言｜${speaker.name}` : '本班主講畫面';
+      const screen = el('speakerScreen');
+      screen.classList.toggle('audio-only', state.poorNetwork);
+      screen.textContent = state.poorNetwork
+        ? '語音＋簡報優先（已暫停遠端人像）'
+        : linked
+          ? `${speaker.name} 畫面（系統排他鎖：其餘 ${classes.length - 1} 班自動靜音防嘯叫）`
+          : '高一甲教室主講畫面（單班課堂進行中）';
+
+      // N=1 隱藏雙分頁，直接顯示本班學生舉手與發言；N>=2 原地展開「班級與發言｜教師耳語」
+      el('rightTabs').classList.toggle('hidden', !linked);
+      el('whisperBadge').textContent = String(state.whispers.length);
+      document.querySelectorAll('.rtab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.rtab === state.rightTab);
+      });
+
+      const host = el('rightContent');
+      host.innerHTML = '';
+
+      if (!linked) {
+        const hdr = document.createElement('div');
+        hdr.style.cssText = 'font-size:13px;font-weight:800;color:#475569;';
+        hdr.textContent = '本班學生舉手與發言名單（高一甲）';
+        host.appendChild(hdr);
+
+        state.localStudents.forEach((stu) => {
+          const item = document.createElement('div');
+          item.className = 'class-item' + (stu.speaking ? ' live-mic' : '');
+          item.innerHTML = `
+            <div class="row-between">
+              <strong>${stu.name}</strong>
+              <span style="font-size:12px;color:${stu.handRaised ? '#B45309' : '#475569'};font-weight:700;">
+                ${stu.speaking ? '發言中' : stu.handRaised ? '舉手發問中' : stu.group}
+              </span>
+            </div>
+            <button type="button" class="mini-btn ${stu.speaking ? 'primary' : ''}">
+              ${stu.speaking ? '結束學生發言' : '准許開麥發言'}
+            </button>
+          `;
+          item.querySelector('button').onclick = () => {
+            stu.speaking = !stu.speaking;
+            if (stu.speaking) stu.handRaised = false;
+            renderRight();
+          };
+          host.appendChild(item);
+        });
+        return;
+      }
+
+      if (state.rightTab === 'classes') {
+        classes.forEach((cls) => {
+          const isSpeaking = state.activeSpeakerClassId === cls.id;
+          const isLead = state.leadClassId === cls.id;
+          const card = document.createElement('div');
+          card.className = 'class-item' + (isSpeaking ? ' live-mic' : '');
+          card.innerHTML = `
+            <div class="row-between">
+              <strong>${cls.name}</strong>
+              <span style="font-size:11px;font-weight:800;color:${isLead ? '#0F766E' : cls.scope === 'cross' ? '#0369A1' : '#475569'};">${cls.label}</span>
+            </div>
+            ${cls.requesting ? `<div style="font-size:12px;color:#B45309;font-weight:700;">${cls.questionTag}</div>` : ''}
+            <div class="row-between">
+              <button type="button" class="mini-btn ${isSpeaking ? 'primary' : ''}" data-act="speak">
+                ${isSpeaking ? '發言中（自動靜音他班）' : '准許此班發言'}
+              </button>
+              <button type="button" class="mini-btn ${isLead ? 'primary' : ''}" data-act="lead" ${isLead ? 'disabled' : ''}>
+                ${isLead ? '目前主講' : cls.id === 'c1' ? '收回主講' : '移交主講'}
+              </button>
+            </div>
+          `;
+          card.querySelector('[data-act="speak"]').onclick = () => {
+            state.activeSpeakerClassId = cls.id;
+            const orig = state.catalogClasses.find((c) => c.id === cls.id);
+            if (orig) orig.requesting = false;
+            renderRight();
+          };
+          card.querySelector('[data-act="lead"]').onclick = () => {
+            state.leadClassId = cls.id;
+            state.activeSpeakerClassId = cls.id;
+            renderAll();
+          };
+          host.appendChild(card);
+        });
+      } else {
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size:12px;color:#0369A1;font-weight:700;';
+        note.textContent = '僅各校老師可見，大屏與學生平板絕不會出現。';
+        host.appendChild(note);
+
+        state.whispers.forEach((w) => {
+          const item = document.createElement('div');
+          item.className = 'class-item';
+          item.innerHTML = `<strong>${w.from}</strong><div>${w.text}</div>`;
+          host.appendChild(item);
+        });
+
+        const reply = document.createElement('button');
+        reply.type = 'button';
+        reply.className = 'mini-btn primary';
+        reply.textContent = '一鍵回覆：收到，下一步投射花蓮第 2 組白板';
+        reply.onclick = () => {
+          state.whispers.push({ from: '我（林怡君 主講）', text: '收到！下一步我投射花蓮第 2 組白板給全體看。' });
+          renderRight();
+        };
+        host.appendChild(reply);
+      }
+    }
+
+    // 頂部【班班相聯】彈窗：原地加入／移出 2～6 班，完全不跳頁
+    function openClassLinkModal() {
+      const card = el('modalCard');
+      const renderModal = () => {
+        card.innerHTML = `
+          <h3 style="margin:0;">班班相聯管理（目前 ${activeClassrooms().length} / 6 班）</h3>
+          <p style="margin:0;font-size:14px;color:#475569;">
+            加入同校或跨校班級後，原本的三欄教學中控台會原地納入他班與雙師耳語，無需離開目前課堂。
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="ctrl-btn active" id="quickJoin3">一鍵示範：聯網 4 班（同校＋跨校）</button>
+            ${isLinked() ? '<button type="button" class="ctrl-btn warn" id="unlinkAllBtn">中斷全部聯網（回到單班）</button>' : ''}
+          </div>
+          <div id="catalogList" style="display:grid;gap:8px;"></div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="ctrl-btn" id="closeLinkModal">完成</button>
+          </div>
+        `;
+        const list = card.querySelector('#catalogList');
+        state.catalogClasses.forEach((cls) => {
+          const joined = state.linkedIds.includes(cls.id);
+          const row = document.createElement('div');
+          row.className = 'class-item';
+          row.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;';
+          row.innerHTML = `
+            <div>
+              <strong>${cls.name}</strong>
+              <div style="font-size:12px;color:#475569;">${cls.label}・${cls.students} 人</div>
+            </div>
+            <button type="button" class="mini-btn ${joined ? 'primary' : ''}">
+              ${joined ? '已加入（點我移出）' : '加入共學'}
+            </button>
+          `;
+          row.querySelector('button').onclick = () => {
+            if (joined) state.linkedIds = state.linkedIds.filter((x) => x !== cls.id);
+            else if (state.linkedIds.length < 5) state.linkedIds.push(cls.id);
+            if (!['c1', ...state.linkedIds].includes(state.leadClassId)) state.leadClassId = 'c1';
+            if (!['c1', ...state.linkedIds].includes(state.activeSpeakerClassId)) state.activeSpeakerClassId = state.leadClassId;
+            renderAll();
+            renderModal();
+          };
+          list.appendChild(row);
+        });
+        card.querySelector('#quickJoin3').onclick = () => {
+          state.linkedIds = ['c2', 'c3', 'c4'];
+          state.rightTab = 'classes';
+          renderAll();
+          renderModal();
+        };
+        const unlinkAll = card.querySelector('#unlinkAllBtn');
+        if (unlinkAll) {
+          unlinkAll.onclick = () => {
+            state.linkedIds = [];
+            state.leadClassId = 'c1';
+            state.activeSpeakerClassId = 'c1';
+            state.projectedGroupId = null;
+            renderAll();
+            renderModal();
+          };
+        }
+        card.querySelector('#closeLinkModal').onclick = () => el('modalBackdrop').classList.remove('open');
+      };
+      renderModal();
+      el('modalBackdrop').classList.add('open');
+    }
+
+    el('classLinkBtn').onclick = openClassLinkModal;
+    el('modeStageBtn').onclick = () => { state.stageMode = 'lesson'; renderStage(); };
+    el('modeGridBtn').onclick = () => { state.stageMode = 'grid'; renderStage(); };
+    el('stopBroadcastBtn').onclick = () => { state.projectedGroupId = null; renderStage(); };
+
+    el('leadMicBtn').onclick = () => {
+      state.leadMicOn = !state.leadMicOn;
+      el('leadMicBtn').classList.toggle('active', state.leadMicOn);
+      el('leadMicBtn').textContent = state.leadMicOn ? '麥克風：開' : '麥克風：靜音';
+    };
+
+    el('reclaimLeadBtn').onclick = () => {
+      state.leadClassId = 'c1';
+      state.activeSpeakerClassId = 'c1';
+      renderAll();
+    };
+
+    el('lockAllBtn').onclick = () => {
+      state.allLocked = !state.allLocked;
+      renderHeader();
+    };
+
+    el('signalBtn').onclick = () => {
+      state.poorNetwork = !state.poorNetwork;
+      el('signalBtn').classList.toggle('warn', state.poorNetwork);
+      el('signalLabel').textContent = state.poorNetwork ? '訊號不穩' : '連線良好';
+      el('degradeBar').classList.toggle('open', state.poorNetwork);
+      renderRight();
+    };
+
+    el('restoreBtn').onclick = () => {
+      state.poorNetwork = false;
+      el('signalBtn').classList.remove('warn');
+      el('signalLabel').textContent = '連線良好';
+      el('degradeBar').classList.remove('open');
+      renderRight();
+    };
+
+    document.querySelectorAll('.rtab-btn').forEach((btn) => {
+      btn.onclick = () => { state.rightTab = btn.dataset.rtab; renderRight(); };
+    });
+
+    document.querySelectorAll('.mobile-pane-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const pane = btn.dataset.mpane;
+        el('threeCol').dataset.mobilePane = pane;
+        document.querySelectorAll('.mobile-pane-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mpane === pane);
+        });
+      };
+    });
+
+    el('backBtn').onclick = () => {
+      const card = el('modalCard');
+      card.innerHTML = `<h3 style="margin:0;">返回教師工作台</h3><p style="margin:0;color:#475569;font-size:14px;">（實際課堂會返回教師工作台，課堂保持進行中。）</p><button type="button" class="ctrl-btn active" id="mClose">知道了</button>`;
+      card.querySelector('#mClose').onclick = () => el('modalBackdrop').classList.remove('open');
+      el('modalBackdrop').classList.add('open');
+    };
+
+    el('endBtn').onclick = () => {
+      const card = el('modalCard');
+      card.innerHTML = `
+        <h3 style="margin:0;">確定下課嗎？</h3>
+        <p style="margin:0;color:#475569;font-size:14px;">下課後學生端進入唯讀回放，今日板書與匿名統計都會保存。</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="ctrl-btn" id="mCancel">繼續上課</button>
+          <button type="button" class="ctrl-btn danger" id="mConfirm">確認下課</button>
+        </div>
+      `;
+      card.querySelector('#mCancel').onclick = () => el('modalBackdrop').classList.remove('open');
+      card.querySelector('#mConfirm').onclick = () => {
+        card.innerHTML = `<h3 style="margin:0;">已結束本堂課</h3><button type="button" class="ctrl-btn active" id="mOk">完成</button>`;
+        card.querySelector('#mOk').onclick = () => el('modalBackdrop').classList.remove('open');
+      };
+      el('modalBackdrop').classList.add('open');
+    };
+
+    function renderAll() {
+      renderHeader();
+      renderTimeline();
+      renderStage();
+      renderRight();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -6,6 +6,16 @@ import {
   LessonBlockTypeSchema,
   ProjectedLessonBlockSchema,
 } from './lesson-ast.js';
+import {
+  BridgeClassGroupSchema,
+  ForwardedHandSchema,
+  GroupWorkCardSchema,
+  ProjectedWhisperSchema,
+  type BridgeClassGroup,
+  type ForwardedHand,
+  type GroupWorkCard,
+  type ProjectedWhisper,
+} from './classroom-bridge.js';
 
 export const FieldTaskSchema = z.object({
   id: z.string().min(1),
@@ -67,6 +77,8 @@ export const SessionExternalSignalSchema = z.object({
       allowed: z.boolean(),
     })
     .optional(),
+  /** 班班相聯成員變動（加入／退出／撤碼）：持有房間的 realtime 重新載入班級群組。 */
+  bridgeSync: z.boolean().optional(),
 });
 export type SessionExternalSignal = z.infer<typeof SessionExternalSignalSchema>;
 
@@ -98,6 +110,9 @@ export const InternalParticipantSchema = z.object({
   speakingAllowed: z.boolean().default(false),
   /** 學生已提出發言請求，等待教師處理 */
   speakingRequested: z.boolean().default(false),
+  /** 班班相聯：所屬班級群組與成員機構（舊單班可為空） */
+  classGroupId: z.string().min(1).nullable().optional(),
+  memberOrgId: z.string().min(1).nullable().optional(),
   lastSeenAtMs: z.number().nonnegative(),
 });
 
@@ -141,6 +156,14 @@ export interface InternalRoomState {
   fieldTask: FieldTask | null;
   /** 外景已送達的素材（REST finalize 後經外部訊號寫入） */
   fieldAssets: FieldAsset[];
+  /** M8.5-C 班班相聯：N=1 時為空或單一 origin_host，N=2..6 時為多班群組 */
+  classGroups?: BridgeClassGroup[];
+  leadClassGroupId?: string | null;
+  activeSpeakerClassGroupId?: string | null;
+  projectedGroupWork?: GroupWorkCard | null;
+  groupProgressGrid?: GroupWorkCard[];
+  whispers?: ProjectedWhisper[];
+  forwardedHands?: ForwardedHand[];
 }
 
 export const BlocksSummaryItemSchema = z.object({
@@ -157,6 +180,9 @@ export const ProjectedParticipantSchema = z.object({
   anonAlias: z.string().min(1),
   role: NodeRoleSchema,
   groupId: z.string().min(1).nullable().optional(),
+  classGroupId: z.string().min(1).nullable().optional(),
+  memberOrgId: z.string().min(1).nullable().optional(),
+  inPhysicalRoom: z.boolean().optional(),
   connected: z.boolean(),
   handRaised: z.boolean(),
   speakingAllowed: z.boolean().default(false),
@@ -206,6 +232,16 @@ export const ProjectedRoomStateSchema = z.object({
   fieldTask: FieldTaskSchema.nullable().optional(),
   /** 外景素材瀑布流：lead / projector 可見（學生端 0 曝光） */
   fieldAssets: z.array(FieldAssetSchema).optional(),
+  /** M8.5-C 班班相聯投影欄位（向後相容，單班可省略） */
+  bridgeActive: z.boolean().optional(),
+  classGroups: z.array(BridgeClassGroupSchema).optional(),
+  leadClassGroupId: z.string().min(1).nullable().optional(),
+  activeSpeakerClassGroupId: z.string().min(1).nullable().optional(),
+  projectedGroupWork: GroupWorkCardSchema.nullable().optional(),
+  groupProgressGrid: z.array(GroupWorkCardSchema).optional(),
+  /** 僅 lead / co_teacher 且 N>=2 可得；其他角色永遠省略 */
+  whispers: z.array(ProjectedWhisperSchema).optional(),
+  forwardedHands: z.array(ForwardedHandSchema).optional(),
 });
 
 export type ProjectedParticipant = z.infer<typeof ProjectedParticipantSchema>;
@@ -339,6 +375,126 @@ const RequestSpeakingCommandSchema = z.object({
   payload: z.object({}).optional(),
 });
 
+const HandoffLeadCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.handoff_lead'),
+  payload: z.object({ classGroupId: z.string().min(1) }),
+});
+
+const ReclaimLeadCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.reclaim_lead'),
+  payload: z.object({}).optional(),
+});
+
+const GrantSpeakCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.grant_speak'),
+  payload: z.object({
+    classGroupId: z.string().min(1).optional(),
+    participantId: z.string().min(1).optional(),
+    granted: z.boolean().optional(),
+    allowed: z.boolean().optional(),
+    speaking: z.boolean().optional(),
+  }),
+});
+
+const RequestSpeakCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.request_speak'),
+  payload: z
+    .object({
+      classGroupId: z.string().min(1).optional(),
+      participantId: z.string().min(1).optional(),
+      note: z.string().max(500).optional(),
+    })
+    .optional(),
+});
+
+const CancelSpeakCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.cancel_speak'),
+  payload: z
+    .object({
+      classGroupId: z.string().min(1).optional(),
+      participantId: z.string().min(1).optional(),
+    })
+    .optional(),
+});
+
+const EmergencyInterruptCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.emergency_interrupt'),
+  payload: z.object({
+    classGroupId: z.string().min(1).optional(),
+    participantId: z.string().min(1).optional(),
+    confirmed: z.boolean().optional(),
+    reason: z.string().max(500).optional(),
+  }),
+});
+
+const ToggleLocalPracticeCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.toggle_local_practice'),
+  payload: z.object({
+    classGroupId: z.string().min(1).optional(),
+    paused: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+  }),
+});
+
+const SetClassLockCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.set_class_lock'),
+  payload: z.object({
+    classGroupId: z.string().min(1).optional(),
+    locked: z.boolean().optional(),
+    lockedAll: z.boolean().optional(),
+  }),
+});
+
+const ProjectGroupWorkCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.project_group_work'),
+  payload: z.object({
+    groupId: z.string().min(1).optional(),
+    classGroupId: z.string().min(1).optional(),
+    displayLabel: z.string().min(1).optional(),
+    progressPct: z.number().min(0).max(100).optional(),
+    stuck: z.boolean().optional(),
+    summary: z.string().optional(),
+    updatedAtMs: z.number().nonnegative().optional(),
+    card: GroupWorkCardSchema.optional(),
+  }),
+});
+
+const ClearGroupProjectionCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.clear_group_projection'),
+  payload: z.object({}).optional(),
+});
+
+const SendWhisperCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.send_whisper'),
+  payload: z.object({
+    message: z.string().trim().min(1).max(1000),
+    isQuickAlert: z.boolean().optional(),
+    senderClassGroupId: z.string().min(1).optional(),
+  }),
+});
+
+const ForwardHandCommandSchema = z.object({
+  ...requestBase,
+  type: z.literal('bridge.forward_hand'),
+  payload: z.object({
+    participantId: z.string().min(1).optional(),
+    classGroupId: z.string().min(1).optional(),
+    action: z.enum(['forward', 'private', 'resolve']).optional(),
+    question: z.string().max(500).optional(),
+  }),
+});
+
 export const WsClientCommandSchema = z.discriminatedUnion('type', [
   HeartbeatCommandSchema,
   ResyncCommandSchema,
@@ -358,6 +514,18 @@ export const WsClientCommandSchema = z.discriminatedUnion('type', [
   SetViewCommandSchema,
   SetSpeakingCommandSchema,
   RequestSpeakingCommandSchema,
+  HandoffLeadCommandSchema,
+  ReclaimLeadCommandSchema,
+  GrantSpeakCommandSchema,
+  RequestSpeakCommandSchema,
+  CancelSpeakCommandSchema,
+  EmergencyInterruptCommandSchema,
+  ToggleLocalPracticeCommandSchema,
+  SetClassLockCommandSchema,
+  ProjectGroupWorkCommandSchema,
+  ClearGroupProjectionCommandSchema,
+  SendWhisperCommandSchema,
+  ForwardHandCommandSchema,
 ]);
 
 export type WsClientCommand = z.infer<typeof WsClientCommandSchema>;

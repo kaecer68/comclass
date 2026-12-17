@@ -14,3 +14,4 @@ export * from './m8a-prompts.js';
 export * from './community.js';
 export * from './assignments.js';
 export * from './learning-blocks.js';
+export * from './classroom-bridge.js';

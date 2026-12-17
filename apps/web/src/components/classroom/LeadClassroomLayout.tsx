@@ -32,6 +32,7 @@ import { ClassLinkButton } from './ClassLinkDialog.js';
 import { RemoteAttendanceBubble } from './RemoteAttendanceBubble.js';
 import { OnlineClassroomDock, type DockAction } from './OnlineClassroomDock.js';
 import { OnlineClassroomDrawer } from './OnlineClassroomDrawer.js';
+import { LeadBridgeLayout } from './LeadBridgeLayout.js';
 import {
   ClassroomToolRegistry,
   type ClassroomToolContext,
@@ -131,6 +132,9 @@ export function LeadClassroomLayout(props: LeadClassroomLayoutProps) {
     toolContext,
   } = props;
   const setActiveTab = changeTab;
+  if (!isOnline && (state.bridgeActive || (state.classGroups?.length ?? 0) > 1)) {
+    return <LeadBridgeLayout {...props} />;
+  }
   if (isOnline) {
     const dockPrimary: DockAction[] = [
       {

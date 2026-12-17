@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ApiErrorCode,
+  BridgeClassGroup,
   FieldAsset,
+  ForwardedHand,
+  GroupWorkCard,
   InternalParticipant,
   InternalRoomState,
+  ProjectedWhisper,
   SessionStatus,
   WsClientCommand,
 } from '@comclass/contracts';
@@ -162,6 +166,99 @@ export class RoomActor {
     }
   }
 
+  private bridgeGroups(): BridgeClassGroup[] {
+    if (!this.state.classGroups) this.state.classGroups = [];
+    return this.state.classGroups;
+  }
+
+  private bridgeGroupById(classGroupId: string | null | undefined): BridgeClassGroup | undefined {
+    if (!classGroupId) return undefined;
+    return this.bridgeGroups().find((group) => group.classGroupId === classGroupId);
+  }
+
+  private viewerClassGroup(viewer: InternalParticipant): BridgeClassGroup | undefined {
+    if (viewer.classGroupId) {
+      const own = this.bridgeGroupById(viewer.classGroupId);
+      if (own) return own;
+    }
+    const groups = this.bridgeGroups();
+    return (
+      groups.find((group) => group.isOriginHost) ??
+      groups.find((group) => group.isCurrentLead) ??
+      groups[0]
+    );
+  }
+
+  private isOriginHostTeacher(viewer: InternalParticipant): boolean {
+    if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') return false;
+    if (viewer.role === 'lead') return true;
+    return Boolean(this.viewerClassGroup(viewer)?.isOriginHost);
+  }
+
+  /**
+   * 有效主講：原 lead 且目前仍是主講班級，或目前 leadClassGroupId 所屬班級的主責教師。
+   * 移交主講後控制權跟著 leadClassGroupId 走，不再只看 JWT 的 lead 角色。
+   */
+  private isEffectiveLead(viewer: InternalParticipant): boolean {
+    if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') return false;
+    if (viewer.role === 'co_teacher' && !viewer.classGroupId) return false;
+    const groups = this.bridgeGroups();
+    const leadGroupId =
+      this.state.leadClassGroupId ??
+      groups.find((group) => group.isCurrentLead)?.classGroupId ??
+      null;
+    if (!leadGroupId) return viewer.role === 'lead';
+    const viewerGroup = this.viewerClassGroup(viewer);
+    if (!viewerGroup) return viewer.role === 'lead';
+    return viewerGroup.classGroupId === leadGroupId;
+  }
+
+  private resolveClassGroup(
+    viewer: InternalParticipant,
+    requestedId?: string | null,
+    participantId?: string | null,
+  ): BridgeClassGroup | undefined {
+    if (participantId) {
+      const participant = this.state.participants[participantId];
+      if (participant?.classGroupId) {
+        const byParticipant = this.bridgeGroupById(participant.classGroupId);
+        if (byParticipant) return byParticipant;
+      }
+    }
+    if (requestedId) return this.bridgeGroupById(requestedId);
+    return this.viewerClassGroup(viewer);
+  }
+
+  private setExclusiveSpeaker(classGroupId: string | null, participantId?: string | null): void {
+    const groups = this.bridgeGroups();
+    for (const group of groups) {
+      group.micActive = classGroupId !== null && group.classGroupId === classGroupId;
+      if (group.classGroupId === classGroupId) group.speakRequested = false;
+    }
+    this.state.activeSpeakerClassGroupId = classGroupId;
+    if (groups.length > 0) {
+      for (const participant of Object.values(this.state.participants)) {
+        if (participant.role !== 'student' && participant.role !== 'field') continue;
+        participant.speakingAllowed =
+          Boolean(classGroupId) && participant.participantId === participantId;
+      }
+    }
+  }
+
+  private isAnonymousBridgeLabelNeeded(classGroup: BridgeClassGroup | undefined): boolean {
+    return classGroup?.scope === 'cross_school';
+  }
+
+  private sanitizeGroupCard(card: GroupWorkCard): GroupWorkCard {
+    const group = this.bridgeGroupById(card.classGroupId);
+    if (!this.isAnonymousBridgeLabelNeeded(group)) return card;
+    if (card.displayLabel.includes('匿名小組')) return card;
+    return {
+      ...card,
+      displayLabel: `匿名小組 #${card.groupId.slice(-2).toUpperCase()}`,
+    };
+  }
+
   planCommand(viewer: InternalParticipant, command: WsClientCommand): CommandResult {
     const previous = this.state;
     const draft = structuredClone(previous);
@@ -181,7 +278,7 @@ export class RoomActor {
 
     if (this.state.status === 'ended') {
       const replayNavigation =
-        command.type === 'control.goto_block' && viewer.role === 'lead';
+        command.type === 'control.goto_block' && this.isEffectiveLead(viewer);
       if (!replayNavigation) {
         return {
           ok: false,
@@ -191,7 +288,7 @@ export class RoomActor {
       }
     }
 
-    if (TEACHER_ONLY.has(command.type) && viewer.role !== 'lead') {
+    if (TEACHER_ONLY.has(command.type) && !this.isEffectiveLead(viewer)) {
       return { ok: false, errorCode: 'FORBIDDEN', message: '僅主控教師可執行此操作' };
     }
 
@@ -530,6 +627,443 @@ export class RoomActor {
             objectType: 'participant',
             objectId: target.participantId,
             payload: { participantId: target.participantId, requested: true },
+          },
+        };
+      }
+      case 'bridge.handoff_lead': {
+        if (!this.isEffectiveLead(viewer)) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅主講教師可移交主講權' };
+        }
+        const target = this.bridgeGroupById(command.payload.classGroupId);
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到要移交的班級' };
+        }
+        for (const group of this.bridgeGroups()) {
+          group.isCurrentLead = group.classGroupId === target.classGroupId;
+        }
+        this.state.leadClassGroupId = target.classGroupId;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.handoff_lead',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: { classGroupId: target.classGroupId },
+          },
+        };
+      }
+      case 'bridge.reclaim_lead': {
+        if (!this.isOriginHostTeacher(viewer)) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅原主講教師可收回主講權' };
+        }
+        const groups = this.bridgeGroups();
+        const origin =
+          groups.find((group) => group.isOriginHost) ??
+          groups.find((group) => group.classGroupId === viewer.classGroupId) ??
+          groups[0];
+        if (!origin) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到原主講班級' };
+        }
+        for (const group of groups) {
+          group.isCurrentLead = group.classGroupId === origin.classGroupId;
+        }
+        this.state.leadClassGroupId = origin.classGroupId;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.reclaim_lead',
+            objectType: 'class_group',
+            objectId: origin.classGroupId,
+            payload: { classGroupId: origin.classGroupId },
+          },
+        };
+      }
+      case 'bridge.grant_speak': {
+        const allowed =
+          command.payload.granted ?? command.payload.allowed ?? command.payload.speaking ?? true;
+        const effectiveLead = this.isEffectiveLead(viewer);
+        if (!effectiveLead && !(viewer.role === 'co_teacher' && allowed === false)) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅主講教師可授權班級發言' };
+        }
+        const target = this.resolveClassGroup(
+          viewer,
+          command.payload.classGroupId,
+          command.payload.participantId,
+        );
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到要授權發言的班級' };
+        }
+        if (
+          !effectiveLead &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          target.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能結束本班發言' };
+        }
+        if (allowed) {
+          this.setExclusiveSpeaker(target.classGroupId, command.payload.participantId ?? null);
+        } else {
+          target.micActive = false;
+          target.speakRequested = false;
+          if (this.state.activeSpeakerClassGroupId === target.classGroupId) {
+            this.state.activeSpeakerClassGroupId = null;
+          }
+          if (command.payload.participantId) {
+            const targetParticipant = this.state.participants[command.payload.participantId];
+            if (targetParticipant) targetParticipant.speakingAllowed = false;
+          }
+        }
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.grant_speak',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: {
+              classGroupId: target.classGroupId,
+              participantId: command.payload.participantId ?? null,
+              allowed,
+            },
+          },
+        };
+      }
+      case 'bridge.request_speak': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可申請班級發言' };
+        }
+        const target = this.resolveClassGroup(
+          viewer,
+          command.payload?.classGroupId,
+          command.payload?.participantId,
+        );
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到申請發言的班級' };
+        }
+        if (
+          !this.isEffectiveLead(viewer) &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          target.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+        }
+        if (target.micActive) {
+          return { ok: true, version: this.state.version };
+        }
+        target.speakRequested = true;
+        if (command.payload?.participantId) {
+          const targetParticipant = this.state.participants[command.payload.participantId];
+          if (targetParticipant) targetParticipant.speakingRequested = true;
+        }
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.request_speak',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: { classGroupId: target.classGroupId, note: command.payload?.note },
+          },
+        };
+      }
+      case 'bridge.cancel_speak': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可取消班級發言申請' };
+        }
+        const target = this.resolveClassGroup(
+          viewer,
+          command.payload?.classGroupId,
+          command.payload?.participantId,
+        );
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到要取消申請的班級' };
+        }
+        if (
+          !this.isEffectiveLead(viewer) &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          target.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+        }
+        target.speakRequested = false;
+        if (command.payload?.participantId) {
+          const targetParticipant = this.state.participants[command.payload.participantId];
+          if (targetParticipant) targetParticipant.speakingRequested = false;
+        }
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.cancel_speak',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: { classGroupId: target.classGroupId },
+          },
+        };
+      }
+      case 'bridge.emergency_interrupt': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可緊急插話' };
+        }
+        if (command.payload.confirmed !== true) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '緊急插話需要二次確認' };
+        }
+        const target = this.resolveClassGroup(
+          viewer,
+          command.payload.classGroupId,
+          command.payload.participantId,
+        );
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到緊急插話的班級' };
+        }
+        if (
+          !this.isEffectiveLead(viewer) &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          target.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+        }
+        this.setExclusiveSpeaker(target.classGroupId, command.payload.participantId ?? null);
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.emergency_interrupt',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: {
+              classGroupId: target.classGroupId,
+              participantId: command.payload.participantId ?? null,
+              emergency: true,
+              confirmed: true,
+              reason: command.payload.reason ?? '',
+              actorUserId: viewer.userId ?? null,
+            },
+          },
+        };
+      }
+      case 'bridge.toggle_local_practice': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可切換本班練習' };
+        }
+        const target = this.resolveClassGroup(viewer, command.payload.classGroupId);
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到要切換的班級' };
+        }
+        if (
+          !this.isEffectiveLead(viewer) &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          target.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+        }
+        const paused =
+          command.payload.paused ??
+          (command.payload.enabled !== undefined ? !command.payload.enabled : !target.localPracticePaused);
+        target.localPracticePaused = paused;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.toggle_local_practice',
+            objectType: 'class_group',
+            objectId: target.classGroupId,
+            payload: { classGroupId: target.classGroupId, paused },
+          },
+        };
+      }
+      case 'bridge.set_class_lock': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可鎖定學生平板' };
+        }
+        const locked = command.payload.locked ?? command.payload.lockedAll ?? true;
+        const groups = this.bridgeGroups();
+        const target = this.resolveClassGroup(viewer, command.payload.classGroupId);
+        const effectiveLead = this.isEffectiveLead(viewer);
+        if (effectiveLead) {
+          if (command.payload.lockedAll === true || !command.payload.classGroupId) {
+            for (const group of groups) group.studentsLocked = locked;
+            this.state.screenLocked = locked;
+          } else {
+            if (!target) {
+              return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到要鎖定的班級' };
+            }
+            target.studentsLocked = locked;
+          }
+        } else if (viewer.role === 'co_teacher') {
+          if (!target) {
+            return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到本班群組' };
+          }
+          if (viewer.classGroupId && target.classGroupId !== viewer.classGroupId) {
+            return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+          }
+          target.studentsLocked = locked;
+        } else {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅目前主講教師可鎖定全部班級' };
+        }
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.set_class_lock',
+            objectType: 'class_group',
+            objectId: target?.classGroupId ?? 'all',
+            payload: {
+              classGroupId: target?.classGroupId ?? null,
+              locked,
+              all: command.payload.lockedAll === true || !command.payload.classGroupId,
+            },
+          },
+        };
+      }
+      case 'bridge.project_group_work': {
+        if (!this.isEffectiveLead(viewer)) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅主講教師可投射小組作品' };
+        }
+        const baseCard: GroupWorkCard = command.payload.card ?? {
+          groupId: command.payload.groupId ?? randomUUID(),
+          classGroupId:
+            command.payload.classGroupId ??
+            this.viewerClassGroup(viewer)?.classGroupId ??
+            'unknown',
+          displayLabel: command.payload.displayLabel ?? '匿名小組',
+          progressPct: command.payload.progressPct ?? 0,
+          stuck: command.payload.stuck ?? false,
+          summary: command.payload.summary ?? '',
+          updatedAtMs: command.payload.updatedAtMs ?? Date.now(),
+        };
+        const card = this.sanitizeGroupCard(baseCard);
+        this.state.projectedGroupWork = card;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.project_group_work',
+            objectType: 'group_work',
+            objectId: card.groupId,
+            payload: { ...card },
+          },
+        };
+      }
+      case 'bridge.clear_group_projection': {
+        if (!this.isEffectiveLead(viewer)) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅主講教師可清除小組投射' };
+        }
+        this.state.projectedGroupWork = null;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.clear_group_projection',
+            objectType: 'group_work',
+            objectId: '',
+            payload: {},
+          },
+        };
+      }
+      case 'bridge.send_whisper': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可發送耳語' };
+        }
+        const whisper: ProjectedWhisper = {
+          whisperId: randomUUID(),
+          senderLabel: viewer.displayName,
+          senderClassGroupId: viewer.classGroupId ?? command.payload.senderClassGroupId ?? null,
+          message: command.payload.message,
+          isQuickAlert: command.payload.isQuickAlert ?? false,
+          createdAtMs: Date.now(),
+        };
+        this.state.whispers = [...(this.state.whispers ?? []), whisper].slice(-100);
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.send_whisper',
+            objectType: 'whisper',
+            objectId: whisper.whisperId,
+            payload: { ...whisper, senderUserId: viewer.userId ?? null },
+          },
+        };
+      }
+      case 'bridge.forward_hand': {
+        if (viewer.role !== 'lead' && viewer.role !== 'co_teacher') {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '僅教師可轉送舉手' };
+        }
+        const targetGroup = this.resolveClassGroup(
+          viewer,
+          command.payload.classGroupId,
+          command.payload.participantId,
+        );
+        if (!targetGroup) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到轉送舉手的班級' };
+        }
+        if (
+          !this.isEffectiveLead(viewer) &&
+          viewer.role === 'co_teacher' &&
+          viewer.classGroupId &&
+          targetGroup.classGroupId !== viewer.classGroupId
+        ) {
+          return { ok: false, errorCode: 'FORBIDDEN', message: '協同教師僅能操作本班' };
+        }
+        let target = command.payload.participantId
+          ? this.state.participants[command.payload.participantId]
+          : undefined;
+        if (!target) {
+          target = Object.values(this.state.participants).find(
+            (participant) =>
+              participant.handRaised && participant.classGroupId === targetGroup.classGroupId,
+          );
+        }
+        if (!target) {
+          return { ok: false, errorCode: 'VALIDATION_ERROR', message: '找不到可轉送的舉手學生' };
+        }
+        const action = command.payload.action ?? 'forward';
+        const hands = this.state.forwardedHands ?? [];
+        const nextHands = hands.filter((hand) => hand.participantId !== target!.participantId);
+        if (action === 'forward') {
+          const hand: ForwardedHand = {
+            participantId: target.participantId,
+            classGroupId: target.classGroupId ?? targetGroup.classGroupId,
+            anonAlias: target.anonAlias,
+            displayLabel: `匿名學生 ${target.anonAlias}`,
+            ...(command.payload.question ? { question: command.payload.question } : {}),
+            forwardedAtMs: Date.now(),
+          };
+          nextHands.push(hand);
+        }
+        this.state.forwardedHands = nextHands;
+        this.state.version += 1;
+        return {
+          ok: true,
+          version: this.state.version,
+          event: {
+            verb: 'bridge.forward_hand',
+            objectType: 'participant',
+            objectId: target.participantId,
+            payload: {
+              participantId: target.participantId,
+              classGroupId: target.classGroupId ?? targetGroup.classGroupId,
+              action,
+              anonAlias: target.anonAlias,
+            },
           },
         };
       }

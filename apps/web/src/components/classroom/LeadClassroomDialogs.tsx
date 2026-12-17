@@ -13,6 +13,7 @@ export function LeadClassroomDialogs({
   onWhiteboardOpenChange,
   whiteboards,
   whiteboardToken,
+  sessionToken,
   isOnline,
   flipOpen,
   onFlipOpenChange,
@@ -28,6 +29,7 @@ export function LeadClassroomDialogs({
   onWhiteboardOpenChange: (open: boolean) => void;
   whiteboards: WhiteboardDocumentsResponse | null;
   whiteboardToken?: string;
+  sessionToken?: string;
   isOnline: boolean;
   flipOpen: boolean;
   onFlipOpenChange: (open: boolean) => void;
@@ -42,6 +44,7 @@ export function LeadClassroomDialogs({
         onClose={() => onClassLinkOpenChange(false)}
         state={state}
         auditCode={auditCode}
+        sessionToken={sessionToken}
       />
       <WhiteboardOverlay
         open={whiteboardOpen}

@@ -12,6 +12,9 @@ const LessonEditorPage = lazy(() =>
 const LeadConsolePage = lazy(() =>
   import('./pages/LeadConsolePage.js').then((m) => ({ default: m.LeadConsolePage })),
 );
+const BridgeJoinPage = lazy(() =>
+  import('./pages/BridgeJoinPage.js').then((m) => ({ default: m.BridgeJoinPage })),
+);
 const ProjectorPage = lazy(() =>
   import('./pages/ProjectorPage.js').then((m) => ({ default: m.ProjectorPage })),
 );
@@ -483,6 +486,14 @@ export function App() {
           element={
             <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
               <LeadConsolePage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/bridge/join"
+          element={
+            <RoleGuard allowedRoles={[...TEACHER_ROLES]}>
+              <BridgeJoinPage />
             </RoleGuard>
           }
         />

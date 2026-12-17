@@ -47,8 +47,18 @@ export function ProjectorView({
   const rootClass = isPreview
     ? 'h-full w-full bg-surface-canvas text-text-primary'
     : 'min-h-screen bg-surface-canvas text-text-primary';
-  const contentKey =
-    state.projectorView === 'spotlight' && state.spotlight
+  const isBridge = Boolean(state.bridgeActive) || (state.classGroups?.length ?? 0) > 1;
+  const self = state.participants.find((participant) => participant.isSelf);
+  const ownGroup =
+    state.classGroups?.find((group) => group.classGroupId === self?.classGroupId) ??
+    state.classGroups?.find((group) => group.isOriginHost);
+  const projectedGroup = state.projectedGroupWork ?? null;
+  const activeSpeakerGroup = state.classGroups?.find(
+    (group) => group.classGroupId === state.activeSpeakerClassGroupId,
+  );
+  const contentKey = projectedGroup
+    ? `group-${projectedGroup.groupId}`
+    : state.projectorView === 'spotlight' && state.spotlight
       ? `spotlight-${state.spotlight.submissionId}`
       : state.projectorView === 'field_stream'
         ? 'field-stream'
@@ -74,8 +84,10 @@ export function ProjectorView({
 
   return (
     <div data-theme="projector" className={rootClass}>
+      <div className={isBridge ? 'grid min-h-screen grid-cols-1 min-[1160px]:grid-cols-[minmax(0,82fr)_minmax(0,18fr)]' : 'min-h-screen'}>
+      <div className="min-w-0">
       <GlassPanel className="flex flex-wrap items-center justify-between gap-4 rounded-none p-4">
-        <span className="text-[32px] font-bold">{block?.title ?? '等待課堂開始'}</span>
+        <h1 className="text-[48px] font-bold">{block?.title ?? '等待課堂開始'}</h1>
         <div className="flex flex-wrap items-center gap-6 text-[32px] font-semibold">
           {countdown ? <span>倒數 {countdown}</span> : null}
           {state.joinCode ? <span>課堂代碼 {state.joinCode}</span> : null}
@@ -102,14 +114,26 @@ export function ProjectorView({
             className="grid w-full place-items-center gap-6"
             data-testid="projector-slide"
           >
-            {overlayOpen && sharedDoc && whiteboardToken && block?.type !== 'whiteboard' ? (
-              <div className="h-[76vh] w-full text-left" data-testid="projector-shared-whiteboard">
+            {projectedGroup ? (
+              <div className="grid max-w-5xl gap-6" data-testid="projector-group-work">
+                <p className="text-[32px] font-semibold text-text-secondary">匿名小組作品展示</p>
+                <h1 className="text-[48px] font-bold">{projectedGroup.displayLabel}</h1>
+                <p className="text-[32px] text-text-secondary">
+                  進度 {Math.round(projectedGroup.progressPct)}%・{projectedGroup.summary}
+                </p>
+                <p className="text-[28px] text-text-secondary">
+                  小組即時共筆白板同步放大預覽（大屏隱藏學生個人資訊）
+                </p>
+              </div>
+            ) : overlayOpen && sharedDoc && whiteboardToken && block?.type !== 'whiteboard' ? (
+              <div className="projector-whiteboard h-[46vh] w-full text-left min-[1160px]:h-[76vh]" data-testid="projector-shared-whiteboard">
                 <Suspense fallback={<h1 className="text-[48px] font-bold">白板載入中…</h1>}>
                   <WhiteboardPanel
                     documentName={sharedDoc.documentName}
                     token={whiteboardToken}
                     readOnly
                     compact
+                    showToolbar={false}
                     userName="投影畫面"
                   />
                 </Suspense>
@@ -131,7 +155,7 @@ export function ProjectorView({
                 </p>
               </div>
             ) : block?.type === 'whiteboard' ? (
-              <div className="h-[76vh] w-full text-left">
+              <div className="projector-whiteboard h-[46vh] w-full text-left min-[1160px]:h-[76vh]">
                 {whiteboardToken && whiteboards ? (
                   block.payload.mode === 'class' ? (
                     (() => {
@@ -146,6 +170,7 @@ export function ProjectorView({
                             documentName={document.documentName}
                             token={whiteboardToken}
                             readOnly
+                            showToolbar={false}
                             userName="投影畫面"
                           />
                         </Suspense>
@@ -177,6 +202,62 @@ export function ProjectorView({
           </motion.div>
         </AnimatePresence>
       </main>
+      </div>
+      {isBridge ? (
+        <aside className="order-first min-w-0 border-b border-border-subtle bg-surface-panel p-3 min-[1160px]:order-last min-[1160px]:border-b-0 min-[1160px]:border-l min-[1160px]:p-4" aria-label="聯網公播狀態">
+          <div className="grid grid-cols-2 gap-2 min-[1160px]:grid-cols-1 min-[1160px]:gap-4">
+            <p className="text-[20px] font-bold text-text-primary min-[1160px]:text-[28px]">
+              {state.classGroups?.length ?? 0} 班共學中
+            </p>
+            <p className="text-[18px] font-semibold text-text-secondary min-[1160px]:text-[24px]">
+              {ownGroup?.micActive ? '本班發言中' : '本班已靜音'}
+            </p>
+            {ownGroup?.localPracticePaused ? (
+              <p className="col-span-2 rounded-xl bg-accent-warn-soft p-2 text-[18px] font-bold text-text-primary min-[1160px]:text-[24px]">
+                本班獨立討論中
+              </p>
+            ) : null}
+            <div className="min-[1160px]:block">
+              <p className="text-[16px] font-semibold text-text-secondary min-[1160px]:text-[20px]">
+                目前發言者
+              </p>
+              <p className="mt-0.5 text-[18px] font-bold text-text-primary min-[1160px]:mt-1 min-[1160px]:text-[24px]">
+                {activeSpeakerGroup
+                  ? activeSpeakerGroup.scope === 'cross_school'
+                    ? '跨校匿名發言者'
+                    : activeSpeakerGroup.classLabel
+                  : '目前無人發言'}
+              </p>
+              <p className="mt-0.5 text-[14px] text-text-secondary min-[1160px]:mt-1 min-[1160px]:text-[18px]">
+                其餘班級已靜音防干擾
+              </p>
+            </div>
+            <div className="hidden min-[1160px]:block">
+              <p className="text-[20px] font-semibold text-text-secondary">今日課程進度</p>
+              <ol className="mt-2 grid gap-2">
+                {(state.blocksSummary ?? []).map((item, index) => (
+                  <li
+                    key={item.id}
+                    className={
+                      item.id === state.activeBlockId
+                        ? 'rounded-xl bg-accent-primary/10 px-3 py-2 text-[22px] font-bold text-text-primary'
+                        : 'rounded-xl bg-surface-elevated px-3 py-2 text-[20px] text-text-secondary'
+                    }
+                  >
+                    {index + 1} {item.title}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <p className="col-span-2 text-[14px] text-text-secondary min-[1160px]:hidden">
+              今日課程進度：
+              {(state.blocksSummary ?? []).find((item) => item.id === state.activeBlockId)?.title ??
+                '等待課堂'}
+            </p>
+          </div>
+        </aside>
+      ) : null}
+      </div>
     </div>
   );
 }

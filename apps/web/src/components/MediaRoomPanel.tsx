@@ -65,6 +65,8 @@ export interface MediaRoomPanelProps {
   hideControlBar?: boolean;
   /** 暴露視訊控制給外部 Dock 使用 */
   controlsRef?: { current: MediaRoomControls | null };
+  /** 是否接收遠端攝影機視訊；教室內學生可設 false 省頻寬。 */
+  receiveVideo?: boolean;
 }
 export interface MediaRoomControls {
   openLobby: () => Promise<void>;
@@ -95,12 +97,14 @@ export function MediaRoomPanel({
   onOpenRecording,
   hideControlBar = false,
   controlsRef,
+  receiveVideo = true,
 }: MediaRoomPanelProps) {
   const toast = useToast();
   const { status, participants, devices, activeDevices, actions } = useClassroomMedia({
     sessionId,
     sessionToken,
     sessionStatus,
+    receiveVideo,
   });
   const [view, setView] = useState<MediaView>('speaker');
   const [controlBarHeight, setControlBarHeight] = useState(72);

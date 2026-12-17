@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 ComClass｜協同教師本班助教台（共用底座・本班視角）</title>
+  <style>
+    :root {
+      --bg-canvas: #F4F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #E8EEF5;
+      --border-subtle: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --brand-teacher: #0F766E;
+      --brand-teacher-soft: #CCFBF1;
+      --brand-co: #0369A1;
+      --brand-co-soft: #E0F2FE;
+      --accent-warn: #B45309;
+      --accent-warn-soft: #FEF3C7;
+      --accent-danger: #B91C1C;
+      --accent-ok: #15803D;
+      --accent-ok-soft: #DCFCE7;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    button { font-family: inherit; cursor: pointer; color: inherit; }
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid var(--brand-co);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 12px 16px 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .shell > * { min-width: 0; }
+
+    /* 對齊同一 SessionShell 頁首結構 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 2px solid var(--brand-co);
+      border-radius: 16px;
+      padding: 10px 14px;
+    }
+
+    .title-block { min-width: 0; flex: 1 1 300px; display: grid; gap: 6px; }
+    .course-h1 { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.25; }
+    .meta-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+    .pill { padding: 4px 10px; border-radius: 999px; background: var(--bg-subtle); color: var(--text-secondary); font-weight: 700; }
+    .pill.co { background: var(--brand-co); color: #FFFFFF; }
+    .pill.live { background: var(--accent-ok-soft); color: var(--accent-ok); }
+    .pill.sync { background: var(--brand-teacher-soft); color: var(--brand-teacher); }
+
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+      transition: background 180ms var(--ease-spring);
+    }
+
+    .btn.ghost { background: var(--bg-surface); }
+    .btn.primary { background: var(--brand-co); border-color: var(--brand-co); color: #FFFFFF; }
+    .btn.warn { background: var(--accent-warn-soft); border-color: var(--accent-warn); color: var(--accent-warn); }
+    .btn.ok { background: var(--accent-ok-soft); border-color: var(--accent-ok); color: var(--accent-ok); }
+    .btn.danger { background: var(--accent-danger); border-color: var(--accent-danger); color: #FFFFFF; }
+
+    .continuity-note {
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: var(--brand-co-soft);
+      color: var(--brand-co);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .split > * { min-width: 0; }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-head h2 { margin: 0; font-size: 17px; }
+
+    .hand-list { display: grid; gap: 8px; }
+
+    .hand-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+    }
+
+    .groups-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .group-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .group-card.stuck { background: #FFFBEB; border-color: var(--accent-warn); }
+
+    .mini-board {
+      height: 70px;
+      border-radius: 10px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .lead-thumb {
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 10px;
+      background: var(--bg-canvas);
+      display: grid;
+      gap: 8px;
+    }
+
+    .thumb-box {
+      height: 90px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0F766E, #0369A1);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      padding: 8px;
+    }
+
+    .tab-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .side-list { display: grid; gap: 8px; }
+
+    .msg-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 13px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .whisper-form { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .whisper-input {
+      flex: 1;
+      min-width: 140px;
+      min-height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      padding: 8px 12px;
+      font-size: 14px;
+    }
+
+    .practice-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--brand-co-soft);
+      border: 1px solid var(--brand-co);
+      color: var(--brand-co);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .practice-banner.open { display: flex; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: min(94vw, 440px);
+      background: var(--bg-surface);
+      border-radius: 18px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .mobile-pane-nav {
+      display: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 6px;
+    }
+
+    .mobile-pane-btn {
+      min-height: 48px;
+      min-width: 48px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 8px;
+    }
+
+    .mobile-pane-btn.active { background: var(--brand-co); color: #FFFFFF; }
+
+    @media (min-width: 700px) and (max-width: 1023px) {
+      .split { grid-template-columns: minmax(0, 58fr) minmax(240px, 42fr); }
+      .groups-grid { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
+    }
+
+    @media (max-width: 699px) {
+      .shell { padding: 10px 10px 20px; }
+      .mobile-pane-nav { display: grid; }
+      .split { grid-template-columns: minmax(0, 1fr); }
+      .split[data-mobile-pane="main"] .co-side { display: none; }
+      .split[data-mobile-pane="side"] .co-main { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="title-block">
+        <h1 class="course-h1">高一自然探究｜跨校水質與生態實作</h1>
+        <div class="meta-pills">
+          <span class="pill co">協同教師（花蓮鳳林・陳志明）</span>
+          <span class="pill live">已連線</span>
+          <span class="pill">本班 28 人</span>
+          <span class="pill sync">主講同步：③ 分組共筆白板</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="requestSpeakBtn" type="button" class="btn">申請本班發言</button>
+        <button id="emergencyMicBtn" type="button" class="btn warn">緊急插話</button>
+        <button id="practiceBtn" type="button" class="btn">暫切本班練習</button>
+        <button id="lockClassBtn" type="button" class="btn">鎖定本班平板</button>
+        <button id="leaveLocalBtn" type="button" class="btn danger">僅本班退出聯網</button>
+        <button id="backBtn" type="button" class="btn ghost">返回教師工作台</button>
+      </div>
+    </header>
+
+    <div class="continuity-note" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+      <span>與主講端共用同一套課堂底座；一般情況按「申請本班發言」待主講准許，避免巡堂誤觸強制插話。</span>
+      <button id="simLeadGrantBtn" type="button" class="btn ghost">審查模擬：主講准許本班發言</button>
+    </div>
+
+    <div id="practiceBanner" class="practice-banner">
+      <span>目前已暫切為本班獨立討論（主講音訊暫停，不影響其餘三班）。</span>
+      <button id="resumeBtn" type="button" class="btn primary">回到聯網共學</button>
+    </div>
+
+    <nav class="mobile-pane-nav" aria-label="手機版工作區切換">
+      <button type="button" class="mobile-pane-btn active" data-mpane="main">本班舉手與小組</button>
+      <button type="button" class="mobile-pane-btn" data-mpane="side">耳語與點名</button>
+    </nav>
+
+    <main id="coSplit" class="split" data-mobile-pane="main">
+      <!-- 主區 65%：本班即時舉手與六宮格進度 -->
+      <section class="panel co-main" aria-label="本班即時學情與巡堂面板">
+        <div class="section-head">
+          <h2>本班舉手初篩（僅陳老師可見學生真實姓名）</h2>
+          <span style="font-size:12px;color:#0369A1;font-weight:700;">轉送主講與大屏會自動遮蔽為匿名代號</span>
+        </div>
+        <div id="handList" class="hand-list"></div>
+
+        <div class="section-head" style="margin-top:6px;">
+          <h2>本班 6 組共筆進度與白板縮圖</h2>
+          <span style="font-size:12px;color:#475569;">巡堂走動一眼看哪一組卡關</span>
+        </div>
+        <div id="groupGrid" class="groups-grid"></div>
+      </section>
+
+      <!-- 側欄 35%：小格主講縮圖 ＋ 教師私密耳語 ＋ 本班獨立點名 -->
+      <aside class="panel co-side" aria-label="主講狀態與本班行政">
+        <div class="lead-thumb">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+            <strong>主講畫面縮圖（大屏同步中）</strong>
+            <span style="color:#0F766E;font-weight:700;">連線良好</span>
+          </div>
+          <div class="thumb-box">台北高一甲 林怡君老師・正在巡看各班白板</div>
+        </div>
+
+        <div class="tab-row" role="tablist">
+          <button id="tabWhisper" type="button" class="btn primary">教師私密耳語</button>
+          <button id="tabRoll" type="button" class="btn">本班點名 (27/28)</button>
+        </div>
+
+        <div id="sideBody" class="side-list"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div id="modalCard" class="modal-card"></div>
+  </div>
+
+  <script>
+    const state = {
+      micMode: 'muted',
+      localPractice: false,
+      studentsLocked: false,
+      sideTab: 'whisper',
+      hands: [
+        { id: 'h1', name: '王小明（座號 08）', anon: '#H08', q: '溶氧電極在水溫 18°C 要重新歸零嗎？', status: 'pending' },
+        { id: 'h2', name: '林雅婷（座號 14）', anon: '#H14', q: '第三組的曲線圖剛才不小心多畫了一條', status: 'pending' },
+      ],
+      groups: [
+        { id: 'lg1', name: '第 1 組（陳冠宇等 4 人）', pct: '92%', note: '溪流跌水溶氧變化圖完成', stuck: false, helped: false },
+        { id: 'lg2', name: '第 2 組（王小明等 4 人）', pct: '85%', note: '整理礫石區對照表，可推薦分享', stuck: false, helped: false },
+        { id: 'lg3', name: '第 3 組（林雅婷等 5 人）', pct: '70%', note: '繪製沈水植物光合作用標註', stuck: false, helped: false },
+        { id: 'lg4', name: '第 4 組（張凱文等 5 人）', pct: '35%', note: '卡關：電極溫度補償讀數跳動', stuck: true, helped: false },
+        { id: 'lg5', name: '第 5 組（李家豪等 5 人）', pct: '78%', note: '已完成手寫推論草稿', stuck: false, helped: false },
+        { id: 'lg6', name: '第 6 組（吳佩珊等 5 人）', pct: '64%', note: '補拍實測水域說明標籤', stuck: false, helped: false },
+      ],
+      whispers: [
+        { from: '我（陳志明 協同）', text: '第 4 組電極校正有疑問，我本班先處理；第 2 組可待會分享。' },
+        { from: '主講 林怡君老師', text: '收到！下一步我投射花蓮第 2 組白板給全體看。' },
+      ],
+      roll: [
+        { name: '01 陳冠宇', present: true },
+        { name: '08 王小明', present: true },
+        { name: '14 林雅婷', present: true },
+        { name: '22 張凱文', present: false },
+      ],
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function renderTopControls() {
+      const reqBtn = el('requestSpeakBtn');
+      const emgBtn = el('emergencyMicBtn');
+      const simBtn = el('simLeadGrantBtn');
+
+      if (state.micMode === 'speaking') {
+        reqBtn.className = 'btn ok';
+        reqBtn.textContent = '本班發言中（點我結束發言）';
+        emgBtn.hidden = true;
+        simBtn.textContent = '審查模擬：主講收回發言權';
+      } else if (state.micMode === 'requested') {
+        reqBtn.className = 'btn warn';
+        reqBtn.textContent = '已申請發言（點我取消）';
+        emgBtn.hidden = false;
+        simBtn.textContent = '審查模擬：主講准許本班發言';
+      } else {
+        reqBtn.className = 'btn';
+        reqBtn.textContent = '申請本班發言';
+        emgBtn.hidden = false;
+        simBtn.textContent = '審查模擬：主講准許本班發言';
+      }
+
+      el('practiceBtn').classList.toggle('primary', state.localPractice);
+      el('practiceBtn').textContent = state.localPractice ? '回到聯網' : '暫切本班練習';
+      el('practiceBanner').classList.toggle('open', state.localPractice);
+
+      el('lockClassBtn').classList.toggle('warn', state.studentsLocked);
+      el('lockClassBtn').textContent = state.studentsLocked ? '已鎖定本班平板' : '鎖定本班平板';
+    }
+
+    function renderHandsAndGroups() {
+      const hHost = el('handList');
+      hHost.innerHTML = '';
+      state.hands.forEach((h) => {
+        const card = document.createElement('div');
+        card.className = 'hand-card';
+        const stateText = h.status === 'forwarded'
+          ? `已轉送主講（匿名 ${h.anon}）`
+          : h.status === 'local'
+            ? '已由本班老師處理'
+            : '待處理';
+        card.innerHTML = `
+          <div style="min-width:200px;flex:1;">
+            <strong>${h.name}</strong> · <span style="color:#475569;">${h.q}</span>
+            <div style="font-size:12px;color:#0F766E;font-weight:700;margin-top:2px;">${stateText}</div>
+          </div>
+          ${h.status === 'pending' ? `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" data-act="local">本班處理</button>
+              <button type="button" class="btn primary" data-act="forward">匿名轉送主講 ${h.anon}</button>
+            </div>
+          ` : ''}
+        `;
+        const b1 = card.querySelector('[data-act="local"]');
+        const b2 = card.querySelector('[data-act="forward"]');
+        if (b1) b1.onclick = () => { h.status = 'local'; renderHandsAndGroups(); };
+        if (b2) b2.onclick = () => { h.status = 'forwarded'; renderHandsAndGroups(); };
+        hHost.appendChild(card);
+      });
+
+      const gHost = el('groupGrid');
+      gHost.innerHTML = '';
+      state.groups.forEach((g) => {
+        const card = document.createElement('article');
+        card.className = 'group-card' + (g.stuck && !g.helped ? ' stuck' : '');
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:14px;">${g.name}</strong>
+            <span style="font-size:12px;font-weight:800;color:${g.stuck && !g.helped ? '#B45309' : '#0F766E'};">${g.pct}</span>
+          </div>
+          <div class="mini-board">${g.note}</div>
+          <button type="button" class="btn ${g.helped ? 'ok' : g.stuck ? 'warn' : ''}">
+            ${g.helped ? '已巡堂輔導' : g.stuck ? '標記我過去輔導此組' : '查看小組白板'}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (g.stuck) g.helped = !g.helped;
+          else g.note = '已確認進度正常（本班導師已檢視）';
+          renderHandsAndGroups();
+        };
+        gHost.appendChild(card);
+      });
+    }
+
+    function renderSide() {
+      el('tabWhisper').className = 'btn ' + (state.sideTab === 'whisper' ? 'primary' : '');
+      el('tabRoll').className = 'btn ' + (state.sideTab === 'roll' ? 'primary' : '');
+      const present = 24 + state.roll.filter((r) => r.present).length;
+      el('tabRoll').textContent = `本班點名 (${present}/28)`;
+
+      const host = el('sideBody');
+      host.innerHTML = '';
+
+      if (state.sideTab === 'whisper') {
+        const tip = document.createElement('div');
+        tip.style.cssText = 'font-size:12px;color:#B45309;font-weight:700;';
+        tip.textContent = '僅各校老師可見，大屏與學生端永遠看不到。';
+        host.appendChild(tip);
+
+        const quick = document.createElement('div');
+        quick.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+        ['我們班聽不清楚', '請多留 3 分鐘', '第 2 組準備好分享'].forEach((msg) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn';
+          b.textContent = msg;
+          b.onclick = () => { state.whispers.push({ from: '我（陳志明 協同）', text: msg }); renderSide(); };
+          quick.appendChild(b);
+        });
+        host.appendChild(quick);
+
+        state.whispers.forEach((w) => {
+          const card = document.createElement('div');
+          card.className = 'msg-card';
+          card.innerHTML = `<strong>${w.from}</strong><span>${w.text}</span>`;
+          host.appendChild(card);
+        });
+
+        const form = document.createElement('div');
+        form.className = 'whisper-form';
+        form.innerHTML = `
+          <input id="wInput" class="whisper-input" type="text" placeholder="輸入私密耳語給主講老師…" />
+          <button id="wSend" type="button" class="btn primary">傳送</button>
+        `;
+        form.querySelector('#wSend').onclick = () => {
+          const v = form.querySelector('#wInput').value.trim();
+          if (!v) return;
+          state.whispers.push({ from: '我（陳志明 協同）', text: v });
+          renderSide();
+        };
+        host.appendChild(form);
+      } else {
+        const tip = document.createElement('div');
+        tip.style.cssText = 'font-size:12px;color:#475569;';
+        tip.textContent = '點名僅存於花蓮鳳林高中本校，主講與他校絕無權限查看。';
+        host.appendChild(tip);
+
+        state.roll.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'msg-card';
+          row.style.cssText = 'display:flex;flex-direction:row;align-items:center;justify-content:space-between;';
+          row.innerHTML = `
+            <strong>${r.name}</strong>
+            <button type="button" class="btn ${r.present ? 'ok' : 'warn'}">${r.present ? '已到' : '缺席'}</button>
+          `;
+          row.querySelector('button').onclick = () => { r.present = !r.present; renderSide(); };
+          host.appendChild(row);
+        });
+      }
+    }
+
+    el('requestSpeakBtn').onclick = () => {
+      if (state.micMode === 'speaking') {
+        state.micMode = 'muted';
+      } else if (state.micMode === 'requested') {
+        state.micMode = 'muted';
+      } else {
+        state.micMode = 'requested';
+      }
+      renderTopControls();
+    };
+
+    el('emergencyMicBtn').onclick = () => {
+      const card = el('modalCard');
+      card.innerHTML = `
+        <h3 style="margin:0;">確認要緊急插話嗎？</h3>
+        <p style="margin:0;color:#475569;font-size:14px;">確認後會立即靜音主講與其餘班級、把全場麥克風切換給花蓮鳳林一年忠班；若非突發狀況，建議改用「申請本班發言」。</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn" id="mEmgCancel">取消</button>
+          <button type="button" class="btn warn" id="mEmgConfirm">確認緊急插話</button>
+        </div>
+      `;
+      card.querySelector('#mEmgCancel').onclick = () => el('modalBackdrop').classList.remove('open');
+      card.querySelector('#mEmgConfirm').onclick = () => {
+        state.micMode = 'speaking';
+        el('modalBackdrop').classList.remove('open');
+        renderTopControls();
+      };
+      el('modalBackdrop').classList.add('open');
+    };
+
+    el('simLeadGrantBtn').onclick = () => {
+      state.micMode = state.micMode === 'speaking' ? 'muted' : 'speaking';
+      renderTopControls();
+    };
+    el('practiceBtn').onclick = () => { state.localPractice = !state.localPractice; renderTopControls(); };
+    el('resumeBtn').onclick = () => { state.localPractice = false; renderTopControls(); };
+    el('lockClassBtn').onclick = () => { state.studentsLocked = !state.studentsLocked; renderTopControls(); };
+    el('tabWhisper').onclick = () => { state.sideTab = 'whisper'; renderSide(); };
+    el('tabRoll').onclick = () => { state.sideTab = 'roll'; renderSide(); };
+
+    document.querySelectorAll('.mobile-pane-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const pane = btn.dataset.mpane;
+        el('coSplit').dataset.mobilePane = pane;
+        document.querySelectorAll('.mobile-pane-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mpane === pane);
+        });
+      };
+    });
+
+    el('backBtn').onclick = () => {
+      const card = el('modalCard');
+      card.innerHTML = `<h3 style="margin:0;">返回教師工作台</h3><button type="button" class="btn primary" id="mOk">知道了</button>`;
+      card.querySelector('#mOk').onclick = () => el('modalBackdrop').classList.remove('open');
+      el('modalBackdrop').classList.add('open');
+    };
+
+    el('leaveLocalBtn').onclick = () => {
+      const card = el('modalCard');
+      card.innerHTML = `
+        <h3 style="margin:0;">僅本班退出本次聯網嗎？</h3>
+        <p style="margin:0;color:#475569;font-size:14px;">只有花蓮鳳林高中一年忠班會退出聯網回到本班空間；其他三班繼續上課不受影響。</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn" id="mCancel">繼續共學</button>
+          <button type="button" class="btn danger" id="mLeave">確認本班退出</button>
+        </div>
+      `;
+      card.querySelector('#mCancel').onclick = () => el('modalBackdrop').classList.remove('open');
+      card.querySelector('#mLeave').onclick = () => {
+        card.innerHTML = `<h3 style="margin:0;">本班已回到獨立課堂</h3><button type="button" class="btn primary" id="mDone">關閉</button>`;
+        card.querySelector('#mDone').onclick = () => el('modalBackdrop').classList.remove('open');
+      };
+      el('modalBackdrop').classList.add('open');
+    };
+
+    renderTopControls();
+    renderHandsAndGroups();
+    renderSide();
+  </script>
+</body>
+</html>

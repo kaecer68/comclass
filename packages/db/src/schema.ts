@@ -9,6 +9,7 @@ import {
   time,
   primaryKey,
   text,
+  varchar,
   timestamp,
   uniqueIndex,
   uuid,
@@ -290,6 +291,8 @@ export const sessionParticipants = pgTable(
       .$type<'lead' | 'co_teacher' | 'projector' | 'student' | 'field' | 'observer'>()
       .notNull(),
     groupId: uuid('group_id'),
+    classGroupId: uuid('class_group_id'),
+    memberOrgId: uuid('member_org_id'),
     inPhysicalRoom: boolean('in_physical_room').notNull().default(false),
     isGuest: boolean('is_guest').notNull().default(false),
     speakingAllowed: boolean('speaking_allowed').notNull().default(false),
@@ -1576,6 +1579,100 @@ export const errorNotebookPrintExports = pgTable(
     index('error_notebook_print_exports_org_student_idx').on(
       table.orgId,
       table.studentId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const sessionClassGroups = pgTable(
+  'session_class_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    memberOrgId: uuid('member_org_id').notNull(),
+    courseId: uuid('course_id').references(() => courses.id, { onDelete: 'set null' }),
+    classLabel: text('class_label').notNull(),
+    scope: text('scope').$type<'same_school' | 'cross_school'>().notNull(),
+    roleInBridge: text('role_in_bridge')
+      .$type<'origin_host' | 'co_class'>()
+      .notNull()
+      .default('co_class'),
+    isCurrentLead: boolean('is_current_lead').notNull().default(false),
+    localPracticePaused: boolean('local_practice_paused').notNull().default(false),
+    studentsLocked: boolean('students_locked').notNull().default(false),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp('left_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('session_class_groups_org_session_idx').on(
+      table.orgId,
+      table.sessionId,
+      table.joinedAt,
+    ),
+    uniqueIndex('uq_bridge_single_lead')
+      .on(table.sessionId)
+      .where(sql`is_current_lead = true`),
+  ],
+);
+
+export const sessionBridgeInvites = pgTable(
+  'session_bridge_invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    inviteCode: varchar('invite_code', { length: 12 }).notNull().unique(),
+    allowedScope: text('allowed_scope')
+      .$type<'same_school' | 'cross_school' | 'both'>()
+      .notNull()
+      .default('both'),
+    maxClasses: integer('max_classes').notNull().default(6),
+    createdBy: uuid('created_by').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('session_bridge_invites_org_session_idx').on(
+      table.orgId,
+      table.sessionId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const sessionTeacherWhispers = pgTable(
+  'session_teacher_whispers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    senderUserId: uuid('sender_user_id').notNull(),
+    senderClassGroupId: uuid('sender_class_group_id').references(() => sessionClassGroups.id, {
+      onDelete: 'set null',
+    }),
+    senderLabel: text('sender_label').notNull(),
+    message: text('message').notNull(),
+    isQuickAlert: boolean('is_quick_alert').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('session_teacher_whispers_org_session_idx').on(
+      table.orgId,
+      table.sessionId,
       table.createdAt,
     ),
   ],
