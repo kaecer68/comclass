@@ -4,6 +4,12 @@ const databaseUrl =
   process.env.TEST_DATABASE_URL ??
   'postgres://comclass_app:comclass_app@127.0.0.1:5432/comclass_test';
 
+const hubDatabaseUrl =
+  process.env.HUB_TEST_DATABASE_URL ??
+  'postgres://comclass_hub_app:comclass_hub_app@127.0.0.1:5432/comclass_hub_test';
+const hubBridgeSecret = 'hub-bridge-hmac-secret-at-least-32-chars-1234';
+const hubJwtSecret = 'hub-jwt-secret-at-least-32-chars-1234';
+
 const backendEnv = {
   NODE_ENV: 'test',
   DATABASE_URL: databaseUrl,
@@ -17,6 +23,17 @@ const backendEnv = {
   CORS_ORIGIN: 'http://127.0.0.1:5173',
   PORT: '3001',
   REALTIME_PORT: '3002',
+  HUB_API_URL: 'http://127.0.0.1:3005',
+  HUB_BRIDGE_HMAC_SECRET: hubBridgeSecret,
+};
+
+const hubBackendEnv = {
+  ...backendEnv,
+  PORT: '3005',
+  HUB_DATABASE_URL: hubDatabaseUrl,
+  HUB_JWT_SECRET: hubJwtSecret,
+  HUB_BRIDGE_HMAC_SECRET: hubBridgeSecret,
+  HUB_S3_BUCKET: 'comclass-hub',
 };
 
 export default defineConfig({
@@ -57,6 +74,13 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
       env: backendEnv,
+    },
+    {
+      command: 'pnpm --filter @comclass/hub-api build && pnpm --filter @comclass/hub-api start',
+      url: 'http://127.0.0.1:3005/healthz',
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: hubBackendEnv,
     },
     {
       command:

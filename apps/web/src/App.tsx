@@ -15,6 +15,24 @@ const LeadConsolePage = lazy(() =>
 const BridgeJoinPage = lazy(() =>
   import('./pages/BridgeJoinPage.js').then((m) => ({ default: m.BridgeJoinPage })),
 );
+const HubExplorePage = lazy(() =>
+  import('./pages/hub/HubExplorePage.js').then((m) => ({ default: m.HubExplorePage })),
+);
+const HubDetailPage = lazy(() =>
+  import('./pages/hub/HubDetailPage.js').then((m) => ({ default: m.HubDetailPage })),
+);
+const HubCreatePage = lazy(() =>
+  import('./pages/hub/HubCreatePage.js').then((m) => ({ default: m.HubCreatePage })),
+);
+const HubBagPage = lazy(() =>
+  import('./pages/hub/HubBagPage.js').then((m) => ({ default: m.HubBagPage })),
+);
+const HubAlliancePage = lazy(() =>
+  import('./pages/hub/HubAlliancePage.js').then((m) => ({ default: m.HubAlliancePage })),
+);
+const HubAdminPage = lazy(() =>
+  import('./pages/hub/HubAdminPage.js').then((m) => ({ default: m.HubAdminPage })),
+);
 const ProjectorPage = lazy(() =>
   import('./pages/ProjectorPage.js').then((m) => ({ default: m.ProjectorPage })),
 );
@@ -151,6 +169,12 @@ function ImpactVerifyPageRoute() {
   return <ImpactVerifyPage id={id ?? ''} />;
 }
 
+function RootLandingRoute() {
+  const isLearnHost =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('learn.');
+  return isLearnHost ? <HubExplorePage /> : <LandingPage />;
+}
+
 function RouteFallback() {
   return (
     <main
@@ -169,8 +193,14 @@ export function App() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
         <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<RootLandingRoute />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/hub" element={<HubExplorePage />} />
+        <Route path="/hub/resources/:id" element={<HubDetailPage />} />
+        <Route path="/hub/create" element={<HubCreatePage />} />
+        <Route path="/hub/bag" element={<HubBagPage />} />
+        <Route path="/hub/alliance" element={<HubAlliancePage />} />
+        <Route path="/hub/admin" element={<HubAdminPage />} />
 
         <Route
           path="/school"

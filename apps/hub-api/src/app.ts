@@ -1549,7 +1549,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       `共備成員：${coAuthors.length ? coAuthors.join('、') : '未填'}`,
       `公開觀議課場次：${linkedObservationCount}`,
       '',
-      '| 資源 | 學科 | 學段 | 授權 | 觀議課場次 |',
+      '| 資源 | 學科 | 學段 | 授權 | 公開觀課場次 |',
       '|---|---|---|---|---|',
       ...resources.map(
         (item) =>

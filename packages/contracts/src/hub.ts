@@ -242,6 +242,7 @@ export const HubReviewCreateSchema = z.object({
   classroomNote: z.string().max(2000).default(''),
   verifiedAdopted: z.boolean().default(false),
 });
+export type HubReviewCreateInput = z.infer<typeof HubReviewCreateSchema>;
 
 export const HubBookmarkUpsertSchema = z.object({
   resourceId: z.string().uuid(),
@@ -259,6 +260,7 @@ export const HubCollectionCreateSchema = z.object({
   countyCode: z.string().nullable().optional(),
 });
 export const HubCollectionUpdateSchema = HubCollectionCreateSchema.partial();
+export type HubCollectionCreateInput = z.infer<typeof HubCollectionCreateSchema>;
 
 export const HubCollectionItemSchema = z.object({
   resourceId: z.string().uuid(),
@@ -304,6 +306,8 @@ export const HubAuthLoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
+export type HubAuthRegisterInput = z.infer<typeof HubAuthRegisterSchema>;
+export type HubAuthLoginInput = z.infer<typeof HubAuthLoginSchema>;
 
 export const HubBridgePublishSchema = z.object({
   lessonId: z.string().uuid().optional(),
