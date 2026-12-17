@@ -25,6 +25,7 @@ import {
   type MediaView,
 } from './media-layout.js';
 import type { MediaDeviceInventory, MediaDeviceKind } from './media-devices.js';
+import type { MediaConnectionState } from './media-participant.js';
 
 /** 學生端的發言狀態。 */
 export type SpeakingState = 'none' | 'requested' | 'granted';
@@ -63,6 +64,16 @@ export interface MediaControlBarProps {
   onOpenRecording?: () => void;
   /** 控制列高度變化時回報（浮動小窗要避開控制列）。 */
   onHeightChange?: (height: number) => void;
+  /** 目前連線狀態；中斷時顯示一鍵重連。 */
+  connection?: MediaConnectionState;
+  /** 目前降級模式；audio_priority 時顯示單行降級提示。 */
+  degradeMode?: 'normal' | 'audio_priority';
+  /** 手動恢復完整視訊。 */
+  onRestoreFullVideo?: () => void;
+  /** 一鍵重新連線。 */
+  onReconnect?: () => void | Promise<void>;
+  /** 重連中：避免重複點擊。 */
+  reconnecting?: boolean;
 }
 
 /**
@@ -90,6 +101,11 @@ export function MediaControlBar({
   recording = null,
   onOpenRecording,
   onHeightChange,
+  connection,
+  degradeMode = 'normal',
+  onRestoreFullVideo,
+  onReconnect,
+  reconnecting = false,
 }: MediaControlBarProps) {
   const [devicesOpen, setDevicesOpen] = useState(false);
   const elapsed = useElapsedSeconds(recording?.active ? recording.startedAt : null);
@@ -121,6 +137,40 @@ export function MediaControlBar({
         ref={barRef}
         className="pointer-events-auto mx-auto flex max-w-[1400px] flex-col gap-2 rounded-2xl border border-border-subtle bg-surface-glass p-2 backdrop-blur-[20px]"
       >
+        {degradeMode === 'audio_priority' && onRestoreFullVideo ? (
+          <div
+            role="status"
+            className="flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden rounded-xl border border-accent-warn/30 bg-accent-warn-soft px-3 py-2"
+          >
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
+              網路不穩，已暫停同學視訊，先保留聲音與螢幕分享。
+            </span>
+            <Button
+              variant="secondary"
+              className="min-h-12 shrink-0"
+              onClick={onRestoreFullVideo}
+            >
+              恢復完整視訊
+            </Button>
+          </div>
+        ) : null}
+        {connection === 'disconnected' && onReconnect ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-danger/30 bg-surface-panel px-3 py-2"
+          >
+            <span className="text-sm font-semibold text-text-primary">
+              網路中斷，課堂內容已保留。
+            </span>
+            <Button
+              className="min-h-12 shrink-0"
+              disabled={reconnecting}
+              onClick={() => void onReconnect()}
+            >
+              {reconnecting ? '重新連線中…' : '重新連線'}
+            </Button>
+          </div>
+        ) : null}
         {devicesOpen ? (
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="grid gap-1 text-sm font-semibold">

@@ -1,4 +1,4 @@
-import { Room, RoomEvent, Track } from 'livekit-client';
+import { Room, RoomEvent, Track, VideoPresets } from 'livekit-client';
 import { teacherMediaPresence } from '../../components/media-room-status.js';
 import {
   EMPTY_DEVICE_INVENTORY,
@@ -19,6 +19,11 @@ import type {
   MediaTransportSnapshot,
 } from './types.js';
 
+/** 連續 poor／lost 多久後自動切到語音優先。 */
+export const DEGRADE_AFTER_MS = 5_000;
+/** 連續 good／excellent 多久後自動恢復完整視訊。 */
+export const RECOVER_AFTER_MS = 10_000;
+
 interface TrackBundle {
   camera?: AttachableTrack;
   screen?: AttachableTrack;
@@ -34,6 +39,11 @@ interface ParticipantLike {
   isMicrophoneEnabled?: boolean;
   isCameraEnabled?: boolean;
   isScreenShareEnabled?: boolean;
+}
+
+interface PausablePublication {
+  source?: string;
+  setSubscribed?: (subscribed: boolean) => void;
 }
 
 function identityOf(participant: ParticipantLike | undefined): string {
@@ -63,6 +73,15 @@ function mapConnectionState(state: string): MediaConnectionState {
   return 'disconnected';
 }
 
+function mapConnectionQuality(quality: unknown): MediaQualityLevel {
+  const value = String(quality);
+  if (value === 'excellent') return 'excellent';
+  if (value === 'good') return 'good';
+  if (value === 'poor') return 'poor';
+  if (value === 'lost') return 'lost';
+  return 'unknown';
+}
+
 function qualityForConnection(connection: MediaConnectionState): MediaQualityLevel {
   if (connection === 'connected') return 'good';
   if (connection === 'reconnecting') return 'poor';
@@ -86,6 +105,34 @@ function deviceLabel(kind: MediaDeviceKind): string {
   return '喇叭';
 }
 
+function iterableValues<T>(collection: unknown): T[] {
+  if (!collection) return [];
+  if (collection instanceof Map) return [...collection.values()] as T[];
+  if (Array.isArray(collection)) return collection as T[];
+  const iterable = collection as { [Symbol.iterator]?: unknown };
+  if (typeof iterable[Symbol.iterator] === 'function') {
+    return [...(collection as Iterable<T>)];
+  }
+  return [];
+}
+
+function publicationsOf(participant: unknown): PausablePublication[] {
+  const view = participant as {
+    trackPublications?: unknown;
+    videoTrackPublications?: unknown;
+  };
+  const seen = new Set<PausablePublication>();
+  const result: PausablePublication[] = [];
+  for (const collection of [view.trackPublications, view.videoTrackPublications]) {
+    for (const publication of iterableValues<PausablePublication>(collection)) {
+      if (!publication || seen.has(publication)) continue;
+      seen.add(publication);
+      result.push(publication);
+    }
+  }
+  return result;
+}
+
 /**
  * LiveKit 媒體傳輸適配器。
  *
@@ -94,6 +141,11 @@ function deviceLabel(kind: MediaDeviceKind): string {
  */
 export class LiveKitMediaAdapter implements ClassroomMediaPort {
   private room: Room | null = null;
+  private lastJoinOptions: MediaJoinOptions | null = null;
+  private manualDegradeLock = false;
+  private degradeTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoverTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly pausedCameraPublications = new Set<PausablePublication>();
   private readonly tracks = new Map<string, TrackBundle>();
   private readonly listeners = new Set<(snapshot: MediaTransportSnapshot) => void>();
   private state: MediaTransportSnapshot = {
@@ -109,6 +161,8 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     activeDevices: {},
     quality: 'unknown',
     degradeMode: 'normal',
+    receiveVideo: true,
+    turnTlsEnabled: false,
     error: null,
     screenShareSupported: supportsScreenShare(),
   };
@@ -139,13 +193,39 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     for (const listener of this.listeners) listener(snapshot);
   }
 
+  private createRoom(options: MediaJoinOptions): Room {
+    const relayOnly = options.fallbackTransports?.includes('relay_only') ?? false;
+    return new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      audioCaptureDefaults: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      publishDefaults: {
+        red: true,
+        dtx: true,
+        simulcast: true,
+        videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360, VideoPresets.h720],
+        screenShareSimulcastLayers: [VideoPresets.h720, VideoPresets.h1080],
+      },
+      ...(relayOnly ? { rtcConfig: { iceTransportPolicy: 'relay' } } : {}),
+    });
+  }
+
   async connect(options: MediaJoinOptions): Promise<void> {
+    const wasJoined = this.state.stage === 'joined';
+    this.lastJoinOptions = { ...options };
     this.setError(null);
     this.state.degradeMode = options.degradeMode ?? this.state.degradeMode;
+    this.state.receiveVideo = options.receiveVideo ?? true;
+    this.state.turnTlsEnabled = options.turnTlsEnabled ?? false;
     this.state.connection = 'connecting';
     this.state.quality = 'unknown';
+    this.clearQualityTimers();
     this.emit();
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    const room = this.createRoom(options);
     this.room = room;
     this.wireRoom(room);
     try {
@@ -157,15 +237,14 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
       this.tracks.clear();
       this.syncParticipants();
       this.syncTeacherPresence();
+      this.applyRemoteVideoPolicy();
       this.emit();
       if (options.canPublish) {
         await room.localParticipant.setMicrophoneEnabled(options.micEnabled ?? false);
         await room.localParticipant.setCameraEnabled(options.cameraEnabled ?? true);
       }
       if (options.cameraDeviceId) await this.applyJoinDevice('camera', options.cameraDeviceId);
-      if (options.microphoneDeviceId) {
-        await this.applyJoinDevice('microphone', options.microphoneDeviceId);
-      }
+      if (options.microphoneDeviceId) await this.applyJoinDevice('microphone', options.microphoneDeviceId);
       if (options.speakerDeviceId) await this.applyJoinDevice('speaker', options.speakerDeviceId);
       this.state.activeDevices = {
         cameraId: options.cameraDeviceId,
@@ -178,17 +257,46 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
       this.setError(errorMessage(cause));
       const failedRoom = this.room;
       this.room = null;
+      this.clearQualityTimers();
+      this.pausedCameraPublications.clear();
       failedRoom?.disconnect();
-      this.resetRoomState();
-      this.emit();
+      if (wasJoined) {
+        this.state.connection = 'disconnected';
+        this.state.quality = 'lost';
+        this.state.participants = [];
+        this.state.teacherPresence = 'absent';
+        this.emit();
+      } else {
+        this.lastJoinOptions = null;
+        this.resetRoomState();
+        this.emit();
+      }
       throw cause;
     }
+  }
+
+  async reconnect(overrides?: Partial<MediaJoinOptions>): Promise<void> {
+    const base = this.lastJoinOptions;
+    if (!base) throw new Error('尚未加入視訊，無法重新連線');
+    const merged: MediaJoinOptions = { ...base };
+    if (overrides) {
+      for (const [key, value] of Object.entries(overrides)) {
+        if (value !== undefined) {
+          (merged as unknown as Record<string, unknown>)[key] = value;
+        }
+      }
+    }
+    await this.connect(merged);
   }
 
   disconnect(): void {
     const room = this.room;
     this.room = null;
     this.tracks.clear();
+    this.clearQualityTimers();
+    this.pausedCameraPublications.clear();
+    this.lastJoinOptions = null;
+    this.manualDegradeLock = false;
     if (room) room.disconnect();
     this.resetRoomState();
     this.emit();
@@ -267,7 +375,117 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
   }
 
   setDegradeMode(mode: MediaDegradeMode): void {
+    this.manualDegradeLock = mode === 'audio_priority';
+    this.clearQualityTimers();
+    this.applyDegradeMode(mode);
+    this.emit();
+  }
+
+  private clearDegradeTimer(): void {
+    if (this.degradeTimer) {
+      clearTimeout(this.degradeTimer);
+      this.degradeTimer = null;
+    }
+  }
+
+  private clearRecoverTimer(): void {
+    if (this.recoverTimer) {
+      clearTimeout(this.recoverTimer);
+      this.recoverTimer = null;
+    }
+  }
+
+  private clearQualityTimers(): void {
+    this.clearDegradeTimer();
+    this.clearRecoverTimer();
+  }
+
+  private suspendRemoteCameras(): void {
+    const room = this.room;
+    if (!room) return;
+    for (const participant of room.remoteParticipants.values()) {
+      for (const publication of publicationsOf(participant)) {
+        if (publication.source !== Track.Source.Camera) continue;
+        if (typeof publication.setSubscribed !== 'function') continue;
+        publication.setSubscribed(false);
+        this.pausedCameraPublications.add(publication);
+      }
+    }
+  }
+
+  private resumeRemoteCameras(): void {
+    for (const publication of this.pausedCameraPublications) {
+      publication.setSubscribed?.(true);
+    }
+    this.pausedCameraPublications.clear();
+  }
+
+  private applyRemoteVideoPolicy(): void {
+    if (this.state.degradeMode === 'audio_priority' || !this.state.receiveVideo) {
+      this.suspendRemoteCameras();
+    } else {
+      this.resumeRemoteCameras();
+    }
+  }
+
+  private applyDegradeMode(mode: MediaDegradeMode): void {
     this.state.degradeMode = mode;
+    this.applyRemoteVideoPolicy();
+  }
+
+  private handleConnectionQuality(quality: unknown, participant?: unknown): void {
+    const room = this.room;
+    if (!room) return;
+    const localIdentity = identityOf(room.localParticipant as unknown as ParticipantLike);
+    const participantIdentity = identityOf(participant as ParticipantLike | undefined);
+    if (
+      participant &&
+      participant !== room.localParticipant &&
+      participantIdentity &&
+      localIdentity &&
+      participantIdentity !== localIdentity
+    ) {
+      return;
+    }
+    const next = mapConnectionQuality(quality);
+    this.state.quality = next;
+    if (next === 'poor' || next === 'lost') {
+      this.clearRecoverTimer();
+      if (this.state.degradeMode === 'normal' && !this.manualDegradeLock && !this.degradeTimer) {
+        this.degradeTimer = setTimeout(() => {
+          this.degradeTimer = null;
+          if (
+            this.state.degradeMode === 'normal' &&
+            !this.manualDegradeLock &&
+            (this.state.quality === 'poor' || this.state.quality === 'lost')
+          ) {
+            this.applyDegradeMode('audio_priority');
+            this.emit();
+          }
+        }, DEGRADE_AFTER_MS);
+      }
+    } else if (next === 'good' || next === 'excellent') {
+      this.clearDegradeTimer();
+      if (
+        this.state.degradeMode === 'audio_priority' &&
+        !this.manualDegradeLock &&
+        !this.recoverTimer
+      ) {
+        this.recoverTimer = setTimeout(() => {
+          this.recoverTimer = null;
+          if (
+            this.state.degradeMode === 'audio_priority' &&
+            !this.manualDegradeLock &&
+            (this.state.quality === 'good' || this.state.quality === 'excellent')
+          ) {
+            this.applyDegradeMode('normal');
+            this.emit();
+          }
+        }, RECOVER_AFTER_MS);
+      }
+    } else {
+      this.clearQualityTimers();
+    }
     this.emit();
   }
 
@@ -298,6 +516,7 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
       participants: [],
       activeDevices: {},
       quality: 'lost',
+      degradeMode: 'normal',
     };
   }
 
@@ -395,8 +614,18 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
   }
 
   private wireRoom(room: Room): void {
-    room.on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
+    room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       const identity = identityOf(participant as unknown as ParticipantLike);
+      if (
+        track.kind === Track.Kind.Video &&
+        track.source !== Track.Source.ScreenShare &&
+        (this.state.degradeMode === 'audio_priority' || !this.state.receiveVideo)
+      ) {
+        const pausable = publication as unknown as PausablePublication | undefined;
+        pausable?.setSubscribed?.(false);
+        if (pausable) this.pausedCameraPublications.add(pausable);
+        return;
+      }
       const bundle = this.tracks.get(identity) ?? {};
       if (track.kind === Track.Kind.Video) {
         if (track.source === Track.Source.ScreenShare) bundle.screen = track;
@@ -426,6 +655,7 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     room.on(RoomEvent.ParticipantConnected, () => {
       this.syncParticipants();
       this.syncTeacherPresence();
+      this.applyRemoteVideoPolicy();
       this.emit();
     });
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -437,6 +667,11 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     room.on(RoomEvent.ActiveSpeakersChanged, () => this.syncParticipants());
     room.on(RoomEvent.TrackMuted, () => this.syncParticipants());
     room.on(RoomEvent.TrackUnmuted, () => this.syncParticipants());
+    room.on(RoomEvent.TrackPublished, () => {
+      if (this.state.degradeMode === 'audio_priority' || !this.state.receiveVideo) {
+        this.applyRemoteVideoPolicy();
+      }
+    });
     room.on(RoomEvent.ParticipantPermissionsChanged, (_prevPermissions, participant) => {
       if (participant !== room.localParticipant) return;
       void this.applyPublishPermission(Boolean(room.localParticipant.permissions?.canPublish));
@@ -479,17 +714,43 @@ export class LiveKitMediaAdapter implements ClassroomMediaPort {
     room.on(RoomEvent.ConnectionStateChanged, (state) => {
       const next = mapConnectionState(String(state));
       this.state.connection = next;
-      this.state.quality = qualityForConnection(next);
+      this.state.quality =
+        next === 'connected'
+          ? this.state.quality === 'unknown' || this.state.quality === 'lost'
+            ? 'good'
+            : this.state.quality
+          : qualityForConnection(next);
       this.syncParticipants();
       this.emit();
+    });
+    room.on(RoomEvent.Reconnecting, () => {
+      this.state.connection = 'reconnecting';
+      this.state.quality = 'poor';
+      this.syncParticipants();
+      this.emit();
+    });
+    room.on(RoomEvent.Reconnected, () => {
+      this.state.connection = 'connected';
+      this.state.quality = 'good';
+      this.syncParticipants();
+      this.emit();
+    });
+    room.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+      this.handleConnectionQuality(quality, participant);
     });
     room.on(RoomEvent.MediaDevicesChanged, () => {
       void this.refreshDevices();
     });
     room.on(RoomEvent.Disconnected, () => {
+      if (this.room !== room) return;
       this.room = null;
       this.tracks.clear();
-      this.resetRoomState();
+      this.clearQualityTimers();
+      this.pausedCameraPublications.clear();
+      this.state.connection = 'disconnected';
+      this.state.quality = 'lost';
+      this.state.participants = [];
+      this.state.teacherPresence = 'absent';
       this.emit();
     });
   }

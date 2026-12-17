@@ -611,6 +611,7 @@ describe('M7B 錄影、播放與補課後端', () => {
     const teacherBody = teacherToken.json() as { token: string; roomName: string; canPublish: boolean };
     expect(teacherBody.roomName).toBe(`comclass-${f.sessionId}`);
     expect(teacherBody.canPublish).toBe(true);
+    expect(teacherToken.json().turnTlsEnabled).toBe(false);
     const verified = await jwtVerify(
       teacherBody.token,
       new TextEncoder().encode('test-livekit-secret-32-chars-long'),

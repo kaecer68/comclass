@@ -104,6 +104,22 @@ export const EnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional(),
   ),
+  LIVEKIT_TURN_TLS_PORT: z.preprocess(
+    (value) => (value === '' || value === undefined ? '0' : value),
+    z.coerce.number().int().min(0).max(65535),
+  ),
+  LIVEKIT_TURN_EXTERNAL_TLS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  LIVEKIT_TURN_CERT_FILE: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LIVEKIT_TURN_KEY_FILE: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   LIVEKIT_EGRESS_LOCAL_PREFIX: z.string().min(1).default('/out'),
   EGRESS_OUTPUT_DIR: z.string().min(1).optional(),
   STT_BASE_URL: z.preprocess(

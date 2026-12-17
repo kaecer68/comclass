@@ -264,5 +264,7 @@ export const LiveKitTokenSchema = z.object({
   roomName: z.string().min(1),
   canPublish: z.boolean(),
   expiresAt: z.string(),
+  /** 後端是否已設定 TURN over TLS；僅非敏感旗標，供預檢顯示。 */
+  turnTlsEnabled: z.boolean(),
 });
 export type LiveKitToken = z.infer<typeof LiveKitTokenSchema>;

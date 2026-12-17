@@ -23,12 +23,17 @@ export interface ClassroomMediaActions {
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
   changeDevice: (kind: MediaDeviceKind, deviceId: string) => Promise<void>;
+  /** 手動恢復完整視訊（離開語音優先降級）。 */
+  restoreFullVideo: () => void;
+  /** 一鍵重新連線，保留課堂內容與最後一次加入選項。 */
+  reconnect: () => Promise<void>;
 }
 
 interface JoinTicket {
   url: string;
   token: string;
   canPublish: boolean;
+  turnTlsEnabled: boolean;
 }
 
 export interface UseClassroomMediaResult {
@@ -59,6 +64,7 @@ export function useClassroomMedia(input: {
   const [busy, setBusy] = useState(false);
   const [lobbyOpen, setLobbyOpen] = useState(false);
   const [lobbyCanPublish, setLobbyCanPublish] = useState(true);
+  const [ticketTurnTlsEnabled, setTicketTurnTlsEnabled] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,7 +81,12 @@ export function useClassroomMedia(input: {
       throw new Error('請先登入或重新進入課堂。');
     }
     const issued = await apiClient.getLiveKitToken(sessionId, token, sessionToken);
-    return { url: issued.url, token: issued.token, canPublish: issued.canPublish };
+    return {
+      url: issued.url,
+      token: issued.token,
+      canPublish: issued.canPublish,
+      turnTlsEnabled: Boolean(issued.turnTlsEnabled),
+    };
   }, [sessionId, sessionToken]);
 
   const openLobby = useCallback(async () => {
@@ -85,6 +96,7 @@ export function useClassroomMedia(input: {
       const ticket = await requestToken();
       ticketRef.current = ticket;
       setLobbyCanPublish(ticket.canPublish);
+      setTicketTurnTlsEnabled(ticket.turnTlsEnabled);
       setLobbyOpen(true);
     } catch (cause) {
       setLocalError(getErrorMessage(cause));
@@ -101,10 +113,12 @@ export function useClassroomMedia(input: {
       try {
         const ticket = ticketRef.current ?? (await requestToken());
         ticketRef.current = ticket;
+        setTicketTurnTlsEnabled(ticket.turnTlsEnabled);
         await adapter.connect({
           url: ticket.url,
           token: ticket.token,
           canPublish: ticket.canPublish,
+          turnTlsEnabled: ticket.turnTlsEnabled,
           micEnabled: options?.micEnabled,
           cameraEnabled: options?.cameraEnabled,
           cameraDeviceId: options?.cameraDeviceId,
@@ -130,6 +144,7 @@ export function useClassroomMedia(input: {
   const leave = useCallback(() => {
     adapter.disconnect();
     ticketRef.current = null;
+    setTicketTurnTlsEnabled(false);
     setLobbyOpen(false);
   }, [adapter]);
 
@@ -155,6 +170,39 @@ export function useClassroomMedia(input: {
     [adapter],
   );
 
+  const restoreFullVideo = useCallback(() => {
+    adapter.setDegradeMode('normal');
+  }, [adapter]);
+
+  const reconnect = useCallback(async () => {
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const ticket = await requestToken();
+      ticketRef.current = ticket;
+      setTicketTurnTlsEnabled(ticket.turnTlsEnabled);
+      const current = adapter.getSnapshot();
+      await adapter.reconnect({
+        url: ticket.url,
+        token: ticket.token,
+        canPublish: ticket.canPublish,
+        turnTlsEnabled: ticket.turnTlsEnabled,
+        micEnabled: current.micEnabled,
+        cameraEnabled: current.cameraEnabled,
+        cameraDeviceId: current.activeDevices.cameraId,
+        microphoneDeviceId: current.activeDevices.microphoneId,
+        speakerDeviceId: current.activeDevices.speakerId,
+        degradeMode: current.degradeMode,
+        receiveVideo: current.receiveVideo,
+      });
+    } catch (cause) {
+      setLocalError(getErrorMessage(cause));
+      throw cause;
+    } finally {
+      setBusy(false);
+    }
+  }, [adapter, requestToken]);
+
   useEffect(() => {
     if (sessionStatus !== 'ended') return;
     adapter.disconnect();
@@ -172,19 +220,33 @@ export function useClassroomMedia(input: {
       toggleCamera,
       toggleScreenShare,
       changeDevice,
+      restoreFullVideo,
+      reconnect,
     }),
-    [openLobby, join, cancelLobby, leave, toggleMic, toggleCamera, toggleScreenShare, changeDevice],
+    [
+      openLobby,
+      join,
+      cancelLobby,
+      leave,
+      toggleMic,
+      toggleCamera,
+      toggleScreenShare,
+      changeDevice,
+      restoreFullVideo,
+      reconnect,
+    ],
   );
 
   const status = useMemo<ClassroomMediaStatus>(
     () => ({
       ...snapshot,
+      turnTlsEnabled: snapshot.turnTlsEnabled || ticketTurnTlsEnabled,
       error: localError ?? snapshot.error,
       busy,
       lobbyOpen,
       lobbyCanPublish,
     }),
-    [snapshot, localError, busy, lobbyOpen, lobbyCanPublish],
+    [snapshot, ticketTurnTlsEnabled, localError, busy, lobbyOpen, lobbyCanPublish],
   );
 
   return {

@@ -34,12 +34,16 @@ export interface MediaJoinOptions {
   cameraDeviceId?: string;
   microphoneDeviceId?: string;
   speakerDeviceId?: string;
-  /** Wave 2 預留：降級模式。 */
+  /** 降級模式；normal 為預設，audio_priority 會暫停遠端攝影機但保留麥克風與螢幕分享。 */
   degradeMode?: MediaDegradeMode;
-  /** Wave 2 預留：允許的備援傳輸順序（例如 sfu、relay、p2p）。 */
+  /** 允許的備援傳輸順序；包含 relay_only 時只走 TURN 中繼。 */
   fallbackTransports?: readonly string[];
-  /** Wave 2 預留：最大重連次數。 */
+  /** 最大重連次數（預留給傳輸層重連預算）。 */
   reconnectAttempts?: number;
+  /** 是否接收遠端攝影機視訊；預設 true，實體教室學生可設 false。 */
+  receiveVideo?: boolean;
+  /** 後端 token 端點回報的 TURN/TLS 狀態，僅供預檢顯示。 */
+  turnTlsEnabled?: boolean;
 }
 
 /** 媒體傳輸層對 UI 提供的不可變狀態快照。 */
@@ -60,6 +64,10 @@ export interface MediaTransportSnapshot {
   };
   quality: MediaQualityLevel;
   degradeMode: MediaDegradeMode;
+  /** 是否接收遠端攝影機視訊。 */
+  receiveVideo: boolean;
+  /** 後端是否回報已設定 TURN over TLS。 */
+  turnTlsEnabled: boolean;
   error: string | null;
   screenShareSupported: boolean;
 }
@@ -74,6 +82,8 @@ export interface ClassroomMediaPort {
   switchDevice(kind: MediaDeviceKind, deviceId: string): Promise<void>;
   refreshDevices(): Promise<void>;
   setDegradeMode(mode: MediaDegradeMode): void;
+  /** 重新連線；保留最後一次加入選項與 joined 狀態，可帶入最新覆寫欄位。 */
+  reconnect(overrides?: Partial<MediaJoinOptions>): Promise<void>;
   getSnapshot(): MediaTransportSnapshot;
   subscribe(listener: (snapshot: MediaTransportSnapshot) => void): () => void;
   dispose(): void;

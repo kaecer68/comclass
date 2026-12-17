@@ -309,6 +309,7 @@ export function registerVideoRoutes(
           roomName,
           canPublish,
           expiresAt: issued.expiresAt,
+          turnTlsEnabled: Boolean(deps.livekit!.turnTlsEnabled),
         });
       },
     );

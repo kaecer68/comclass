@@ -15,6 +15,7 @@ import { PreJoinLobby, type PreJoinOptions } from './media/PreJoinLobby.js';
 import type { MediaDeviceKind } from './media/media-devices.js';
 import type { MediaLayout, MediaView } from './media/media-layout.js';
 import { MEDIA_CONNECTION_LABELS } from './media/media-participant.js';
+import { preflightStatusClass, type PreflightStatus } from '../lib/media-transport/network-preflight.js';
 
 /** 視訊狀態：未加入 → 已加入（版面切換不會改變這個狀態）。 */
 export type MediaStage = 'idle' | 'joined';
@@ -179,6 +180,18 @@ export function MediaRoomPanel({
     }
   }
 
+  async function handleReconnect() {
+    try {
+      await actions.reconnect();
+    } catch (cause) {
+      toast.show({
+        title: '無法重新連線',
+        description: getErrorMessage(cause),
+        variant: 'error',
+      });
+    }
+  }
+
   useEffect(() => {
     if (!controlsRef) return;
     controlsRef.current = {
@@ -198,6 +211,23 @@ export function MediaRoomPanel({
     : speakingRequested
       ? 'requested'
       : 'none';
+  const healthStatus: PreflightStatus =
+    status.connection === 'disconnected'
+      ? 'bad'
+      : status.connection === 'reconnecting' ||
+          status.quality === 'poor' ||
+          status.quality === 'lost' ||
+          status.quality === 'unknown'
+        ? 'warn'
+        : 'good';
+  const healthLabel =
+    healthStatus === 'bad'
+      ? '連線中斷'
+      : healthStatus === 'warn'
+        ? status.connection === 'reconnecting'
+          ? '重新連線中'
+          : '網路不穩'
+        : '連線良好';
 
   if (sessionStatus === 'ended') {
     return (
@@ -222,9 +252,21 @@ export function MediaRoomPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold">課堂視訊</h2>
             {stage === 'joined' ? (
-              <span className="rounded-full bg-surface-panel px-2 py-1 text-xs font-semibold text-text-secondary">
-                {MEDIA_CONNECTION_LABELS[status.connection]}
-              </span>
+              <>
+                <span className="rounded-full bg-surface-panel px-2 py-1 text-xs font-semibold text-text-secondary">
+                  {MEDIA_CONNECTION_LABELS[status.connection]}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full bg-surface-panel px-2 py-1 text-xs font-semibold text-text-secondary"
+                  aria-label={`網路狀態：${healthLabel}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${preflightStatusClass(healthStatus)}`}
+                  />
+                  {healthLabel}
+                </span>
+              </>
             ) : null}
           </div>
           {status.lobbyOpen ? null : (
@@ -252,11 +294,46 @@ export function MediaRoomPanel({
           onCancel={actions.cancelLobby}
           onJoin={(options) => void handleJoin(options)}
           joining={status.busy}
+          turnTlsEnabled={status.turnTlsEnabled}
         />
       ) : null}
 
       {stage === 'joined' ? (
         <>
+          {hideControlBar && status.degradeMode === 'audio_priority' ? (
+            <div
+              role="status"
+              className="flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden rounded-xl border border-accent-warn/30 bg-accent-warn-soft px-3 py-2"
+            >
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
+                網路不穩，已暫停同學視訊，先保留聲音與螢幕分享。
+              </span>
+              <Button
+                variant="secondary"
+                className="min-h-12 shrink-0"
+                onClick={actions.restoreFullVideo}
+              >
+                恢復完整視訊
+              </Button>
+            </div>
+          ) : null}
+          {hideControlBar && status.connection === 'disconnected' ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-danger/30 bg-surface-panel px-3 py-2"
+            >
+              <span className="text-sm font-semibold text-text-primary">
+                網路中斷，課堂內容已保留。
+              </span>
+              <Button
+                className="min-h-12 shrink-0"
+                disabled={status.busy}
+                onClick={() => void handleReconnect()}
+              >
+                {status.busy ? '重新連線中…' : '重新連線'}
+              </Button>
+            </div>
+          ) : null}
           <MediaStage
             layout={layout}
             view={view}
@@ -288,6 +365,11 @@ export function MediaRoomPanel({
               recording={recording}
               onOpenRecording={onOpenRecording}
               onHeightChange={setControlBarHeight}
+              connection={status.connection}
+              degradeMode={status.degradeMode}
+              onRestoreFullVideo={actions.restoreFullVideo}
+              onReconnect={handleReconnect}
+              reconnecting={status.busy}
             />
           )}
         </>

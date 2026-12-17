@@ -109,6 +109,30 @@ Set `MEDIA_REQUIRE_REVIEW=true` to keep processed assets in `moderation_status=p
 
 Teachers can set `retention_policy` through `POST /api/v1/media/:id/retention`: `standard` (30 days), `extended` (365 days), or `legal_hold` (no automatic expiry and explicit deletion is blocked until the policy changes).
 
+## TURN over TLS 與校園網路
+
+LiveKit 的內建 TURN 可用 TURN over TLS 穿透只開放 443/TCP 的校園網路。相關環境變數：
+
+```bash
+LIVEKIT_TURN_DOMAIN=turn.example.com
+LIVEKIT_TURN_TLS_PORT=5349
+LIVEKIT_TURN_TLS_HOST_PORT=5349
+LIVEKIT_TURN_EXTERNAL_TLS=true
+LIVEKIT_TURN_CERT_FILE=/etc/livekit/certs/turn.crt
+LIVEKIT_TURN_KEY_FILE=/etc/livekit/certs/turn.key
+```
+
+`.env.self-hosted.example` 預設使用 `5349/TCP` 與 `LIVEKIT_TURN_EXTERNAL_TLS=true`，不佔用 Caddy 的 443；`LIVEKIT_TURN_TLS_PORT` 未設定時 Compose 會關閉 LiveKit 的 TURN/TLS listener，讓既有冒煙與本機啟動不需要憑證。
+
+兩種部署模式：
+
+1. **與 Caddy 443 不衝突的 `5349/TLS`（建議）**：保持 `LIVEKIT_TURN_TLS_PORT=5349`，在防火牆放行 TCP 5349、UDP 3478 與 `LIVEKIT_TURN_RELAY_START`～`END`（預設 30000–30499）。若由 LiveKit 直接終止 TLS，設 `LIVEKIT_TURN_EXTERNAL_TLS=false`，把 `turn.crt`／`turn.key` 放到 `deploy/self-hosted/certs/`（容器內 `/etc/livekit/certs/`）；若由 Caddy 或外部反向代理終止 TLS，設 `LIVEKIT_TURN_EXTERNAL_TLS=true` 並讓代理把 TURN/TLS 連線轉到 LiveKit 的 5349 埠。
+2. **獨立 `turn.<domain>:443`**：把 `LIVEKIT_TURN_DOMAIN` 設為獨立子網域（例如 `turn.example.com`），DNS 直接指向主機，`LIVEKIT_TURN_TLS_PORT=443` 且 `LIVEKIT_TURN_TLS_HOST_PORT=443`（前者是 LiveKit 容器內監聽埠，後者是對外埠映射），並把主機 443 留給 TURN/TLS（Caddy 的公開入口可改走其他埠或由 Cloudflare Tunnel 轉入本機 HTTP）。憑證與 `LIVEKIT_TURN_EXTERNAL_TLS` 的設定方式同上。`LIVEKIT_TURN_TLS_PORT=0` 或留空時 Compose 仍使用 `LIVEKIT_TURN_TLS_HOST_PORT` 預設 5349 做安全映射，不會出現 `0:0/tcp`。
+
+**Cloudflare Tunnel 注意事項**：Cloudflare Tunnel 只轉送設定的 HTTP(S)／WebSocket 主機名稱，不會轉送任意 UDP（ICE／TURN UDP、relay 埠）或原始 TURN/TLS TCP 連線。學校若把網站放在 Cloudflare Tunnel 後面，仍必須另外提供可直達的 TURN 端點（例如獨立 `turn.<domain>` 的 DNS 指向主機並開放上述 TCP/UDP 埠，或放在有公網 IP 的獨立中繼主機）；不能只靠 Cloudflare Tunnel 讓 LiveKit TURN 生效。若校園網路只開放 443/TCP，請使用獨立 `turn.<domain>:443` 或由反向代理轉送 5349/TLS，並確認 LiveKit 對外宣告的 `LIVEKIT_TURN_DOMAIN` 與憑證主機名稱一致。
+
+LiveKit 容器會把 `deploy/self-hosted/certs` 唯讀掛載到 `/etc/livekit/certs`；此目錄只保留說明檔，憑證私鑰不得提交到版本控制。媒體 token 端點會回傳非敏感的 `turnTlsEnabled` 旗標，前端預檢僅用它顯示白話提示，不會阻止加入。
+
 ## Verification
 
 ```bash

@@ -88,6 +88,7 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       LIVEKIT_EGRESS_LOCAL_PREFIX: ${LIVEKIT_EGRESS_LOCAL_PREFIX:-/out}
+      LIVEKIT_TURN_TLS_PORT: ${LIVEKIT_TURN_TLS_PORT:-0}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       BYOK_MASTER_KEY: ${BYOK_MASTER_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
@@ -268,6 +269,10 @@ services:
           enabled: true
           domain: ${LIVEKIT_TURN_DOMAIN:-localhost}
           udp_port: 3478
+          tls_port: ${LIVEKIT_TURN_TLS_PORT:-0}
+          external_tls: ${LIVEKIT_TURN_EXTERNAL_TLS:-false}
+          cert_file: ${LIVEKIT_TURN_CERT_FILE:-/etc/livekit/certs/turn.crt}
+          key_file: ${LIVEKIT_TURN_KEY_FILE:-/etc/livekit/certs/turn.key}
           relay_range_start: ${LIVEKIT_TURN_RELAY_START:-30000}
           relay_range_end: ${LIVEKIT_TURN_RELAY_END:-30499}
         webhook:
@@ -276,11 +281,14 @@ services:
             - ${PUBLIC_BASE_URL:-https://localhost}/api/v1/videos/egress/webhook
         logging:
           level: info
+    volumes:
+      - ./certs:/etc/livekit/certs:ro
     ports:
       - "7880:7880"
       - "7881:7881"
       - "7882-8121:7882-8121/udp"
       - "3478:3478/udp"
+      - "${LIVEKIT_TURN_TLS_HOST_PORT:-5349}:${LIVEKIT_TURN_TLS_HOST_PORT:-5349}/tcp"
       - "${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30499}:${LIVEKIT_TURN_RELAY_START:-30000}-${LIVEKIT_TURN_RELAY_END:-30499}/udp"
 
   egress-init:
