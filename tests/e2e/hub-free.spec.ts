@@ -103,8 +103,25 @@ test('Hub-Free 切片 2 公開前台完整閉環：訪客搜尋預覽→私人�
   const privateBody = (await privateDetail.json()) as { resource: { visibility: string } };
   expect(privateBody.resource.visibility).toBe('private');
 
-  // 3) 公開分享需溫和確認，確認後公開並獲得備課額度
+  // 3) 公開分享需溫和確認、風險檢出阻擋、勾滿 4 項才可送出，確認後公開並獲得備課額度
+  const declarationLabels = [
+    '內容為本人原創，或已取得公開分享與改作授權。',
+    '已移除出版社課本、習作或題庫掃描圖片與文字。',
+    '不包含學生影像、聲音、姓名、座號或可辨識個資。',
+    '外部來源為原權利人公開分享，且保留原授權標示。',
+  ];
   await page.goto('/hub/create');
+  await page.getByLabel('資源標題').fill(`康軒課本截圖分享 ${stamp}`);
+  await page.getByRole('button', { name: '同時分享給全台老師（獲贈 +10 AI 備課額度）' }).click();
+  const riskyDialog = page.getByRole('dialog', { name: '公開分享前快速確認' });
+  await expect(riskyDialog).toBeVisible();
+  await expect(riskyDialog.getByRole('alert')).toContainText('請先移除或替換疑慮內容後再試');
+  for (const label of declarationLabels) {
+    await riskyDialog.getByLabel(label).check();
+  }
+  await expect(riskyDialog.getByRole('button', { name: '確認公開發佈' })).toBeDisabled();
+  await riskyDialog.getByRole('button', { name: '先不公開' }).click();
+
   const publicTitle = `牛頓慣性互動課 ${stamp}`;
   await page.getByLabel('資源標題').fill(publicTitle);
   await page.getByLabel('一句話摘要').fill('用影片與檢核題帶學生理解慣性');
@@ -116,10 +133,18 @@ test('Hub-Free 切片 2 公開前台完整閉環：訪客搜尋預覽→私人�
   await page.getByRole('button', { name: '同時分享給全台老師（獲贈 +10 AI 備課額度）' }).click();
   const confirmDialog = page.getByRole('dialog', { name: '公開分享前快速確認' });
   await expect(confirmDialog).toBeVisible();
+  const confirmButton = confirmDialog.getByRole('button', { name: '確認公開發佈' });
+  await expect(confirmButton).toBeDisabled();
+  for (const label of declarationLabels.slice(0, 3)) {
+    await confirmDialog.getByLabel(label).check();
+  }
+  await expect(confirmButton).toBeDisabled();
+  await confirmDialog.getByLabel(declarationLabels[3]!).check();
+  await expect(confirmButton).toBeEnabled();
   await confirmDialog.getByRole('button', { name: '為什麼需要確認？' }).click();
   await expect(confirmDialog.getByText(/先確認沒有未授權素材或學生個資/)).toBeVisible();
   const publicNav = page.waitForURL(/\/hub\/resources\/[0-9a-f-]+$/);
-  await confirmDialog.getByRole('button', { name: '確認公開發佈' }).click();
+  await confirmButton.click();
   await publicNav;
   const publicId = page.url().split('/').pop()!;
   await expect(page.getByRole('heading', { name: publicTitle })).toBeVisible();

@@ -35,6 +35,7 @@ import {
   type HubClaims,
 } from './auth.js';
 import { HubAppError } from './errors.js';
+import { createMemoryHubMediaStore, type HubMediaStore } from './media-store.js';
 
 type QueryResult = { rows: Record<string, unknown>[]; rowCount?: number | null };
 export interface HubSqlClient {
@@ -47,6 +48,7 @@ export interface HubApiDeps {
   bridgeHmacSecret?: string;
   corsOrigin?: string | boolean;
   enqueueHubMedia?: (input: { assetId: string }) => Promise<void>;
+  mediaStore?: HubMediaStore;
   fetchImpl?: typeof fetch;
   notebookAdapter?: import('@comclass/contracts').ExternalAiNotebookAdapter;
   logger?: boolean;
@@ -355,9 +357,16 @@ export function parseHubStudyText(text: string, title = 'NotebookLM 學習指南
 }
 
 export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false });
+  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 25 * 1024 * 1024 });
   const sql = resolveSql(deps.db);
   const bridgeSecret = deps.bridgeHmacSecret ?? '';
+  const mediaStore = deps.mediaStore ?? createMemoryHubMediaStore();
+
+  app.addContentTypeParser(
+    /^(application\/octet-stream|audio\/.+|image\/.+|video\/.+|application\/pdf)$/,
+    { parseAs: 'buffer' },
+    (_request, body, done) => done(null, body),
+  );
 
   void app.register(cors, { origin: deps.corsOrigin ?? true });
 
@@ -1157,6 +1166,44 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     });
   });
 
+
+  app.put('/hub-api/v1/media/:assetId/upload', async (request) => {
+    const claims = await requireHubAuth(request, deps.jwtSecret);
+    const assetId = (request.params as { assetId: string }).assetId;
+    const asset = await one<Record<string, unknown>>('SELECT * FROM hub_media_assets WHERE id = $1', [assetId]);
+    if (!asset || asset.deleted_at) throw new HubAppError('NOT_FOUND', '找不到媒體資產', 404);
+    const version = await one<Record<string, unknown>>('SELECT * FROM hub_content_versions WHERE id = $1', [asset.version_id]);
+    const resource = version
+      ? await one<Record<string, unknown>>('SELECT * FROM hub_resources WHERE id = $1', [version.resource_id])
+      : null;
+    if (!resource) throw new HubAppError('NOT_FOUND', '找不到媒體所屬資源', 404);
+    if (resource.author_id !== claims.sub) {
+      const role = await userRole(claims);
+      if (role !== 'admin' && role !== 'moderator') throw new HubAppError('FORBIDDEN', '僅作者可上傳媒體', 403);
+    }
+    const originalKey = typeof asset.original_key === 'string' ? asset.original_key : '';
+    if (!originalKey) throw new HubAppError('VALIDATION_ERROR', '媒體已無原始鍵', 400);
+    const raw = request.body;
+    let bytes: Uint8Array;
+    if (Buffer.isBuffer(raw)) {
+      bytes = raw;
+    } else if (raw instanceof Uint8Array) {
+      bytes = raw;
+    } else if (raw && typeof raw === 'object' && typeof (raw as { bytesBase64?: unknown }).bytesBase64 === 'string') {
+      bytes = Buffer.from((raw as { bytesBase64: string }).bytesBase64, 'base64');
+    } else {
+      throw new HubAppError('VALIDATION_ERROR', '缺少媒體檔案內容', 400);
+    }
+    if (bytes.length === 0) throw new HubAppError('VALIDATION_ERROR', '缺少媒體檔案內容', 400);
+    const contentType =
+      String(request.headers['content-type'] ?? asset.mime_type ?? 'application/octet-stream')
+        .split(';')[0]
+        ?.trim() || 'application/octet-stream';
+    await mediaStore.putObject({ key: originalKey, body: bytes, contentType });
+    await q('UPDATE hub_media_assets SET updated_at = now() WHERE id = $1', [assetId]);
+    return { assetId, originalKey, uploaded: true, sizeBytes: bytes.length };
+  });
+
   app.post('/hub-api/v1/media/finalize', async (request) => {
     const claims = await requireHubAuth(request, deps.jwtSecret);
     const input = HubMediaFinalizeSchema.parse(normalizeBody(request.body));
@@ -1176,6 +1223,11 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       input.originalKey !== asset.original_key
     ) {
       throw new HubAppError('VALIDATION_ERROR', 'originalKey 與已建立媒體資產不符', 400);
+    }
+    if (!asset.original_key) throw new HubAppError('VALIDATION_ERROR', '媒體已無原始鍵', 400);
+    const uploaded = await mediaStore.objectExists(String(asset.original_key));
+    if (!uploaded) {
+      throw new HubAppError('VALIDATION_ERROR', '尚未上傳媒體檔案，無法送交掃描', 400);
     }
     const row = await one<Record<string, unknown>>(
       `UPDATE hub_media_assets SET scan_status = 'scanning', updated_at = now()

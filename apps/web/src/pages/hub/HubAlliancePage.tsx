@@ -71,7 +71,7 @@ function HubAlliancePageContent() {
               <li>資料 100% 留在學校自己的主機，不必把校內資料交給外部平台。</li>
               <li>直接連到全國免費教案，開箱就有可用的免費教學資源。</li>
               <li>免費縣市／輔導團冠名專區與認證徽章。</li>
-              <li>跨縣市採用數與公立推廣 年度成果報表，方便年度成果整理。</li>
+              <li>跨縣市採用數與公立推廣年度成果報表，方便年度成果整理。</li>
             </ul>
           </GlassPanel>
           <GlassPanel className="rounded-2xl p-5">

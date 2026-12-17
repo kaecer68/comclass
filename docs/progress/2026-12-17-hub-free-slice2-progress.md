@@ -70,3 +70,43 @@
 ## 待辦
 
 - DCO commit（`-s`）、push、開 PR、等 GitHub CI 3/3 綠並回報 `t1`；不自行合併或部署。
+
+## t1 驗收裁決修補（P0-1 + P1-1 + P1-2）
+
+### P0-1：公開分享具結改為真實勾選並阻斷風險檢出
+
+- `apps/web/src/pages/hub/HubCreatePage.tsx`：
+  - 「公開分享前快速確認」4 項白話確認改為受控 `<input type="checkbox">`，每項使用明確 `htmlFor`／`id` label 關聯與 `min-h-12` 熱區；每次開啟彈窗重設為全未勾選。
+  - 送出按鈕於 `busy || !allDeclarationsChecked || risky` 時 disabled；風險檢出時顯示「請先移除或替換疑慮內容後再試」。
+  - 公開發佈 API 送出使用者實際勾選的 `copyrightDeclarations`，不再硬編碼全 true；`publishPublic` 內再防禦一次。
+- 測試：
+  - RTL 新增未勾滿不可送出、風險檢出即使勾滿仍不可送出、勾滿且清潔才送出實際 declarations。
+  - Playwright E2E 新增風險標題阻擋、未勾滿 disabled、勾滿才完成公開分享。
+
+### P1-1：語音導覽補齊實際媒體位元組上傳
+
+- `apps/hub-api/src/media-store.ts`：新增 `HubMediaStore` 介面、S3 `PutObjectCommand`／`HeadObjectCommand` 實作與測試用記憶體 store。
+- `apps/hub-api/src/app.ts`：
+  - 新增 `PUT /hub-api/v1/media/:assetId/upload`：驗證 Hub JWT、資產／資源存在、作者或 admin／moderator 權限；拒絕空檔；將位元組寫入 `original_key`。
+  - `POST /hub-api/v1/media/finalize` 先確認 `original_key` 已有上傳物件，未上傳回 400，不送交掃描。
+  - Fastify 新增二進位 content-type parser 與 25MB body limit；`server.ts` 生產以 S3 設定建立 store，測試環境使用記憶體 store。
+- `apps/web/src/lib/hub-api-client.ts`：新增 `mediaUpload(assetId, file, contentType)` 以 PUT 上傳位元組，失敗拋 `HubApiError`。
+- `apps/web/src/pages/hub/HubDetailPage.tsx`：`uploadAudio` 改為 `mediaInit → mediaUpload → mediaFinalize`；上傳失敗顯示繁中錯誤且不呼叫 finalize。
+- 測試：
+  - hub-api 整合測試新增未登入 401、非作者 403、缺資產 404、空檔 400、未上傳 finalize 400，以及位元組確實寫入 `original_key` 後 finalize 成功。
+  - web RTL 驗證先 upload 再 finalize 的順序，以及上傳失敗不 finalize。
+
+### P1-2：iframe 雙重白名單與聯盟頁錯字
+
+- `HubDetailPage.tsx`：渲染 iframe 前以 `@comclass/contracts` 的 `validateHubEmbedUrl(embedUrl).ok` 二次檢核；未通過改顯示安全外連 `<a target="_blank" rel="noopener noreferrer">`，不渲染 iframe。
+- `HubAlliancePage.tsx`：修正「跨縣市採用數與公立推廣年度成果報表」多餘空白。
+- RTL 新增非白名單連結不渲染 iframe、外連屬性正確。
+
+### 本輪驗證
+
+- 全量閘門通過：`check:licenses`、`check:zh-hant`、`check:env-contract`、`typecheck`、`lint`、`pnpm test --force`、`@comclass/web build`。
+- 測試統計：contracts 70、db 23、hub-db 2、hub-api 10、api 177、realtime 46（2 skipped）、worker 64、web 320、whiteboard-sync 8、ui 3、offline-sync 6。
+- 五載具截圖已重拍並更新 `visual-metrics.json`：全部零水平溢位、零小於 48px 按鈕、WCAG AA 零違規。
+- `deepseek-v4.1-flash-1214` 修補後視覺複審：`pass`（無 P0／P1；僅 P2 建議）。
+- 全量 Playwright E2E：29 passed（chromium 28＋webkit-fcp 1），零失敗、零跳過。
+

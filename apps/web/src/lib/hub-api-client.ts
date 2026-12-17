@@ -210,10 +210,33 @@ export const hubApi = {
       body: JSON.stringify({ text, title }),
     }),
   mediaInit: (input: unknown) =>
-    hubRequest<{ assetId: string; originalKey: string; uploadKey: string; scanStatus: string }>('/media/init', {
+    hubRequest<{ assetId: string; originalKey: string; uploadKey: string; scanStatus: string; uploadUrl?: string }>('/media/init', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
+  mediaUpload: async (assetId: string, file: Blob, contentType?: string) => {
+    const token = getHubToken();
+    const response = await fetch(`/hub-api/v1/media/${assetId}/upload`, {
+      method: 'PUT',
+      headers: {
+        'content-type': contentType || file.type || 'application/octet-stream',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: file,
+    });
+    const payload = (await response.json().catch(() => ({}))) as
+      | { assetId: string; originalKey: string; uploaded: boolean; sizeBytes: number }
+      | { error?: { code?: string; message?: string } };
+    if (!response.ok) {
+      const error = 'error' in payload ? payload.error : null;
+      throw new HubApiError(
+        response.status,
+        error?.code ?? 'HUB_UPLOAD_FAILED',
+        error?.message ?? `媒體上傳失敗（${response.status}）`,
+      );
+    }
+    return payload as { assetId: string; originalKey: string; uploaded: boolean; sizeBytes: number };
+  },
   mediaFinalize: (input: { assetId: string; originalKey?: string }) =>
     hubRequest<{ asset: Record<string, unknown> }>('/media/finalize', {
       method: 'POST',

@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
       importFlashcards: vi.fn(),
       parseText: vi.fn(),
       mediaInit: vi.fn(),
+      mediaUpload: vi.fn(),
       mediaFinalize: vi.fn(),
       submitTakedownNotice: vi.fn(),
       submitPartnerApplication: vi.fn(),
@@ -178,12 +179,57 @@ describe('Hub-Free 切片 2 公開前台', () => {
     fireEvent.click(screen.getByRole('button', { name: '同時分享給全台老師（獲贈 +10 AI 備課額度）' }));
     const dialog = await screen.findByRole('dialog', { name: '公開分享前快速確認' });
     expect(within(dialog).getByText('為什麼需要確認？')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: '確認公開發佈' }));
+    const confirmButton = within(dialog).getByRole('button', { name: '確認公開發佈' });
+    expect(confirmButton).toBeDisabled();
+    for (const label of [
+      '內容為本人原創，或已取得公開分享與改作授權。',
+      '已移除出版社課本、習作或題庫掃描圖片與文字。',
+      '不包含學生影像、聲音、姓名、座號或可辨識個資。',
+      '外部來源為原權利人公開分享，且保留原授權標示。',
+    ]) {
+      const checkbox = within(dialog).getByLabelText(label);
+      expect(checkbox).not.toBeChecked();
+      fireEvent.click(checkbox);
+    }
+    expect(confirmButton).toBeEnabled();
+    fireEvent.click(confirmButton);
     await waitFor(() =>
       expect(mocks.hubApi.createResource).toHaveBeenCalledWith(
-        expect.objectContaining({ visibility: 'public', copyrightDeclarations: expect.any(Object) }),
+        expect.objectContaining({
+          visibility: 'public',
+          copyrightDeclarations: {
+            originalWork: true,
+            noTextbookScans: true,
+            noStudentPii: true,
+            embedSourceAuthorized: true,
+          },
+        }),
       ),
     );
+  });
+
+  it('公開分享：風險檢出時即使勾滿四項也不可送出', async () => {
+    mocks.token = 'hub-token';
+    mocks.hubApi.auth.me.mockResolvedValue({
+      user: { id: 'u1', email: 'teacher@example.tw', displayName: '測試老師', role: 'creator' },
+    });
+    mocks.hubApi.createResource.mockResolvedValue({ resourceId: 'new2', versionId: 'newv2' });
+    wrap(<HubCreatePage />, '/hub/create');
+    await waitFor(() => expect(screen.getByText('測試老師')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('資源標題'), { target: { value: '康軒課本截圖分享' } });
+    fireEvent.click(screen.getByRole('button', { name: '同時分享給全台老師（獲贈 +10 AI 備課額度）' }));
+    const dialog = await screen.findByRole('dialog', { name: '公開分享前快速確認' });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('請先移除或替換疑慮內容後再試');
+    for (const label of [
+      '內容為本人原創，或已取得公開分享與改作授權。',
+      '已移除出版社課本、習作或題庫掃描圖片與文字。',
+      '不包含學生影像、聲音、姓名、座號或可辨識個資。',
+      '外部來源為原權利人公開分享，且保留原授權標示。',
+    ]) {
+      fireEvent.click(within(dialog).getByLabelText(label));
+    }
+    expect(within(dialog).getByRole('button', { name: '確認公開發佈' })).toBeDisabled();
+    expect(mocks.hubApi.createResource).not.toHaveBeenCalled();
   });
 
   it('詳情頁：播放器旁檢核題、低調頁尾回報、NotebookLM 匯入轉換、無禁用字眼', async () => {
@@ -232,6 +278,76 @@ describe('Hub-Free 切片 2 公開前台', () => {
     });
     fireEvent.click(within(notebook).getByRole('button', { name: '文字轉積木' }));
     await waitFor(() => expect(mocks.hubApi.parseText).toHaveBeenCalled());
+  });
+
+  it('語音導覽：先上傳位元組成功才 finalize；上傳失敗不 finalize', async () => {
+    mocks.hubApi.getResource.mockResolvedValue({
+      resource: resourceFixture(),
+      versions: [],
+      latestVersion: { id: 'v1', embedProvider: 'youtube', embedUrl: 'https://www.youtube-nocookie.com/embed/abc123', snapshot: { blocks: [] } },
+      checkpoints: [],
+      taxonomy: [],
+    });
+    mocks.hubApi.mediaInit.mockResolvedValue({
+      assetId: 'asset-1',
+      originalKey: 'hub-media/asset-1/original',
+      uploadKey: 'hub-media/asset-1/original',
+      scanStatus: 'pending',
+      uploadUrl: '/hub-api/v1/media/asset-1/upload',
+    });
+    mocks.hubApi.mediaUpload.mockResolvedValue({
+      assetId: 'asset-1',
+      originalKey: 'hub-media/asset-1/original',
+      uploaded: true,
+      sizeBytes: 5,
+    });
+    mocks.hubApi.mediaFinalize.mockResolvedValue({ asset: { id: 'asset-1', scanStatus: 'scanning' } });
+    const order: string[] = [];
+    mocks.hubApi.mediaUpload.mockImplementation(async () => {
+      order.push('upload');
+      return { assetId: 'asset-1', originalKey: 'hub-media/asset-1/original', uploaded: true, sizeBytes: 5 };
+    });
+    mocks.hubApi.mediaFinalize.mockImplementation(async () => {
+      order.push('finalize');
+      return { asset: { id: 'asset-1', scanStatus: 'scanning' } };
+    });
+    wrap(<HubDetailPage />, '/hub/resources/r1');
+    await waitFor(() => expect(screen.getByText('牛頓第一運動定律')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '搭配 NotebookLM 做音檔／閃卡' }));
+    const notebook = screen.getByRole('dialog', { name: '搭配 NotebookLM 做音檔／閃卡' });
+    const fileInput = notebook.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['audio'], 'overview.mp3', { type: 'audio/mpeg' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() => expect(mocks.hubApi.mediaFinalize).toHaveBeenCalled());
+    expect(order).toEqual(['upload', 'finalize']);
+    expect(mocks.hubApi.mediaUpload).toHaveBeenCalledWith('asset-1', file, 'audio/mpeg');
+
+    mocks.hubApi.mediaUpload.mockRejectedValueOnce(new Error('網路中斷'));
+    fireEvent.change(fileInput, { target: { files: [new File(['audio2'], 'overview2.mp3', { type: 'audio/mpeg' })] } });
+    await waitFor(() => expect(screen.getByText('語音檔上傳失敗，請確認網路與檔案後再試。')).toBeInTheDocument());
+    expect(mocks.hubApi.mediaFinalize).toHaveBeenCalledTimes(1);
+  });
+
+  it('詳情頁：非白名單嵌入網址不渲染 iframe，改為安全外連', async () => {
+    mocks.hubApi.getResource.mockResolvedValue({
+      resource: resourceFixture(),
+      versions: [],
+      latestVersion: {
+        id: 'v1',
+        embedProvider: 'none',
+        embedUrl: 'https://evil.example.com/embed',
+        snapshot: { blocks: [] },
+      },
+      checkpoints: [],
+      taxonomy: [],
+    });
+    wrap(<HubDetailPage />, '/hub/resources/r1');
+    await waitFor(() => expect(screen.getByText('牛頓第一運動定律')).toBeInTheDocument());
+    expect(document.querySelector('iframe')).toBeNull();
+    const external = screen.getByRole('link', { name: '開啟原始內容' });
+    expect(external).toHaveAttribute('href', 'https://evil.example.com/embed');
+    expect(external).toHaveAttribute('target', '_blank');
+    expect(external).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('共創聯盟申請與備課袋佐證表', async () => {

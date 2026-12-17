@@ -28,6 +28,22 @@ function hasRiskyContent(text: string): boolean {
   return /(康軒|翰林|南一|龍騰|泰宇|三民).{0,8}(課本|習作|題庫|截圖|掃描)|新聞轉貼全文|未授權圖片|學生姓名|學生座號/.test(text);
 }
 
+type DeclarationKey = 'originalWork' | 'noTextbookScans' | 'noStudentPii' | 'embedSourceAuthorized';
+
+const DECLARATIONS: Array<{ key: DeclarationKey; id: string; label: string }> = [
+  { key: 'originalWork', id: 'declaration-original-work', label: '內容為本人原創，或已取得公開分享與改作授權。' },
+  { key: 'noTextbookScans', id: 'declaration-no-textbook-scans', label: '已移除出版社課本、習作或題庫掃描圖片與文字。' },
+  { key: 'noStudentPii', id: 'declaration-no-student-pii', label: '不包含學生影像、聲音、姓名、座號或可辨識個資。' },
+  { key: 'embedSourceAuthorized', id: 'declaration-embed-source', label: '外部來源為原權利人公開分享，且保留原授權標示。' },
+];
+
+const EMPTY_DECLARATIONS: Record<DeclarationKey, boolean> = {
+  originalWork: false,
+  noTextbookScans: false,
+  noStudentPii: false,
+  embedSourceAuthorized: false,
+};
+
 function HubCreatePageContent() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -49,7 +65,9 @@ function HubCreatePageContent() {
   const [publicOpen, setPublicOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [risky, setRisky] = useState(false);
+  const [declarations, setDeclarations] = useState<Record<DeclarationKey, boolean>>({ ...EMPTY_DECLARATIONS });
   const [busy, setBusy] = useState(false);
+  const allDeclarationsChecked = DECLARATIONS.every((item) => declarations[item.key]);
 
   useEffect(() => {
     void hubApi.listSchoolLessons().then((rows) => setSchoolLessons(rows));
@@ -130,25 +148,22 @@ function HubCreatePageContent() {
     }
     const scanText = `${title} ${summary} ${embedUrl} ${checkpoints.map((item) => item.prompt).join(' ')}`;
     setRisky(hasRiskyContent(scanText));
+    setDeclarations({ ...EMPTY_DECLARATIONS });
     setWhyOpen(false);
     setPublicOpen(true);
   }
 
   async function publishPublic() {
+    if (busy || !allDeclarationsChecked || risky) return;
     setBusy(true);
     try {
-      const declarations = {
-        originalWork: true,
-        noTextbookScans: true,
-        noStudentPii: true,
-        embedSourceAuthorized: true,
-      };
+      const signedDeclarations = { ...declarations };
       if (mode === 'original' && selectedLessonId) {
         await hubApi.bridgePublish({
           lessonId: selectedLessonId,
           resourceType: 'lesson_pack',
           licenseType,
-          copyrightDeclarations: declarations,
+          copyrightDeclarations: signedDeclarations,
           plcName: plcName.trim() || undefined,
         });
       } else {
@@ -163,7 +178,7 @@ function HubCreatePageContent() {
           embedUrl: embedUrl.trim() || null,
           snapshot: { blocks: [], checkpoints: checkpointPayload() },
           checkpoints: checkpointPayload(),
-          copyrightDeclarations: declarations,
+          copyrightDeclarations: signedDeclarations,
           plcName: plcName.trim() || undefined,
         });
         setPublicOpen(false);
@@ -390,15 +405,29 @@ function HubCreatePageContent() {
         <div className="grid gap-3">
           {risky ? (
             <p role="alert" className="rounded-xl bg-accent-warn-soft p-3 text-sm font-semibold text-text-primary">
-              偵測到可能含有課本截圖、新聞轉貼或學生個資的文字，建議先移除或改成合法公開連結再分享。
+              偵測到可能含有課本截圖、新聞轉貼或學生個資的文字；請先移除或替換疑慮內容後再試。
             </p>
           ) : null}
-          <ul className="grid list-disc gap-1 pl-5 text-sm text-text-secondary">
-            <li>內容為本人原創，或已取得公開分享與改作授權。</li>
-            <li>已移除出版社課本、習作或題庫掃描圖片與文字。</li>
-            <li>不包含學生影像、聲音、姓名、座號或可辨識個資。</li>
-            <li>外部來源為原權利人公開分享，且保留原授權標示。</li>
-          </ul>
+          <div className="grid gap-1">
+            {DECLARATIONS.map((item) => (
+              <label
+                key={item.key}
+                htmlFor={item.id}
+                className="flex min-h-12 cursor-pointer items-start gap-2 rounded-xl px-1 py-2 text-sm text-text-primary"
+              >
+                <input
+                  id={item.id}
+                  type="checkbox"
+                  checked={declarations[item.key]}
+                  onChange={(event) =>
+                    setDeclarations((current) => ({ ...current, [item.key]: event.target.checked }))
+                  }
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--color-accent-primary)]"
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
+          </div>
           <button
             type="button"
             className="min-h-12 w-fit rounded-xl px-2 text-left text-sm font-semibold text-text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
@@ -425,7 +454,12 @@ function HubCreatePageContent() {
             <Button variant="secondary" className="min-h-12" onClick={() => setPublicOpen(false)}>
               先不公開
             </Button>
-            <Button variant="primary" className="min-h-12" disabled={busy} onClick={() => void publishPublic()}>
+            <Button
+              variant="primary"
+              className="min-h-12"
+              disabled={busy || !allDeclarationsChecked || risky}
+              onClick={() => void publishPublic()}
+            >
               確認公開發佈
             </Button>
           </div>

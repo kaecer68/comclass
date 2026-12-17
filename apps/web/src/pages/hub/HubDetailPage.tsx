@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
+import { validateHubEmbedUrl } from '@comclass/contracts';
 import { HubShell, useHubAuth } from '../../components/hub/HubShell.js';
 import { Modal } from '../../components/ui/Modal.js';
 import {
@@ -89,6 +90,9 @@ function HubDetailPageContent() {
   const embedUrl = typeof latestVersion?.embedUrl === 'string' ? latestVersion.embedUrl : null;
   const resource = detail?.resource;
   const checkpoints = detail?.checkpoints ?? [];
+  const embedValidation = embedUrl ? validateHubEmbedUrl(embedUrl) : null;
+  const safeEmbedUrl = embedValidation?.ok ? embedUrl : null;
+  const externalEmbedHref = embedUrl && /^https?:\/\//i.test(embedUrl) ? embedUrl : null;
   const snapshot = (latestVersion?.snapshot ?? {}) as Record<string, unknown>;
   const slides = useMemo(() => {
     const blocks = Array.isArray(snapshot.blocks) ? (snapshot.blocks as Array<Record<string, unknown>>) : [];
@@ -202,10 +206,22 @@ function HubDetailPageContent() {
         contentType: file.type || 'audio/mpeg',
         sizeBytes: file.size,
       });
+      try {
+        await hubApi.mediaUpload(init.assetId, file, file.type || 'audio/mpeg');
+      } catch (cause) {
+        setMediaMessage('語音檔上傳失敗，請確認網路與檔案後再試。');
+        toast.show({
+          title: '語音上傳失敗',
+          description: cause instanceof Error ? cause.message : '請確認網路與檔案後再試',
+          variant: 'error',
+        });
+        return;
+      }
       await hubApi.mediaFinalize({ assetId: init.assetId, originalKey: init.originalKey });
       setMediaMessage('語音檔已送出安全檢查，通過後即可在課堂使用。');
       toast.show({ title: '已上傳語音導覽', variant: 'success' });
     } catch (cause) {
+      setMediaMessage('語音上傳失敗，請確認網路與檔案後再試。');
       toast.show({ title: '語音上傳失敗', description: cause instanceof Error ? cause.message : '請稍後再試', variant: 'error' });
     }
   }
@@ -328,16 +344,34 @@ function HubDetailPageContent() {
           <section aria-label="課程播放與內容" className="grid gap-4">
             <GlassPanel className="rounded-2xl p-3">
               {embedUrl ? (
-                <div className="aspect-video w-full overflow-hidden rounded-xl bg-surface-canvas">
-                  <iframe
-                    title="課程影片或簡報"
-                    src={embedUrl}
-                    className="h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-                  />
-                </div>
+                safeEmbedUrl ? (
+                  <div className="aspect-video w-full overflow-hidden rounded-xl bg-surface-canvas">
+                    <iframe
+                      title="課程影片或簡報"
+                      src={safeEmbedUrl}
+                      className="h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-2 rounded-xl bg-surface-panel p-4">
+                    <p className="text-body text-text-secondary">
+                      這個外部連結不在可嵌入白名單內，已改為安全外連，請開啟原始內容查看。
+                    </p>
+                    {externalEmbedHref ? (
+                      <a
+                        href={externalEmbedHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-12 w-fit items-center rounded-xl bg-accent-primary px-4 font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                      >
+                        開啟原始內容
+                      </a>
+                    ) : null}
+                  </div>
+                )
               ) : slides.length > 0 ? (
                 <div className="grid gap-3">
                   {slides.map((slide, index) => (
@@ -565,6 +599,7 @@ function HubDetailPageContent() {
             <input
               type="file"
               accept="audio/*"
+              aria-label="上傳語音導覽檔案"
               className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas p-2"
               onChange={(event) => void uploadAudio(event.target.files?.[0])}
             />
