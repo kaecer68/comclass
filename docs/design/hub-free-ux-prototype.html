@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班聯網 Learn Hub｜老師的備課百寶箱與互動微課</title>
+  <style>
+    :root {
+      --bg-canvas: #f6f8fa;
+      --bg-surface: #ffffff;
+      --bg-panel: #eef3f7;
+      --bg-soft-teacher: #e6f5f2;
+      --bg-soft-student: #e6f1fb;
+      --bg-soft-amber: #fef5e2;
+      --text-primary: #14212e;
+      --text-secondary: #4b5d70;
+      --border-subtle: #d5dfe9;
+      --accent-teacher: #0b625c;
+      --accent-student: #0369a1;
+      --accent-danger: #b42318;
+      --on-accent: #ffffff;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.10);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 999px;
+      --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e9eef4;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: 15px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      min-width: 48px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+      text-decoration: none;
+    }
+    .btn:hover { background: var(--bg-panel); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--accent-teacher);
+      border-color: var(--accent-teacher);
+      color: var(--on-accent);
+    }
+    .btn-primary:hover { background: #094f4a; }
+    .btn-student {
+      background: var(--accent-student);
+      border-color: var(--accent-student);
+      color: var(--on-accent);
+    }
+    .btn-student:hover { background: #075985; }
+    .btn-soft {
+      background: var(--bg-soft-teacher);
+      border-color: #b7dfd8;
+      color: var(--accent-teacher);
+    }
+    .btn-danger {
+      background: var(--accent-danger);
+      border-color: var(--accent-danger);
+      color: var(--on-accent);
+    }
+    .btn-text-quiet {
+      min-height: 48px;
+      padding: 8px 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .btn-text-quiet:hover { color: var(--text-primary); }
+
+    /* 原型檢視控制列（供審查 5 載具與角色） */
+    .dev-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: #172330;
+      color: #f8fafc;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #2b3c4f;
+    }
+    .dev-toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .dev-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #b8c7d9;
+      margin-right: 4px;
+    }
+    .dev-btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid #3c5167;
+      background: #233344;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dev-btn.active {
+      background: #0f766e;
+      border-color: #2dd4bf;
+      color: #ffffff;
+    }
+
+    /* 載具外框 */
+    .viewport-stage {
+      padding: 16px 8px 40px;
+      display: flex;
+      justify-content: center;
+    }
+    .device-frame {
+      width: 100%;
+      max-width: 1440px;
+      background: var(--bg-canvas);
+      border: 1px solid #c6d3e1;
+      border-radius: 22px;
+      box-shadow: var(--shadow-md);
+      overflow-x: hidden;
+      transition: max-width 0.25s ease;
+    }
+
+    /* 頂部導覽 */
+    .hub-header {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--accent-teacher);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .main-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .nav-pill {
+      min-height: 48px;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-pill.active {
+      background: var(--accent-teacher);
+      border-color: var(--accent-teacher);
+      color: #fff;
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--bg-panel);
+      color: var(--text-primary);
+    }
+
+    .hub-container {
+      padding: 18px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* 首頁第一屏 */
+    .hero-flywheel {
+      background: linear-gradient(135deg, #ffffff 0%, #eaf5f3 100%);
+      border: 1px solid #c5e1dc;
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+    .hero-flywheel h2 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.35;
+    }
+    .hero-flywheel p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 15px;
+    }
+    .quick-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .input-field {
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid #b8c7d7;
+      background: #fff;
+      color: var(--text-primary);
+      flex: 1 1 240px;
+      min-width: 0;
+    }
+
+    /* 搜尋與篩選 */
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chip-btn {
+      min-height: 48px;
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip-btn.selected {
+      background: var(--accent-student);
+      border-color: var(--accent-student);
+      color: #fff;
+    }
+    .chip-btn.subj-selected,
+    .chip-btn.pub-selected {
+      background: var(--accent-teacher);
+      border-color: var(--accent-teacher);
+      color: #fff;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .badge-peer { background: #fef3c7; color: #78350f; }
+    .badge-tested { background: #d1fae5; color: #065f46; }
+    .badge-ai { background: #e0f2fe; color: #075985; }
+    .badge-meta { background: #eef3f7; color: #334155; }
+    .badge-danger { background: #fee2e2; color: #991b1b; }
+
+    /* 資源卡片網格（瘦身後乾淨清晰） */
+    .resource-grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+    }
+    .resource-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-top-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .card-title {
+      font-size: 17px;
+      font-weight: 800;
+      margin: 0;
+      color: var(--text-primary);
+    }
+    .card-meta {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+    .card-contents {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent-teacher);
+      background: var(--bg-soft-teacher);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin: 0;
+    }
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--bg-panel);
+    }
+
+    /* 詳情頁 */
+    .detail-grid {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    }
+    .device-mobile .detail-grid,
+    .device-fold .detail-grid,
+    .device-tablet-p .detail-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .media-stage {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: var(--radius-md);
+      aspect-ratio: 16 / 9;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .timeline-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .checkpoint-box {
+      border: 2px solid var(--accent-student);
+      background: var(--bg-soft-student);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .sticky-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .note-teal { background: #ccfbf1; color: #115e59; }
+    .note-amber { background: #fef3c7; color: #92400e; }
+    .note-blue { background: #dbeafe; color: #1e40af; }
+    .note-rose { background: #ffe4e6; color: #9f1239; }
+
+    /* Modal & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.56);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      max-width: 660px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      gap: 14px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 90;
+      background: #14212e;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      display: none;
+      max-width: 90vw;
+    }
+    .toast.show { display: block; }
+
+    .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      cursor: pointer;
+    }
+    .checklist-item input {
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .hidden { display: none !important; }
+
+    .split-2 {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .device-mobile .split-2,
+    .device-fold .split-2 {
+      grid-template-columns: 1fr;
+    }
+    .stat-row {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    }
+    .stat-box {
+      background: var(--bg-panel);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+    .stat-num { font-size: 22px; font-weight: 900; color: var(--accent-teacher); }
+    .stat-label { font-size: 13px; color: var(--text-secondary); font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <!-- 原型審查控制列（僅供切換載具寬度與模擬身分，非正式產品介面） -->
+  <div class="dev-toolbar" aria-label="原型檢視控制列">
+    <div class="dev-toolbar-group">
+      <span class="dev-label">載具預覽：</span>
+      <button class="dev-btn" data-vp="390">手機 390</button>
+      <button class="dev-btn" data-vp="712">摺疊機 712</button>
+      <button class="dev-btn" data-vp="820">直立平板 820</button>
+      <button class="dev-btn active" data-vp="1180">橫向平板 1180</button>
+      <button class="dev-btn" data-vp="1440">桌機 1440</button>
+    </div>
+    <div class="dev-toolbar-group">
+      <span class="dev-label">模擬身分：</span>
+      <button class="dev-btn" data-role="guest">訪客</button>
+      <button class="dev-btn" data-role="learner">自學者</button>
+      <button class="dev-btn active" data-role="teacher">校內教師</button>
+      <button class="dev-btn" data-role="admin">平台管理員（獨立後台）</button>
+    </div>
+  </div>
+
+  <div class="viewport-stage">
+    <div id="deviceFrame" class="device-frame" style="max-width: 1180px;">
+
+      <!-- 頂部固定導覽：精簡 3 顆老師一看就懂的主選單（管理員才看得到獨立後台） -->
+      <header class="hub-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">聯</div>
+          <div>
+            <h1 class="brand-title">班聯網 Learn Hub</h1>
+            <p class="brand-sub">下週上課直接用的活教案與互動微課</p>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="主導覽列">
+          <button class="nav-pill active" data-view="explore">找現成教案</button>
+          <button class="nav-pill" data-view="generator">把影片／簡報變互動課</button>
+          <button class="nav-pill" data-view="collections">我的備課袋</button>
+          <button class="nav-pill hidden" id="navAdminBtn" data-view="admin">平台內容把關後台</button>
+        </nav>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <button class="btn btn-soft nav-pill" data-view="alliance" id="navAllianceBtn">加入共創聯盟</button>
+          <div id="roleStatusBadge" class="role-badge">林怡君老師（可一鍵複製回班上課）</div>
+        </div>
+      </header>
+
+      <main class="hub-container">
+
+        <!-- 視圖 1：找現成教案（預設首頁） -->
+        <section id="view-explore" class="view-section">
+          <div class="hero-flywheel">
+            <h2>找下週要上的活教案，或把你的影片 15 秒變互動課</h2>
+            <p>整合台灣免費教學頻道與老師共備教案，直接對應康軒、翰林、南一、龍騰單元，複製進自己班級 5 分鐘就能上課。</p>
+            <div class="quick-bar">
+              <input id="quickUrlInput" class="input-field" type="url" value="https://www.youtube.com/watch?v=lis-newton-law" aria-label="貼上 YouTube、Canva 或 Google 簡報網址" placeholder="貼上你想在課堂播的 YouTube、Canva 或 Google 簡報網址…" />
+              <button class="btn btn-primary" id="btnQuickGenerate">15 秒變互動課</button>
+            </div>
+          </div>
+
+          <!-- 搜尋框 ＋ 學段 × 學科一次到位 ＋ 折疊進階篩選 -->
+          <div class="card" style="display:grid;gap:12px;">
+            <div class="quick-bar">
+              <input id="keywordSearchInput" class="input-field" type="search" aria-label="搜尋單元或關鍵字" placeholder="搜尋單元或關鍵字，例如：牛頓定律、等值分數、水資源…" />
+              <button class="btn" id="btnToggleAdvancedFilter" aria-expanded="false">版本對應與設備條件</button>
+            </div>
+
+            <div style="display:grid;gap:8px;">
+              <div class="filter-row" id="gradeFilters" aria-label="學段篩選">
+                <strong style="font-size:14px;">學段：</strong>
+                <button class="chip-btn selected" data-grade="all">全部</button>
+                <button class="chip-btn" data-grade="國中">國中</button>
+                <button class="chip-btn" data-grade="高中職">高中職</button>
+                <button class="chip-btn" data-grade="國小">國小</button>
+                <button class="chip-btn" data-grade="雙語資優">雙語／資優延伸</button>
+              </div>
+              <div class="filter-row" id="subjectFilters" aria-label="學科篩選">
+                <strong style="font-size:14px;">學科：</strong>
+                <button class="chip-btn subj-selected" data-subject="all">全部學科</button>
+                <button class="chip-btn" data-subject="國語文">國語文</button>
+                <button class="chip-btn" data-subject="英文">英文</button>
+                <button class="chip-btn" data-subject="數學">數學</button>
+                <button class="chip-btn" data-subject="自然理化">自然／理化</button>
+                <button class="chip-btn" data-subject="社會">社會</button>
+                <button class="chip-btn" data-subject="探究與實作">探究與實作</button>
+              </div>
+            </div>
+
+            <div id="tier2Filters" class="hidden" style="border-top:1px solid var(--border-subtle);padding-top:12px;display:grid;gap:10px;">
+              <div class="filter-row" id="publisherFilters">
+                <strong style="font-size:14px;">對應版本：</strong>
+                <button class="chip-btn pub-selected" data-pub="all">不限版本</button>
+                <button class="chip-btn" data-pub="康軒">康軒</button>
+                <button class="chip-btn" data-pub="翰林">翰林</button>
+                <button class="chip-btn" data-pub="南一">南一</button>
+                <button class="chip-btn" data-pub="龍騰">龍騰</button>
+                <button class="chip-btn" data-pub="泰宇">泰宇／三民</button>
+              </div>
+              <div class="filter-row">
+                <label style="display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+                  教室設備：
+                  <select id="hardwareSelect" class="input-field" style="flex:0 0 auto;min-width:170px;">
+                    <option value="all">不限設備</option>
+                    <option value="projector_only">純投影（免學生平板）</option>
+                    <option value="student_tablets">需生生用平板</option>
+                    <option value="self_paced">學生回家自學</option>
+                  </select>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+                  實戰認證：
+                  <select id="trustSelect" class="input-field" style="flex:0 0 auto;min-width:190px;">
+                    <option value="all">全部資源</option>
+                    <option value="peer_verified">輔導團／同儕檢核認證</option>
+                    <option value="classroom_tested">教師實戰採用</option>
+                    <option value="ai_draft">AI 輔助草稿・待實戰驗證</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="exploreGrid" class="resource-grid"></div>
+
+          <!-- 低干擾共創聯盟橫幅（吸引教網中心主任、輔導團與名師） -->
+          <div class="card" style="background:linear-gradient(135deg,#ffffff 0%,#f0f7ff 100%);border-color:#c6ddf5;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div style="min-width:0;flex:1 1 320px;">
+              <strong>你是縣市教網中心、輔導團，或想共創 108 課綱教案的老師嗎？</strong>
+              <p class="card-meta" style="margin-top:4px;">與其自己從頭重造一個沒人逛的空平台，不如讓資料留在家裡機房、直接接入全國活教案網路。</p>
+            </div>
+            <button class="btn btn-student" id="btnExploreToAlliance">了解免費接入與創作者回饋</button>
+          </div>
+        </section>
+
+        <!-- 視圖 2：試看這堂課（點卡片進入，不佔主選單） -->
+        <section id="view-detail" class="view-section hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <button class="btn" id="btnBackToExplore">← 返回找現成教案</button>
+          </div>
+
+          <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+              <div id="detailBadges" class="card-top-badges"></div>
+              <h2 id="detailTitle" style="margin:8px 0 4px;font-size:21px;"></h2>
+              <p id="detailMeta" class="card-meta"></p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button class="btn btn-primary" id="btnForkToSchool">複製到我的班級使用</button>
+              <button class="btn btn-soft" id="btnOpenNotebookLmModal">搭配 NotebookLM 做音檔／閃卡</button>
+              <button class="btn" id="btnBookmarkDetail">收進備課袋</button>
+            </div>
+          </div>
+
+          <div class="detail-grid">
+            <!-- 左：完全乾淨無遮擋播放器 -->
+            <div class="card" style="display:grid;gap:12px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                <strong id="embedSourceTitle">課程畫面（時間一到自動暫停並在右側出題）</strong>
+                <span class="badge badge-meta" id="embedChannelTag">來源：LIS 情境科學教材</span>
+              </div>
+
+              <div class="media-stage">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff;" id="stageProviderPill">LIS 情境科學教材</span>
+                  <span id="stagePlayState" style="font-size:13px;font-weight:700;color:#93c5fd;">播放中 01:12 / 07:40</span>
+                </div>
+                <div style="text-align:center;padding:12px;">
+                  <p style="margin:0;font-size:19px;font-weight:800;" id="stageCenterHeadline">慣性與牛頓第一運動定律｜LIS 科學史互動微課</p>
+                  <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">播放器畫面乾淨無遮擋，保留原頻道完整字幕與瀏覽量</p>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#cbd5e1;">
+                  <span>點擊下方按鈕體驗時間軸自動暫停出題</span>
+                  <span>繁中字幕已開啟</span>
+                </div>
+              </div>
+
+              <div class="timeline-bar">
+                <button class="btn" id="btnSimPlay">繼續播放</button>
+                <button class="btn btn-student" id="btnJumpCp1">播到 02:15（自動暫停出題）</button>
+                <button class="btn" id="btnJumpCp2">播到 05:05（反思筆記）</button>
+                <button class="btn" id="btnToggleCanvaDemo">改看 Canva 簡報疊加示範</button>
+              </div>
+            </div>
+
+            <!-- 右／下方：側邊互動題與教師實戰回饋 -->
+            <div style="display:grid;gap:14px;align-content:start;">
+              <div class="checkpoint-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong id="cpTimeBadge">檢核題 #1（02:15 自動暫停）</strong>
+                  <span class="badge badge-ai">側邊互動區</span>
+                </div>
+                <p id="cpPrompt" style="margin:0;font-weight:700;"></p>
+                <div id="cpOptions" style="display:grid;gap:8px;"></div>
+                <p id="cpFeedback" class="card-meta" style="font-weight:700;color:var(--accent-teacher);"></p>
+              </div>
+
+              <div class="card" style="display:grid;gap:10px;">
+                <strong>用過的老師怎麼說（2 秒快速評價）</strong>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button class="btn" data-quick-review="好上手，直接拿來上課">好上手，直接用</button>
+                  <button class="btn" data-quick-review="適合課後補救與複習">適合補救教學</button>
+                </div>
+                <p id="reviewSummaryText" class="card-meta">已有 42 個班級實際用來上課，89% 老師表示「幾乎不用改就能帶進教室」。</p>
+              </div>
+
+              <div class="card" style="display:grid;gap:8px;">
+                <strong>老師分享的延伸自學筆記本</strong>
+                <p class="card-meta">提示：開啟需登入 Google 帳號；若學校教育帳號受縣市網域限制無法檢視，建議改用上方「搭配 NotebookLM 做音檔／閃卡」匯入免登入互動題。</p>
+                <button class="btn" id="btnSimPublicNotebook">開啟 NotebookLM 延伸筆記本</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 低調頁尾：把授權資訊與「回報問題」收在最下方不嚇人 -->
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;">
+            <span id="detailFooterLicense" class="card-meta">免費教學分享授權：CC BY-NC-SA 4.0（僅限非商業公益教學與改編）</span>
+            <button class="btn-text-quiet" id="btnOpenNoticeModal">回報內容問題</button>
+          </div>
+        </section>
+
+        <!-- 視圖 3：把影片／簡報變互動課 ／ 分享原創教案（全寬專注、先爽用、點分享才溫和確認） -->
+        <section id="view-generator" class="view-section hidden">
+          <div class="card" style="display:grid;gap:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <h2 style="margin:0;font-size:21px;" id="genHeading">把 YouTube 影片或 Canva／Google 簡報，15 秒變互動課</h2>
+                <p class="card-meta" style="margin-top:4px;" id="genSubheading">不下載原影片、不改原檔案；系統只幫你在指定時間點加上課堂提問，馬上帶進教室投影上課。</p>
+              </div>
+              <div class="filter-row" role="tablist" aria-label="備課分享來源切換">
+                <button class="chip-btn selected" id="tabGenMedia" role="tab" aria-selected="true">外部影片／簡報加互動</button>
+                <button class="chip-btn" id="tabGenLesson" role="tab" aria-selected="false">分享我的原創完整教案</button>
+              </div>
+            </div>
+
+            <div id="genMediaMode" style="display:grid;gap:12px;">
+              <div class="filter-row">
+                <span style="font-size:13px;font-weight:700;color:var(--text-secondary);">試試看範例網址：</span>
+                <button class="chip-btn" data-sample-url="https://www.youtube.com/watch?v=lis-newton-law">LIS 牛頓定律影片</button>
+                <button class="chip-btn" data-sample-url="https://www.canva.com/design/DAFx123/view">Canva 公開簡報</button>
+                <button class="chip-btn" data-sample-url="https://docs.google.com/presentation/d/1abc/embed">Google 簡報</button>
+              </div>
+
+              <div class="quick-bar">
+                <input id="genUrlInput" class="input-field" value="https://www.youtube.com/watch?v=lis-newton-law" aria-label="外部教學網址" />
+                <input id="genTitleInput" class="input-field" value="八年級理化｜慣性定律與生活實驗" aria-label="課程標題" />
+                <button class="btn btn-primary" id="btnRunAiCheckpoints">15 秒自動出 3 題互動</button>
+              </div>
+            </div>
+
+            <div id="genLessonMode" class="hidden" style="display:grid;gap:10px;padding:12px;background:var(--bg-panel);border-radius:12px;">
+              <strong>選擇你在校內已做好的原創教案（系統會自動拿掉教師私密備註與學生資料）：</strong>
+              <div class="quick-bar">
+                <select id="myOriginalLessonSelect" class="input-field" aria-label="選擇我的校內原創教案">
+                  <option value="浮力與阿基米德原理探究全單元（含 4 級制評分標準）">八下理化｜浮力與阿基米德原理探究全單元（含 4 級制評分標準）</option>
+                  <option value="校園雙語指標與英文導覽專題（含口說互評單）">國八英文｜校園雙語指標與英文導覽專題（含口說互評單）</option>
+                </select>
+                <button class="btn btn-primary" id="btnLoadOriginalLesson">載入教案積木預覽</button>
+              </div>
+            </div>
+
+            <div style="display:grid;gap:8px;">
+              <strong id="genListTitle">幫你配好的時間軸互動題（點擊文字可直接微調）</strong>
+              <div id="genCheckpointList" style="display:grid;gap:8px;"></div>
+            </div>
+
+            <!-- 兩段式動作列：存回自己班上零阻攔；自願分享再進入溫和確認 -->
+            <div style="border-top:1px solid var(--border-subtle);padding-top:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+              <span class="card-meta">先存在自己班級試教，隨時都能再決定要不要公開分享。</span>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <button class="btn btn-primary" id="btnSavePrivateDirect">存到我的班級直接上課</button>
+                <button class="btn btn-soft" id="btnOpenShareConfirmModal">同時分享給全台老師（獲贈 +10 AI 備課額度）</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 視圖 4：我的備課袋（個人收藏便利貼・策展包・共備實績，完全不混入管理員後台） -->
+        <section id="view-collections" class="view-section hidden">
+          <div class="split-2">
+            <div class="card" style="display:grid;gap:12px;align-content:start;">
+              <h2 style="margin:0;font-size:19px;">我的備課袋（便利貼收藏・單元策展清單）</h2>
+              <p class="card-meta">替跨來源教案與影片貼上自訂彩色便利貼，或排成一週上課順序一次派給班級。</p>
+              <div id="bookmarkList" style="display:grid;gap:8px;"></div>
+              <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:grid;gap:8px;">
+                <strong>主題策展包：八年級力與運動一週備課流（3 筆）</strong>
+                <span class="card-meta">上課順序：LIS 概念微課 → PhET 摩擦力模擬實驗 → 課堂即時評量</span>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button class="btn btn-soft" id="btnCopyCollectionLink">複製策展包分享網址</button>
+                  <button class="btn" id="btnCheckUpstreamUpdate">查看原作者新版差異（不覆蓋我的班級版）</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="display:grid;gap:12px;align-content:start;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 style="margin:0;font-size:19px;">我的教學影響力與共備佐證</h2>
+                <span class="badge badge-peer">新北市自然領域輔導團</span>
+              </div>
+              <div class="stat-row">
+                <div class="stat-box"><div class="stat-num">18 校</div><div class="stat-label">跨校採用校數</div></div>
+                <div class="stat-box"><div class="stat-num">5 縣市</div><div class="stat-label">跨縣市擴散數</div></div>
+                <div class="stat-box"><div class="stat-num">12 場</div><div class="stat-label">綁定公開觀課場次</div></div>
+                <div class="stat-box"><div class="stat-num" id="creditStatNum">45 點</div><div class="stat-label">AI 備課互助額度</div></div>
+              </div>
+              <button class="btn btn-primary" id="btnPreviewGovReport">匯出《108 課綱共備與公開授課佐證表》</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 視圖 6：共創聯盟（縣市教網節點 × 創始共創夥伴） -->
+        <section id="view-alliance" class="view-section hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <button class="btn" id="btnAllianceBack">← 返回找現成教案</button>
+          </div>
+
+          <div class="hero-flywheel" style="background:linear-gradient(135deg,#ffffff 0%,#eef6ff 100%);border-color:#c6ddf5;">
+            <h2>加入班聯網共創聯盟：資料留自家機房，成果通全台灣</h2>
+            <p>程式容易被複製，但「會流動的活教案與共備影響力」複製不來。無論你是縣市教網中心、國教輔導團，或有志共創的第一線名師，都能免重建空平台直接成為核心節點。</p>
+          </div>
+
+          <div class="split-2">
+            <!-- 左卡：縣市教網中心・學校・輔導團 -->
+            <div class="card" style="display:grid;gap:12px;align-content:space-between;">
+              <div style="display:grid;gap:10px;">
+                <span class="badge badge-peer" style="width:fit-content;">縣市教網中心・學校・國教輔導團</span>
+                <h3 style="margin:0;font-size:20px;">免費成為全國共學節點（零冷啟動孤島）</h3>
+                <ul style="margin:0;padding-left:20px;display:grid;gap:8px;font-size:15px;">
+                  <li><strong>資料留自家機房，內容通全台灣</strong>：一鍵自架於縣市或學校機房，學生個資絕不出校，同時讓老師打開就能用全國共享的活教案池。</li>
+                  <li><strong>專屬縣市／輔導團冠名專區</strong>：免費掛上縣市與輔導團認證徽章，集中展示本縣市研習與數位精進教學成果。</li>
+                  <li><strong>看得見的跨縣市推廣績效</strong>：即時統計本縣教案被全台多少縣市與學校採用，直接轉為年度報告與教育部級 KPI 實證。</li>
+                </ul>
+              </div>
+              <button class="btn btn-student" id="btnApplyNodeModal">申請縣市節點與輔導團專屬專區（免費）</button>
+            </div>
+
+            <!-- 右卡：老師與共備社群 -->
+            <div class="card" style="display:grid;gap:12px;align-content:space-between;">
+              <div style="display:grid;gap:10px;">
+                <span class="badge badge-tested" style="width:fit-content;">第一線教師・教師共備社群（PLC）</span>
+                <h3 style="margin:0;font-size:20px;">讓你的好教案成為持續回報的專業資產</h3>
+                <ul style="margin:0;padding-left:20px;display:grid;gap:8px;font-size:15px;">
+                  <li><strong>即時回饋（現已上線）</strong>：分享實戰教案即贈平台 AI 備課／作業初評額度，並自動累積《108 課綱共備與公開授課佐證表》與教學卓越獎實證數據。</li>
+                  <li><strong>創始共創夥伴計畫（生態分潤預告）</strong>：實戰採用達標的認證作者，優先參與<strong>企業／基金會 CSR 主題教案懸賞</strong>，並享有未來<strong>純原創深度專題課程包與家長端延伸服務的收益分潤</strong>。</li>
+                  <li><strong>零額外重複建站負擔</strong>：不用自己維護網站與金流，專心把教學經驗變成持續擴散的作品。</li>
+                </ul>
+              </div>
+              <button class="btn btn-primary" id="btnApplyCreatorModal">登記成為創始共創老師／社群</button>
+            </div>
+          </div>
+
+          <div class="card" style="background:var(--bg-panel);padding:12px 16px;">
+            <p class="card-meta" style="margin:0;"><strong>公益開放承諾：</strong>所有採非商業創用 CC 授權之共備教案、外部教學影片互動層與基礎備課工具永遠免費開放；未來生態分潤僅適用於作者獨立授權之純原創深度專題與企業懸賞專案。</p>
+          </div>
+        </section>
+
+        <!-- 視圖 5：獨立平台管理員後台（一般老師、學生與訪客完全看不到） -->
+        <section id="view-admin" class="view-section hidden">
+          <div class="card" style="display:grid;gap:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <h2 style="margin:0;font-size:20px;">平台管理員專區｜內容把關與《著作權法》第 90-4 條避風港案件</h2>
+                <p class="card-meta" style="margin-top:4px;">僅平台管理員可見，已與教師「我的備課袋」完全隔離。</p>
+              </div>
+              <span class="badge badge-danger" id="strikeCounterBadge">案件作者侵權取下累計：1 / 3 次</span>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px;background:var(--bg-canvas);border:1px solid var(--border-subtle);border-radius:12px;">
+              <div>
+                <strong>案件 #TD-2026-014｜權利人通知疑似未授權課本插圖</strong>
+                <p class="card-meta" id="takedownStatusText">狀態：待審查取下・已保存通知時間戳記與主張頁面快照</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button class="btn btn-danger" id="btnExecuteTakedown">立即取下並清除搜尋索引</button>
+                <button class="btn" id="btnCounterNotice">登記上傳者反通知申訴</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- 公開分享前快速確認彈窗（只有點「分享給全台老師」時才出現） -->
+  <div id="shareConfirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 id="shareModalTitle" style="margin:0;font-size:19px;">公開分享前快速確認</h2>
+        <button class="btn" data-close-modal="shareConfirmModal">先不要公開</button>
+      </div>
+
+      <div id="softScanNotice" class="card" style="background:var(--bg-soft-amber);border-color:#f3d49b;padding:12px;">
+        <strong style="color:#7a4100;">貼心預檢提醒：</strong>
+        <span id="softScanMsg" style="font-size:14px;color:#7a4100;">第 2 頁補充圖檔疑似為書商課本頁面，公開前建議先移除或改貼公開網站連結，保護您的權益。</span>
+        <div style="margin-top:8px;">
+          <button class="btn" id="btnCleanScannedAsset">幫我移除這張圖片（改用公開連結）</button>
+        </div>
+      </div>
+
+      <label class="checklist-item"><input type="checkbox" class="hygiene-cb" /><span>內容為本人原創／改編，或屬公開教學頻道連結（非書商課本或題庫截圖）。</span></label>
+      <label class="checklist-item"><input type="checkbox" class="hygiene-cb" /><span>已確認不含任何學生的影像、聲音或姓名座號。</span></label>
+      <label class="checklist-item"><input type="checkbox" class="hygiene-cb" /><span>同意讓全台老師免費預覽並複製到各自班級改編使用（保留您的署名）。</span></label>
+
+      <details style="font-size:13px;color:var(--text-secondary);background:var(--bg-panel);padding:10px 12px;border-radius:10px;">
+        <summary style="cursor:pointer;font-weight:700;">為什麼公開分享前需要確認這 3 點？</summary>
+        <p style="margin:8px 0 0;">台灣著作權法僅允許學校在「限校內帳號登入」環境合理使用課本圖文；公開分享區域因為任何人都能瀏覽，幫忙先拿掉課本截圖與學生畫面，能讓您安心分享又受平台保護。</p>
+      </details>
+
+      <label style="display:grid;gap:6px;font-size:14px;font-weight:700;">
+        共同署名社群或老師（選填，可匯入共備公開觀課紀錄）：
+        <input class="input-field" id="plcInput" value="新北市國中自然科數位共備社群" />
+      </label>
+
+      <button class="btn btn-primary" id="btnConfirmPublicPublish">確認無誤，公開分享並領取 +10 AI 額度</button>
+    </div>
+  </div>
+
+  <!-- NotebookLM 搭配做音檔與閃卡彈窗 -->
+  <div id="notebookModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nbModalTitle">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 id="nbModalTitle" style="margin:0;font-size:19px;">搭配 NotebookLM 製作語音導覽與課堂閃卡</h2>
+        <button class="btn" data-close-modal="notebookModal">關閉</button>
+      </div>
+      <div class="card" style="background:var(--bg-soft-teacher);padding:12px;">
+        <strong>步驟 1｜把這份教案帶去 NotebookLM 生成語音與筆記</strong>
+        <p class="card-meta" style="margin-top:4px;">一鍵下載乾淨重點文字檔並複製參考影片網址，貼進你的 NotebookLM，10 秒即可產出兩人對談語音導覽與學習指南。</p>
+        <button class="btn btn-primary" id="btnExportNotebookSource" style="margin-top:8px;">下載重點包並複製參考網址</button>
+      </div>
+      <div class="card" style="padding:12px;display:grid;gap:10px;">
+        <strong>步驟 2｜把 NotebookLM 做好的成果帶回班級直接用</strong>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button class="btn btn-soft" id="btnImportFlashcardCsv">匯入「閃卡 CSV」變課堂快問快答</button>
+          <button class="btn" id="btnImportAudioMock">匯入「語音導覽音檔」做預習聽力</button>
+        </div>
+        <label style="display:grid;gap:6px;font-size:14px;font-weight:700;">
+          從 NotebookLM／Google 文件複製出學習指南或考題文字貼在這裡，AI 幫你轉成可點擊的互動題：
+          <textarea id="nbPasteBox" rows="3" class="input-field">Q1. 為什麼斜面上釋放的小球若無摩擦力會一直滾動？
+A) 重力消失 B) 慣性維持原本運動狀態 C) 空氣推動</textarea>
+        </label>
+        <button class="btn btn-student" id="btnParseTextToQuiz">轉成互動選擇題並加入教案</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用資訊與問題回報彈窗 -->
+  <div id="infoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="infoModalTitle">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2 id="infoModalTitle" style="margin:0;font-size:19px;">資訊視窗</h2>
+        <button class="btn" data-close-modal="infoModal">關閉</button>
+      </div>
+      <div id="infoModalBody" style="display:grid;gap:10px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const resources = [
+        {
+          id: 'res-lis-newton',
+          title: '慣性與牛頓第一運動定律｜LIS 科學史互動微課',
+          grade: '國中',
+          subject: '自然理化',
+          publishers: ['康軒', '翰林', '南一'],
+          unit: '八上 第三章 力與運動',
+          durationLabel: '15 分鐘・免平板',
+          hardware: 'projector_only',
+          contentsSummary: '內含：3 題影片互動問答＋教師提問單',
+          trustTier: 'peer_verified',
+          trustLabel: '輔導團檢核認證',
+          trustClass: 'badge-peer',
+          sourceChannel: '來源：LIS 情境科學教材（42 班已實戰使用）',
+          licenseText: 'CC BY-NC-SA 4.0（僅限非商業公益教學與改編）',
+          provider: 'LIS 情境科學教材',
+          stickyTag: '下週八甲進度',
+          stickyClass: 'note-teal',
+          playStateDefault: '播放中 01:12 / 07:40',
+          cp1BtnLabel: '播到 02:15（自動暫停出題）',
+          cp2BtnLabel: '播到 05:05（反思筆記）',
+          reviewSummary: '已有 42 個班級實際用來上課，89% 老師表示「幾乎不用改就能帶進教室」。',
+          cp1: {
+            badge: '檢核題 #1（02:15 自動暫停）',
+            stateText: '已自動暫停 02:15 / 07:40',
+            prompt: '若把木塊放在完全沒有摩擦力的理想冰面上輕推一下，放手後它會如何運動？',
+            options: [
+              { label: 'A. 慢慢減速最後停下', correct: false },
+              { label: 'B. 保持原速度一直直線前進（等速度運動）', correct: true },
+            ],
+            rightMsg: '答對了！物體不受外力時會維持原本的運動狀態，這就是牛頓第一運動定律（慣性）。',
+            wrongMsg: '再想想：沒有摩擦力阻擋時，還會有力讓木塊停下來嗎？',
+          },
+          cp2: {
+            badge: '檢核題 #2（05:05 思考筆記）',
+            stateText: '已自動暫停 05:05 / 07:40',
+            prompt: '公車突然急煞車時，為什麼站著的乘客身體會往前傾？請用一句話記錄想法。',
+            placeholder: '輸入你的生活觀察…',
+            savedMsg: '已記錄思考筆記！登入校內帳號可同步寫入自主學習週誌。',
+          },
+        },
+        {
+          id: 'res-phet-fraction',
+          title: '等值分數探索與日常分披薩｜模擬實驗＋簡報',
+          grade: '國小',
+          subject: '數學',
+          publishers: ['康軒', '翰林', '南一'],
+          unit: '五年級 分數加減前置',
+          durationLabel: '1 節課・需平板',
+          hardware: 'student_tablets',
+          contentsSummary: '內含：PhET 互動模擬＋Canva 簡報＋4 級制評分標準',
+          trustTier: 'classroom_tested',
+          trustLabel: '教師實戰（19 班）',
+          trustClass: 'badge-tested',
+          sourceChannel: '來源：PhET 繁中 × 張老師共備社群',
+          licenseText: 'CC BY 4.0（開放自由改編，保留原創署名）',
+          provider: 'PhET 互動模擬 × Canva 簡報',
+          stickyTag: '段考前補救',
+          stickyClass: 'note-amber',
+          playStateDefault: '互動操作中｜模擬步驟 1 / 4',
+          cp1BtnLabel: '第 2 頁簡報（等值分數隨堂檢核）',
+          cp2BtnLabel: '第 4 頁簡報（生活中的分數筆記）',
+          reviewSummary: '已有 19 個國小五年級班級實戰採用，學生對約分／擴分視覺化理解度大幅提升。',
+          cp1: {
+            badge: '隨堂檢核 #1（第 2 頁暫停）',
+            stateText: '已切換至第 2 頁引導檢核',
+            prompt: '把一個圓形披薩平分切成 8 片並拿走 4 片（4/8），這和切成 2 片拿走 1 片（1/2）比起來一樣大嗎？',
+            options: [
+              { label: 'A. 4/8 比較多，因為分子 4 比 1 大', correct: false },
+              { label: 'B. 一樣多，兩者都是半個披薩（等值分數）', correct: true },
+            ],
+            rightMsg: '完全正確！分子與分母同乘 4 倍，切得越細份數越多，但總量完全一樣大。',
+            wrongMsg: '試著拖動左側畫面把兩塊披薩疊在一起看看面積喔！',
+          },
+          cp2: {
+            badge: '反思筆記 #2（第 4 頁）',
+            stateText: '已切換至第 4 頁生活應用',
+            prompt: '想一想，家裡分蛋糕或切水果時，還有哪些分數其實是一樣多的？寫出一組試試看！',
+            placeholder: '例如：2/4 和 1/2…',
+            savedMsg: '已收錄這組等值分數例子！老師可在大屏隨機抽點匿名分享。',
+          },
+        },
+        {
+          id: 'res-slides-inquiry',
+          title: '地方水資源與永續探究專題｜簡報＋隨堂投票',
+          grade: '高中職',
+          subject: '探究與實作',
+          publishers: ['龍騰', '泰宇'],
+          unit: '高一 跨科探究模組',
+          durationLabel: '2 節課・需平板',
+          hardware: 'student_tablets',
+          contentsSummary: '內含：Google 簡報導引＋3 題投票反思＋探究檢核表',
+          trustTier: 'classroom_tested',
+          trustLabel: '教師實戰（27 班）',
+          trustClass: 'badge-tested',
+          sourceChannel: '來源：全國高中探究共備群',
+          licenseText: 'CC BY-SA 4.0（相同方式分享）',
+          provider: 'Google 簡報疊加互動',
+          stickyTag: '探究專題',
+          stickyClass: 'note-blue',
+          playStateDefault: '簡報瀏覽中｜第 3 / 12 頁',
+          cp1BtnLabel: '第 4 頁簡報（枯水期配水決策投票）',
+          cp2BtnLabel: '第 8 頁簡報（社區水質訪談設計）',
+          reviewSummary: '已有 27 個高中探究班級實際使用，特別適合期中跨班／校內探究發表暖身。',
+          cp1: {
+            badge: '隨堂投票 #1（第 4 頁）',
+            stateText: '已切換至第 4 頁探究提問',
+            prompt: '若台灣南部某水庫蓄水率降至 25% 以下，以下哪一項跨部門取捨最需要先公開透明討論？',
+            options: [
+              { label: 'A. 優先只看單一產業產值，完全停止民生與農業用水', correct: false },
+              { label: 'B. 盤點民生、工業再生水與農業休耕補償的總體影響與減災方案', correct: true },
+            ],
+            rightMsg: '很好！探究與實作強調從「單一數據」走向「多方利害關係人證據評估」。',
+            wrongMsg: '試著從民生基本需求、工業與糧食安全的平衡角度再思考一次！',
+          },
+          cp2: {
+            badge: '探究設計 #2（第 8 頁）',
+            stateText: '已切換至第 8 頁方法筆記',
+            prompt: '寫出 1 個你們小組打算在學校或社區檢測水質的變因（如 pH 值、濁度或溶氧量）與原因：',
+            placeholder: '輸入操縱變因與測量方式…',
+            savedMsg: '探究研究筆記已存檔，可直接納入 108 課綱學習歷程探究草稿！',
+          },
+        },
+        {
+          id: 'res-mit-calc',
+          title: '單變數微積分導論｜雙語資優繁中導讀自學包',
+          grade: '雙語資優',
+          subject: '數學',
+          publishers: ['龍騰'],
+          unit: '高三選修／AP 先修自主學習',
+          durationLabel: '20 分鐘・在家自學',
+          hardware: 'self_paced',
+          contentsSummary: '內含：雙語對照摘要＋12 張閃卡＋3 題觀念檢核',
+          trustTier: 'ai_draft',
+          trustLabel: 'AI 輔助草稿・待驗證',
+          trustClass: 'badge-ai',
+          sourceChannel: '來源：麻省理工開放式課程（繁中整理）',
+          licenseText: 'CC BY-NC-SA 4.0（僅限非商業公益教學與改編）',
+          provider: '雙語開放課程（繁中導讀）',
+          stickyTag: '資優自主學習',
+          stickyClass: 'note-rose',
+          playStateDefault: '播放中 03:20 / 18:10（雙語字幕）',
+          cp1BtnLabel: '播到 06:40（割線逼近切線斜率）',
+          cp2BtnLabel: '播到 12:15（自主學習小結）',
+          reviewSummary: '由 AI 輔助整理雙語對照與重點閃卡（目前 3 班試跑中，歡迎試用後給予實戰回饋）。',
+          cp1: {
+            badge: '雙語檢核 #1（06:40 自動暫停）',
+            stateText: '已自動暫停 06:40 / 18:10',
+            prompt: '當點 Q 沿著曲線無限靠近點 P（Δx 趨近於 0）時，連接 PQ 的割線（Secant line）會趨近成什麼？',
+            options: [
+              { label: 'A. 曲線在 P 點的切線（Tangent line），其斜率即為導數', correct: true },
+              { label: 'B. 通過原點的水平漸近線', correct: false },
+            ],
+            rightMsg: '答對了！瞬間變化率就是把平均變化率的區間 Δx 縮到極限為 0 的切線斜率。',
+            wrongMsg: '注意觀察黑板上兩點越來越靠近時，那條線貼合曲線 P 點的方向喔！',
+          },
+          cp2: {
+            badge: '自學小結 #2（12:15 筆記）',
+            stateText: '已自動暫停 12:15 / 18:10',
+            prompt: '用自己的話解釋：為什麼求函數極限時，我們關心「靠近 x₀ 的趨勢」而不是只在乎 x₀ 本身的值？',
+            placeholder: '記錄你的核心概念理解…',
+            savedMsg: '已記錄自學筆記！可搭配上方 NotebookLM 匯出 12 張雙語閃卡加強記憶。',
+          },
+        },
+      ];
+
+      const state = {
+        role: 'teacher',
+        view: 'explore',
+        keyword: '',
+        grade: 'all',
+        subject: 'all',
+        publisher: 'all',
+        hardware: 'all',
+        trust: 'all',
+        selectedId: 'res-lis-newton',
+        bookmarks: ['res-lis-newton', 'res-phet-fraction'],
+        hygieneCleaned: false,
+        strikes: 1,
+        credits: 45,
+        checkpoints: [
+          { time: '02:15', type: '單選檢核', q: '在完全無摩擦力的理想平面輕推木塊，放手後會？' },
+          { time: '05:05', type: '反思筆記', q: '公車突然急煞車時身體前傾，原因與慣性有何關係？' },
+          { time: '06:50', type: '生活舉例', q: '舉出一個日常生活利用「慣性」的例子。' },
+        ],
+      };
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.classList.remove('show');
+        }, 2800);
+      }
+
+      function switchView(viewName) {
+        state.view = viewName;
+        document.querySelectorAll('.view-section').forEach(function (sec) {
+          sec.classList.toggle('hidden', sec.id !== 'view-' + viewName);
+        });
+        document.querySelectorAll('.nav-pill').forEach(function (btn) {
+          btn.classList.toggle('active', btn.dataset.view === viewName);
+        });
+        if (viewName === 'detail') renderDetail();
+        if (viewName === 'collections') renderCollections();
+        if (viewName === 'generator') renderGeneratorCheckpoints();
+        if (viewName === 'admin') renderAdmin();
+      }
+
+      function renderExplore() {
+        const grid = document.getElementById('exploreGrid');
+        const kw = state.keyword.trim().toLowerCase();
+        const filtered = resources.filter(function (item) {
+          if (state.grade !== 'all' && item.grade !== state.grade) return false;
+          if (state.subject !== 'all' && item.subject !== state.subject) return false;
+          if (state.publisher !== 'all' && item.publishers.indexOf(state.publisher) === -1) return false;
+          if (state.hardware !== 'all' && item.hardware !== state.hardware) return false;
+          if (state.trust !== 'all' && item.trustTier !== state.trust) return false;
+          if (kw) {
+            const hay = (item.title + ' ' + item.unit + ' ' + item.subject + ' ' + item.contentsSummary + ' ' + item.publishers.join(' ')).toLowerCase();
+            if (hay.indexOf(kw) === -1) return false;
+          }
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          grid.innerHTML = '<div class="card"><strong>找不到完全符合的資源</strong><p class="card-meta">可清除關鍵字或放寬版本、學科篩選試試看。</p></div>';
+          return;
+        }
+
+        grid.innerHTML = filtered.map(function (item) {
+          const saved = state.bookmarks.indexOf(item.id) !== -1;
+          return (
+            '<article class="resource-card">' +
+              '<div style="display:grid;gap:8px;">' +
+                '<div class="card-top-badges">' +
+                  '<span class="badge ' + item.trustClass + '">' + item.trustLabel + '</span>' +
+                  '<span class="badge badge-meta">' + item.durationLabel + '</span>' +
+                '</div>' +
+                '<h3 class="card-title">' + item.title + '</h3>' +
+                '<p class="card-meta">' + item.grade + '・' + item.subject + '｜對應：' + item.publishers.join('、') + '（' + item.unit + '）</p>' +
+                '<p class="card-contents">' + item.contentsSummary + '</p>' +
+                '<p class="card-meta">' + item.sourceChannel + '</p>' +
+              '</div>' +
+              '<div class="card-actions">' +
+                '<button class="btn btn-primary" data-open-detail="' + item.id + '">試看這堂課</button>' +
+                '<button class="btn" data-toggle-bookmark="' + item.id + '">' + (saved ? '已在備課袋' : '收進備課袋') + '</button>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+
+        grid.querySelectorAll('[data-open-detail]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.selectedId = btn.dataset.openDetail;
+            switchView('detail');
+          });
+        });
+        grid.querySelectorAll('[data-toggle-bookmark]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            toggleBookmark(btn.dataset.toggleBookmark);
+            renderExplore();
+          });
+        });
+      }
+
+      function toggleBookmark(id) {
+        if (state.role === 'guest') {
+          showToast('訪客可直接試看；若要存進「我的備課袋」，請先登入自學或教師帳號');
+          return;
+        }
+        const idx = state.bookmarks.indexOf(id);
+        if (idx === -1) {
+          state.bookmarks.push(id);
+          showToast('已加入「我的備課袋」並貼上彩色便利貼');
+        } else {
+          state.bookmarks.splice(idx, 1);
+          showToast('已從備課袋移除');
+        }
+      }
+
+      function renderDetail() {
+        const item = resources.find(function (r) { return r.id === state.selectedId; }) || resources[0];
+        document.getElementById('detailBadges').innerHTML =
+          '<span class="badge ' + item.trustClass + '">' + item.trustLabel + '</span>' +
+          '<span class="badge badge-meta">' + item.durationLabel + '</span>';
+        document.getElementById('detailTitle').textContent = item.title;
+        document.getElementById('detailMeta').textContent =
+          item.grade + '・' + item.subject + '｜對應：' + item.publishers.join('、') + '（' + item.unit + '）｜' + item.contentsSummary;
+        document.getElementById('embedChannelTag').textContent = item.sourceChannel;
+        document.getElementById('stageProviderPill').textContent = item.provider;
+        document.getElementById('stageCenterHeadline').textContent = item.title;
+        document.getElementById('stagePlayState').textContent = item.playStateDefault;
+        document.getElementById('btnJumpCp1').textContent = item.cp1BtnLabel;
+        document.getElementById('btnJumpCp2').textContent = item.cp2BtnLabel;
+        document.getElementById('reviewSummaryText').textContent = item.reviewSummary;
+        document.getElementById('detailFooterLicense').textContent = '免費教學分享授權：' + item.licenseText;
+
+        const forkBtn = document.getElementById('btnForkToSchool');
+        forkBtn.textContent = state.role === 'teacher' ? '複製到我的班級使用' : '複製到班級（需教師身分）';
+        showCheckpoint(1);
+      }
+
+      function showCheckpoint(num) {
+        const item = resources.find(function (r) { return r.id === state.selectedId; }) || resources[0];
+        const stageState = document.getElementById('stagePlayState');
+        const badge = document.getElementById('cpTimeBadge');
+        const promptEl = document.getElementById('cpPrompt');
+        const optionsEl = document.getElementById('cpOptions');
+        const fbEl = document.getElementById('cpFeedback');
+        fbEl.textContent = '';
+
+        if (num === 1) {
+          stageState.textContent = item.cp1.stateText;
+          badge.textContent = item.cp1.badge;
+          promptEl.textContent = item.cp1.prompt;
+          optionsEl.innerHTML = item.cp1.options.map(function (opt) {
+            return '<button class="btn" data-ans="' + (opt.correct ? 'right' : 'wrong') + '">' + opt.label + '</button>';
+          }).join('');
+          optionsEl.querySelectorAll('button').forEach(function (b) {
+            b.addEventListener('click', function () {
+              fbEl.textContent = b.dataset.ans === 'right' ? item.cp1.rightMsg : item.cp1.wrongMsg;
+            });
+          });
+        } else {
+          stageState.textContent = item.cp2.stateText;
+          badge.textContent = item.cp2.badge;
+          promptEl.textContent = item.cp2.prompt;
+          optionsEl.innerHTML =
+            '<input class="input-field" id="cpNoteInput" placeholder="' + item.cp2.placeholder + '"/>' +
+            '<button class="btn btn-primary" id="btnSaveCpNote">送出並記為自學進度</button>';
+          document.getElementById('btnSaveCpNote').addEventListener('click', function () {
+            fbEl.textContent = item.cp2.savedMsg;
+          });
+        }
+      }
+
+      function renderGeneratorCheckpoints() {
+        const list = document.getElementById('genCheckpointList');
+        list.innerHTML = state.checkpoints.map(function (cp, idx) {
+          return (
+            '<div style="padding:12px;border-radius:12px;border:1px solid var(--border-subtle);background:var(--bg-canvas);display:grid;gap:6px;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>第 ' + (idx + 1) + ' 題｜時間點 ' + cp.time + '（' + cp.type + '）</strong>' +
+                '<span class="badge badge-ai">可直接編輯文字</span>' +
+              '</div>' +
+              '<input class="input-field" data-cp-idx="' + idx + '" value="' + cp.q + '" aria-label="編輯第 ' + (idx + 1) + ' 題內容"/>' +
+            '</div>'
+          );
+        }).join('');
+        list.querySelectorAll('[data-cp-idx]').forEach(function (inp) {
+          inp.addEventListener('input', function () {
+            state.checkpoints[Number(inp.dataset.cpIdx)].q = inp.value;
+          });
+        });
+      }
+
+      function renderCollections() {
+        const box = document.getElementById('bookmarkList');
+        if (state.bookmarks.length === 0) {
+          box.innerHTML = '<p class="card-meta">備課袋目前是空的，回「找現成教案」把喜歡的課程收進來吧。</p>';
+        } else {
+          box.innerHTML = state.bookmarks.map(function (id) {
+            const item = resources.find(function (r) { return r.id === id; });
+            if (!item) return '';
+            return (
+              '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid var(--border-subtle);border-radius:12px;">' +
+                '<div><strong>' + item.title + '</strong><div><span class="sticky-note ' + item.stickyClass + '">' + item.stickyTag + '</span></div></div>' +
+                '<button class="btn" data-open-from-box="' + item.id + '">試看</button>' +
+              '</div>'
+            );
+          }).join('');
+          box.querySelectorAll('[data-open-from-box]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              state.selectedId = btn.dataset.openFromBox;
+              switchView('detail');
+            });
+          });
+        }
+        document.getElementById('creditStatNum').textContent = state.credits + ' 點';
+      }
+
+      function renderAdmin() {
+        document.getElementById('strikeCounterBadge').textContent =
+          '案件作者侵權取下累計：' + state.strikes + ' / 3 次' + (state.strikes >= 3 ? '（已自動凍結公開發佈）' : '');
+      }
+
+      // 載具切換
+      document.querySelectorAll('[data-vp]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-vp]').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          const w = Number(btn.dataset.vp);
+          const frame = document.getElementById('deviceFrame');
+          frame.style.maxWidth = w + 'px';
+          frame.classList.remove('device-mobile', 'device-fold', 'device-tablet-p');
+          if (w <= 480) frame.classList.add('device-mobile');
+          else if (w <= 760) frame.classList.add('device-fold');
+          else if (w <= 960) frame.classList.add('device-tablet-p');
+        });
+      });
+
+      // 模擬角色切換：僅管理員看得見平台把關後台
+      document.querySelectorAll('[data-role]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-role]').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          state.role = btn.dataset.role;
+          const adminBtn = document.getElementById('navAdminBtn');
+          adminBtn.classList.toggle('hidden', state.role !== 'admin');
+          if (state.role !== 'admin' && state.view === 'admin') switchView('explore');
+          const badge = document.getElementById('roleStatusBadge');
+          if (state.role === 'guest') badge.textContent = '訪客模式：免登入即可試看課程';
+          else if (state.role === 'learner') badge.textContent = '王同學（自學者・可存學習進度）';
+          else if (state.role === 'teacher') badge.textContent = '林怡君老師（可一鍵複製回班上課）';
+          else badge.textContent = '平台管理員（獨立內容把關後台）';
+          if (state.view === 'detail') renderDetail();
+          if (state.role === 'admin') switchView('admin');
+        });
+      });
+
+      document.querySelectorAll('.nav-pill').forEach(function (btn) {
+        btn.addEventListener('click', function () { switchView(btn.dataset.view); });
+      });
+
+      document.getElementById('btnBackToExplore').addEventListener('click', function () { switchView('explore'); });
+      document.getElementById('btnExploreToAlliance').addEventListener('click', function () { switchView('alliance'); });
+      document.getElementById('btnAllianceBack').addEventListener('click', function () { switchView('explore'); });
+
+      // 微課／原創教案雙模式切換
+      document.getElementById('tabGenMedia').addEventListener('click', function () {
+        document.getElementById('tabGenMedia').classList.add('selected');
+        document.getElementById('tabGenLesson').classList.remove('selected');
+        document.getElementById('genMediaMode').classList.remove('hidden');
+        document.getElementById('genLessonMode').classList.add('hidden');
+        document.getElementById('genHeading').textContent = '把 YouTube 影片或 Canva／Google 簡報，15 秒變互動課';
+        document.getElementById('genSubheading').textContent = '不下載原影片、不改原檔案；系統只幫你在指定時間點加上課堂提問，馬上帶進教室投影上課。';
+        document.getElementById('genListTitle').textContent = '幫你配好的時間軸互動題（點擊文字可直接微調）';
+      });
+      document.getElementById('tabGenLesson').addEventListener('click', function () {
+        document.getElementById('tabGenLesson').classList.add('selected');
+        document.getElementById('tabGenMedia').classList.remove('selected');
+        document.getElementById('genLessonMode').classList.remove('hidden');
+        document.getElementById('genMediaMode').classList.add('hidden');
+        document.getElementById('genHeading').textContent = '整理並分享我的原創完整教案';
+        document.getElementById('genSubheading').textContent = '從你的班級備課庫匯入，系統已自動剝除教師私密備註與學生資料，可微調後公開累積實戰影響力。';
+        document.getElementById('genListTitle').textContent = '原創教案互動積木預覽（可確認或微調）';
+      });
+      document.getElementById('btnLoadOriginalLesson').addEventListener('click', function () {
+        const picked = document.getElementById('myOriginalLessonSelect').value;
+        state.checkpoints = [
+          { time: '積木 1', type: '實驗預測', q: '【' + picked + '】為何同一塊黏土揉成實心球會沉下去，捏成船形卻會浮起來？' },
+          { time: '積木 2', type: '分組探究', q: '請各組利用彈簧秤與量筒，測量並繪製「排開液體體積 vs 浮力」關係圖。' },
+          { time: '積木 3', type: '評分標準', q: '隨附 4 級制探究評分標準（優良／精熟／基礎／待加強），複製回班即可批改。' },
+        ];
+        renderGeneratorCheckpoints();
+        showToast('已安全載入你的原創教案快照（私密備註已自動剝除）');
+      });
+
+      // 共創聯盟申請彈窗
+      document.getElementById('btnApplyNodeModal').addEventListener('click', function () {
+        document.getElementById('infoModalTitle').textContent = '申請縣市教網中心節點／輔導團專屬專區（免費）';
+        document.getElementById('infoModalBody').innerHTML =
+          '<p class="card-meta">保留資料在自家機房，同時取得全國活教案接入權與專屬縣市／輔導團冠名專區。</p>' +
+          '<input class="input-field" value="新北市教育網路中心／自然領域輔導團" aria-label="單位名稱"/>' +
+          '<input class="input-field" value="承辦人或主任聯絡信箱（@ntpc.edu.tw）" aria-label="單位聯絡信箱"/>' +
+          '<button class="btn btn-student" id="btnSubmitNodePartner">送出節點對接申請</button>';
+        openModal('infoModal');
+        document.getElementById('btnSubmitNodePartner').addEventListener('click', function () {
+          closeModal('infoModal');
+          showToast('已受理縣市節點與輔導團專屬專區申請！我們將提供單機與集群自架對接指南');
+        });
+      });
+      document.getElementById('btnApplyCreatorModal').addEventListener('click', function () {
+        document.getElementById('infoModalTitle').textContent = '登記成為班聯網創始共創老師／社群';
+        document.getElementById('infoModalBody').innerHTML =
+          '<p class="card-meta">優先參與主題教案懸賞、累積跨縣市推廣數據，並享有未來純原創深度專題包分潤資格。</p>' +
+          '<input class="input-field" value="林怡君／新北市國中自然數位共備社群" aria-label="教師或社群名稱"/>' +
+          '<input class="input-field" value="擅長領域：國中理化・探究與實作" aria-label="擅長學科"/>' +
+          '<button class="btn btn-primary" id="btnSubmitCreatorPartner">完成創始共創夥伴登記</button>';
+        openModal('infoModal');
+        document.getElementById('btnSubmitCreatorPartner').addEventListener('click', function () {
+          closeModal('infoModal');
+          showToast('歡迎加入創始共創夥伴！已為您的帳號啟用共創識別徽章預留資格');
+        });
+      });
+
+      document.getElementById('btnQuickGenerate').addEventListener('click', function () {
+        document.getElementById('genUrlInput').value = document.getElementById('quickUrlInput').value;
+        switchView('generator');
+        showToast('已帶入網址！馬上幫你出 3 題課堂互動');
+      });
+
+      document.getElementById('keywordSearchInput').addEventListener('input', function (e) {
+        state.keyword = e.target.value;
+        renderExplore();
+      });
+
+      document.getElementById('btnToggleAdvancedFilter').addEventListener('click', function (e) {
+        const panel = document.getElementById('tier2Filters');
+        const hidden = panel.classList.toggle('hidden');
+        e.currentTarget.setAttribute('aria-expanded', String(!hidden));
+        e.currentTarget.textContent = hidden ? '版本對應與設備條件' : '收合版本與設備篩選';
+      });
+
+      document.querySelectorAll('[data-grade]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-grade]').forEach(function (b) { b.classList.remove('selected'); });
+          btn.classList.add('selected');
+          state.grade = btn.dataset.grade;
+          renderExplore();
+        });
+      });
+
+      document.querySelectorAll('[data-subject]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-subject]').forEach(function (b) { b.classList.remove('subj-selected'); });
+          btn.classList.add('subj-selected');
+          state.subject = btn.dataset.subject;
+          renderExplore();
+        });
+      });
+
+      document.querySelectorAll('[data-pub]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-pub]').forEach(function (b) { b.classList.remove('pub-selected'); });
+          btn.classList.add('pub-selected');
+          state.publisher = btn.dataset.pub;
+          renderExplore();
+        });
+      });
+
+      document.getElementById('hardwareSelect').addEventListener('change', function (e) {
+        state.hardware = e.target.value;
+        renderExplore();
+      });
+      document.getElementById('trustSelect').addEventListener('change', function (e) {
+        state.trust = e.target.value;
+        renderExplore();
+      });
+
+      document.getElementById('btnSimPlay').addEventListener('click', function () {
+        document.getElementById('stagePlayState').textContent = '播放中 01:48 / 07:40';
+      });
+      document.getElementById('btnJumpCp1').addEventListener('click', function () { showCheckpoint(1); });
+      document.getElementById('btnJumpCp2').addEventListener('click', function () { showCheckpoint(2); });
+      document.getElementById('btnToggleCanvaDemo').addEventListener('click', function () {
+        document.getElementById('stageProviderPill').textContent = 'Canva 公開教學簡報';
+        document.getElementById('stageCenterHeadline').textContent = '第 3 頁投影片｜老師引導隨堂投票中';
+        document.getElementById('embedChannelTag').textContent = '來源：張老師國小數學共備簡報';
+        showToast('已切換為 Canva 簡報疊加互動示範');
+      });
+
+      document.getElementById('btnForkToSchool').addEventListener('click', function () {
+        if (state.role !== 'teacher') {
+          showToast('請切換為「校內教師」身分，即可一鍵複製到自己班級上課');
+          return;
+        }
+        showToast('已複製到你的班級備課！保留原創署名，直接進班就能播放');
+      });
+      document.getElementById('btnBookmarkDetail').addEventListener('click', function () {
+        toggleBookmark(state.selectedId);
+      });
+      document.querySelectorAll('[data-quick-review]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          showToast('感謝評價：「' + btn.dataset.quickReview + '」已計入教師實戰參考');
+        });
+      });
+      document.getElementById('btnSimPublicNotebook').addEventListener('click', function () {
+        showToast('提醒：NotebookLM 連結需登入 Google 帳號；若學校帳號受限，可用旁邊「搭配 NotebookLM」匯入題目');
+      });
+
+      // Modals
+      function openModal(id) { document.getElementById(id).classList.add('open'); }
+      function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+      document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+        btn.addEventListener('click', function () { closeModal(btn.dataset.closeModal); });
+      });
+
+      document.getElementById('btnOpenNotebookLmModal').addEventListener('click', function () { openModal('notebookModal'); });
+      document.getElementById('btnExportNotebookSource').addEventListener('click', function () {
+        showToast('已下載教案重點包並複製影片網址清單，直接貼進 NotebookLM 就能用！');
+      });
+      document.getElementById('btnImportFlashcardCsv').addEventListener('click', function () {
+        showToast('已匯入閃卡 CSV，轉換為 12 張課堂快問快答互動卡！');
+      });
+      document.getElementById('btnImportAudioMock').addEventListener('click', function () {
+        showToast('語音導覽音檔已加入為課前預習聽力活動！');
+      });
+      document.getElementById('btnParseTextToQuiz').addEventListener('click', function () {
+        showToast('已將貼上的文字轉成互動選擇題，準備好就能帶進班級！');
+        closeModal('notebookModal');
+      });
+
+      // 微課產生器兩段式：私人存班零門檻；點分享才開溫和確認彈窗
+      document.querySelectorAll('[data-sample-url]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.getElementById('genUrlInput').value = btn.dataset.sampleUrl;
+        });
+      });
+      document.getElementById('btnRunAiCheckpoints').addEventListener('click', function () {
+        state.checkpoints[0].q = '在牛頓提出慣性定律之前，大家原本以為物體為什麼會自己停下來？';
+        renderGeneratorCheckpoints();
+        showToast('已完成！幫你產生 3 個時間軸互動題，可直接修改文字');
+      });
+      document.getElementById('btnSavePrivateDirect').addEventListener('click', function () {
+        showToast('已存到你的班級備課！明天進教室馬上就能播放互動（零法務攔截）');
+      });
+      document.getElementById('btnOpenShareConfirmModal').addEventListener('click', function () {
+        openModal('shareConfirmModal');
+      });
+      document.getElementById('btnCleanScannedAsset').addEventListener('click', function () {
+        state.hygieneCleaned = true;
+        document.getElementById('softScanNotice').style.background = '#e6f5f2';
+        document.getElementById('softScanNotice').style.borderColor = '#b7dfd8';
+        document.getElementById('softScanMsg').textContent = '已協助清除該張疑似課本圖片，改為乾淨外部連結。';
+        document.getElementById('btnCleanScannedAsset').classList.add('hidden');
+        showToast('已清理完成！');
+      });
+      document.getElementById('btnConfirmPublicPublish').addEventListener('click', function () {
+        const allChecked = Array.prototype.every.call(document.querySelectorAll('.hygiene-cb'), function (cb) {
+          return cb.checked;
+        });
+        if (!state.hygieneCleaned) {
+          showToast('請先點上方「幫我移除這張圖片」，拿掉疑似課本圖片後再分享');
+          return;
+        }
+        if (!allChecked) {
+          showToast('請勾選上方 3 點公開分享確認');
+          return;
+        }
+        state.credits += 10;
+        closeModal('shareConfirmModal');
+        showToast('分享成功！已獲得 +10 AI 備課額度，感謝你幫更多老師省時間');
+      });
+
+      // 低調回報內容問題（背景建立避風港案件，不把後台秀給一般老師看）
+      document.getElementById('btnOpenNoticeModal').addEventListener('click', function () {
+        document.getElementById('infoModalTitle').textContent = '回報這份教材的內容或授權問題';
+        document.getElementById('infoModalBody').innerHTML =
+          '<p class="card-meta">如果你發現連結失效、影像誤含學生畫面，或是原著作權人希望通知取下，請告訴我們：</p>' +
+          '<input class="input-field" value="權利人或回報教師聯絡方式" aria-label="回報人聯絡資訊"/>' +
+          '<textarea rows="3" class="input-field" aria-label="回報說明">第 3 頁簡報插圖疑似未取得公開授權，申請通知取下。</textarea>' +
+          '<button class="btn btn-primary" id="btnSubmitNotice">送出回報給平台把關團隊</button>';
+        openModal('infoModal');
+        document.getElementById('btnSubmitNotice').addEventListener('click', function () {
+          closeModal('infoModal');
+          showToast('已收到回報（案件 #TD-2026-014），平台把關人員將依《著作權法》程序迅速處理');
+        });
+      });
+
+      document.getElementById('btnCopyCollectionLink').addEventListener('click', function () {
+        showToast('已複製策展包網址，直接貼進班級或社群就能開課！');
+      });
+      document.getElementById('btnCheckUpstreamUpdate').addEventListener('click', function () {
+        showToast('原作者推出新版補充 1 題選擇題（不會覆蓋你已經改好的班級教案）');
+      });
+      document.getElementById('btnPreviewGovReport').addEventListener('click', function () {
+        document.getElementById('infoModalTitle').textContent = '108 課綱共備與公開授課佐證表（預覽）';
+        document.getElementById('infoModalBody').innerHTML =
+          '<div class="card" style="background:var(--bg-canvas);padding:12px;">' +
+            '<p style="margin:0;"><strong>共備社群：</strong>新北市自然領域輔導團／林怡君等 3 位教師</p>' +
+            '<p style="margin:6px 0 0;"><strong>開放分享：</strong>公益免費公開教學授權</p>' +
+            '<p style="margin:6px 0 0;"><strong>推廣實證：</strong>跨 5 縣市、18 所學校採用・累計辦理 12 場公開觀議課・被改編 9 次</p>' +
+          '</div>' +
+          '<button class="btn btn-primary" data-close-inner="1">下載佐證表（呈報學校或教學卓越獎用）</button>';
+        openModal('infoModal');
+        document.querySelector('[data-close-inner]').addEventListener('click', function () {
+          closeModal('infoModal');
+          showToast('已產生《108 課綱共備與公開授課佐證表》檔案');
+        });
+      });
+
+      document.getElementById('btnExecuteTakedown').addEventListener('click', function () {
+        state.strikes = Math.min(3, state.strikes + 1);
+        document.getElementById('takedownStatusText').textContent =
+          '狀態：已立即取下（撤銷公開權限・搜尋索引已清空・已發通知給原上傳者）';
+        renderAdmin();
+        showToast('已依避風港程序完成取下！作者累計更新為 ' + state.strikes + ' / 3 次');
+      });
+      document.getElementById('btnCounterNotice').addEventListener('click', function () {
+        document.getElementById('takedownStatusText').textContent =
+          '狀態：上傳者已提交反通知與原創證明，進入法定 10 日通知權利人審查期';
+        showToast('已登記上傳者反通知');
+      });
+
+      renderExplore();
+      renderGeneratorCheckpoints();
+    })();
+  </script>
+</body>
+</html>
