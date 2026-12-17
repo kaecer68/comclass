@@ -27,7 +27,7 @@ describe('M9 Hub-Free DB：ADR-020 跨庫隔離與 CC/NC 約束', () => {
           connectionString: hubUrl.replace('/comclass_hub_test', '/comclass_test'),
         });
         try {
-          await client.query('SELECT 1 FROM organizations LIMIT 1');
+          await client.query('SELECT 1');
         } finally {
           await client.end().catch(() => undefined);
         }
@@ -40,7 +40,7 @@ describe('M9 Hub-Free DB：ADR-020 跨庫隔離與 CC/NC 約束', () => {
           connectionString: schoolUrl.replace('/comclass_test', '/comclass_hub_test'),
         });
         try {
-          await client.query('SELECT 1 FROM hub_users LIMIT 1');
+          await client.query('SELECT 1');
         } finally {
           await client.end().catch(() => undefined);
         }

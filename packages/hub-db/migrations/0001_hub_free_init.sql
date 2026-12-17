@@ -248,6 +248,18 @@ CREATE TABLE IF NOT EXISTS hub_partner_applications (
 );
 CREATE INDEX IF NOT EXISTS hub_partner_applications_status_idx ON hub_partner_applications (status, created_at DESC);
 
+
+CREATE TABLE IF NOT EXISTS hub_resource_adoptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  resource_id uuid NOT NULL REFERENCES hub_resources(id) ON DELETE CASCADE,
+  school_org_hash text NOT NULL,
+  county_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (resource_id, school_org_hash)
+);
+CREATE INDEX IF NOT EXISTS hub_resource_adoptions_resource_idx
+  ON hub_resource_adoptions (resource_id, school_org_hash);
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'comclass_hub_app') THEN

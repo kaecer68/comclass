@@ -213,3 +213,15 @@ export const hubPartnerApplications = pgTable('hub_partner_applications', {
   status: text('status').notNull().default('pending'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const hubResourceAdoptions = pgTable(
+  'hub_resource_adoptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    resourceId: uuid('resource_id').notNull(),
+    schoolOrgHash: text('school_org_hash').notNull(),
+    countyCode: text('county_code'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('hub_resource_adoptions_resource_school_uq').on(table.resourceId, table.schoolOrgHash)],
+);

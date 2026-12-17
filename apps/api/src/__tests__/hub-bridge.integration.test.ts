@@ -169,7 +169,7 @@ describe('M9 Hub bridge：校內簽章快照、PII 剝除、release 閘門與 Fo
     expect(JSON.stringify(body.snapshot)).not.toContain('teacherOnlyNotes');
     expect(JSON.stringify(body.snapshot)).not.toContain('教師機密備註不可外流');
     const headers = init.headers as Record<string, string>;
-    expect(headers['x-hub-signature']).toBe(signBridge(body.snapshot));
+    expect(headers['x-hub-signature']).toBe(signBridge(body));
     expect(body.authorEmail).toContain('@edu.tw');
   });
 
@@ -281,6 +281,21 @@ describe('M9 Hub bridge：校內簽章快照、PII 剝除、release 閘門與 Fo
       payload: { hubVersionId: versionId },
     });
     expect(tampered.statusCode).toBe(403);
+
+    // 已下架版本：Hub 回 410 時校內 Fork 亦阻斷
+    hubFetch.mockImplementation(async (url: string) => {
+      if (String(url).includes(`/hub-api/v1/bridge/versions/${versionId}`)) {
+        return { ok: false, status: 410, json: async () => ({}), text: async () => '' };
+      }
+      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    });
+    const gone = await app.inject({
+      method: 'POST',
+      url: '/api/v1/hub-bridge/fork',
+      headers: { authorization: `Bearer ${host.token}` },
+      payload: { hubVersionId: versionId },
+    });
+    expect(gone.statusCode).toBe(410);
   });
 
   it('Hub 簽發的 JWT 打校內 API 回 401', async () => {

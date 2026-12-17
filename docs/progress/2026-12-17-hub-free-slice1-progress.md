@@ -36,5 +36,36 @@
 
 ## 六、本地閘門
 - 本地全量閘門：`check:licenses`（942 packages）、`check:zh-hant`、`check:env-contract`、`test:env-contract`、`typecheck`、`lint`、`pnpm test --force`、`@comclass/web build` 全部通過。
-  - 測試統計：contracts 70、db 23、hub-db 2、hub-api 7、api 177、realtime 46（2 skipped）、worker 64、web 312、whiteboard-sync 8、ui 3、offline-sync 6。
+  - 測試統計：contracts 70、db 23、hub-db 2、hub-api 9、api 177、realtime 46（2 skipped）、worker 64、web 312、whiteboard-sync 8、ui 3、offline-sync 6。
 - 全量 Playwright E2E：27 passed（chromium 26 ＋ webkit-fcp 1），零失敗零跳過（3.5m）。
+- 阻斷修補後重跑本地全量閘門：全數通過（hub-db 2、hub-api 9、api 177、worker 64、web 312、realtime 46＋2 skipped）；全量 E2E 重跑 27 passed（chromium 26 ＋ webkit-fcp 1，3.6m）。
+
+## 七、t1 總驗收阻斷修補（2026-12-17 第二輪）
+
+### P0-1：公開註冊提權
+- `POST /hub-api/v1/auth/register` 僅允許 `creator`／`learner`；傳入 `admin`／`moderator` 或其他角色一律回 400；管理員僅由 DB 提權。
+- 測試改由 DB 提權管理員，並補自註冊 `admin`／`moderator`／`super_admin` 回 400。
+
+### P0-2：媒體 finalize 與下載 IDOR
+- `media/finalize` 禁止改寫既有 `original_key`；傳入不符的 `originalKey` 回 400。
+- `mediaDownload` 連查版本與資源：`takedown`／`takedown_pending` 回 410；私人資源未登入 404、非作者 403、作者／admin／moderator 才可下載。
+- 補測試：偽造 `originalKey` 400、私人媒體跨帳號阻擋、下架後 410。
+
+### P0-3：PUBLIC 跨庫 CONNECT
+- `migrate.sh` 與 CI 測試 DB 步驟明確 `REVOKE CONNECT ... FROM PUBLIC`，再分別 `GRANT CONNECT` 給 `comclass_app`（校內）與 `comclass_hub_app`（Hub）及 admin。
+- `hub-isolation.integration.test.ts` 改驗證跨庫 `SELECT 1` 本身即被拒絕。
+
+### P0-4：簽章橋接安全
+- 兩端 HMAC 驗章改用 `timingSafeEqual`（先比對 Buffer 長度）。
+- `bridge/publish` 的 `x-hub-signature` 改保護完整橋接請求本體；`provenance_signature` 仍以 snapshot 簽章；`bridge/publish` 查得作者後檢查 `publishing_suspended`，已停權回 403。
+- `bridge/versions/:id` 檢查版本／資源 `takedown` 狀態，命中回 410；校內 `hub-bridge/fork` 收到 410 亦阻斷回 410。
+- 補測試：停權作者經橋接發佈 403、竄改 payload 欄位 401、已下架版本讀取與 Fork 410。
+
+### P0-5：重複取下與採用數去重
+- `takeDownCase` 改原子條件更新 `WHERE id = $1 AND status <> 'taken_down' RETURNING *`；重複取下回 409 且不重複累加 strikes。
+- 新增 `hub_resource_adoptions`（`UNIQUE(resource_id, school_org_hash)`）並授權 `comclass_hub_app`；`fork-stats` 以 `ON CONFLICT DO NOTHING` 寫入後，以 `COUNT(DISTINCT school_org_hash)`／`COUNT(DISTINCT NULLIF(county_code,''))` 更新採用校數／縣市數，`fork_count` 每次 +1。
+- 補測試：同案重複取下 409、strikes 不 +2；同校重複 Fork 兩次 `fork_count=2`、校數 1、縣市數 1。
+
+### P1-1／P1-2
+- `GET /hub-api/v1/resources` 排序將 `link_status='broken'` 降權放第一順位，再依 `trust_tier`／`updated_at`；補測試。
+- `Caddyfile` 主站點與 `HUB_DOMAIN` 僅將 `/hub-api/*` 交 `hub-api:3005`，`/hub/*` 與其他路徑交 `web:80`。

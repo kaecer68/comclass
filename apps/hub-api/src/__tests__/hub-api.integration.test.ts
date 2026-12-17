@@ -25,13 +25,24 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
 
   async function register(label: string, role = 'creator') {
     const email = `hub-${label}-${stamp}@example.tw`;
+    const publicRole = role === 'learner' ? 'learner' : 'creator';
     const res = await app.inject({
       method: 'POST',
       url: '/hub-api/v1/auth/register',
-      payload: { email, password: 'Password123!', displayName: `${label} 老師`, role },
+      payload: { email, password: 'Password123!', displayName: `${label} 老師`, role: publicRole },
     });
     expect(res.statusCode).toBe(201);
-    const body = res.json() as { token: string; user: { id: string; email: string; role: string } };
+    let body = res.json() as { token: string; user: { id: string; email: string; role: string } };
+    if (role !== publicRole) {
+      // 管理員／把關員僅由種子或 DB 直接設定，不可公開自註冊
+      await pool.query('UPDATE hub_users SET role = $2 WHERE id = $1', [body.user.id, role]);
+      const login = await app.inject({
+        method: 'POST',
+        url: '/hub-api/v1/auth/login',
+        payload: { email, password: 'Password123!' },
+      });
+      body = login.json() as typeof body;
+    }
     createdUserIds.push(body.user.id);
     createdEmails.push(email);
     return body;
@@ -83,6 +94,22 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       headers: auth(schoolToken),
     });
     expect(denied.statusCode).toBe(401);
+  });
+
+  it('P0-1：公開註冊不得自註冊 admin／moderator', async () => {
+    for (const role of ['admin', 'moderator', 'super_admin']) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/hub-api/v1/auth/register',
+        payload: {
+          email: `self-${role}-${stamp}@example.tw`,
+          password: 'Password123!',
+          displayName: '提權測試',
+          role,
+        },
+      });
+      expect(res.statusCode).toBe(400);
+    }
   });
 
   it('私人草稿免聲明、公開需聲明、白名單與搜尋，以及私有不可被探索', async () => {
@@ -319,6 +346,78 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       url: `/hub-api/v1/media/${assetId}/download`,
     });
     expect(ready.statusCode).toBe(200);
+
+    // P0-2：偽造 originalKey 回 400；私人資源媒體未登入 404、他人 403、作者 200；下架後 410。
+    const other = await register('mediaother');
+    const privateRes = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/resources',
+      headers: auth(author.token),
+      payload: {
+        title: '私人媒體資源',
+        resourceType: 'public_vod',
+        licenseType: 'all_rights_reserved',
+        visibility: 'private',
+      },
+    });
+    expect(privateRes.statusCode).toBe(201);
+    const privateVersionId = privateRes.json().versionId as string;
+    const privateMedia = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/init',
+      headers: auth(author.token),
+      payload: {
+        versionId: privateVersionId,
+        assetType: 'audio_overview',
+        filename: 'private.mp3',
+        contentType: 'audio/mpeg',
+      },
+    });
+    expect(privateMedia.statusCode).toBe(201);
+    const privateAssetId = privateMedia.json().assetId as string;
+    const originalKey = privateMedia.json().originalKey as string;
+    const forgedFinalize = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/finalize',
+      headers: auth(author.token),
+      payload: { assetId: privateAssetId, originalKey: 'hub-media/attacker/override' },
+    });
+    expect(forgedFinalize.statusCode).toBe(400);
+    const goodFinalize = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/finalize',
+      headers: auth(author.token),
+      payload: { assetId: privateAssetId, originalKey },
+    });
+    expect(goodFinalize.statusCode).toBe(200);
+    await pool.query(
+      `UPDATE hub_media_assets SET scan_status = 'ready', clean_key = $2 WHERE id = $1`,
+      [privateAssetId, `hub-media/${privateAssetId}/clean`],
+    );
+    const anonPrivate = await app.inject({
+      method: 'GET',
+      url: `/hub-api/v1/media/${privateAssetId}/download`,
+    });
+    expect([403, 404]).toContain(anonPrivate.statusCode);
+    const otherPrivate = await app.inject({
+      method: 'GET',
+      url: `/hub-api/v1/media/${privateAssetId}/download`,
+      headers: auth(other.token),
+    });
+    expect([403, 404]).toContain(otherPrivate.statusCode);
+    const ownerPrivate = await app.inject({
+      method: 'GET',
+      url: `/hub-api/v1/media/${privateAssetId}/download`,
+      headers: auth(author.token),
+    });
+    expect(ownerPrivate.statusCode).toBe(200);
+    await pool.query("UPDATE hub_resources SET status = 'takedown' WHERE id = $1", [privateRes.json().resource.id]);
+    const takenDownMedia = await app.inject({
+      method: 'GET',
+      url: `/hub-api/v1/media/${privateAssetId}/download`,
+      headers: auth(author.token),
+    });
+    expect([404, 410]).toContain(takenDownMedia.statusCode);
   });
 
   it('便利貼、策展清單、佐證表與 Give-to-Get 點數', async () => {
@@ -440,6 +539,17 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
     });
     expect(takenDown.statusCode).toBe(200);
     expect(takenDown.json().author.infringementStrikes).toBe(1);
+    const duplicateTakedown = await app.inject({
+      method: 'POST',
+      url: `/hub-api/v1/admin/takedown-cases/${caseId}/take-down`,
+      headers: auth(admin.token),
+    });
+    expect(duplicateTakedown.statusCode).toBe(409);
+    const authorAfterDuplicate = await pool.query(
+      'SELECT infringement_strikes FROM hub_users WHERE id = $1',
+      [author.user.id],
+    );
+    expect(authorAfterDuplicate.rows[0]?.infringement_strikes).toBe(1);
 
     const detailGone = await app.inject({
       method: 'GET',
@@ -520,41 +630,94 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
     expect(teacherPartners.statusCode).toBe(403);
   });
 
+  it('P1-1：已斷鏈資源即使 trust_tier 較高也沉到底部', async () => {
+    const author = await register('sortauthor');
+    const healthy = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/resources',
+      headers: auth(author.token),
+      payload: {
+        title: '排序測試健康資源',
+        summary: 'sort-unique-key',
+        resourceType: 'lesson_pack',
+        licenseType: 'cc_by',
+        visibility: 'public',
+        copyrightDeclarations: declarations,
+      },
+    });
+    const broken = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/resources',
+      headers: auth(author.token),
+      payload: {
+        title: '排序測試斷鏈資源',
+        summary: 'sort-unique-key',
+        resourceType: 'interactive_video',
+        licenseType: 'cc_by',
+        visibility: 'public',
+        embedUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        copyrightDeclarations: declarations,
+      },
+    });
+    const brokenId = broken.json().resource.id as string;
+    await pool.query("UPDATE hub_resources SET trust_tier = 'peer_verified' WHERE id = $1", [brokenId]);
+    await pool.query("UPDATE hub_content_versions SET link_status = 'broken' WHERE resource_id = $1", [brokenId]);
+    const list = await app.inject({
+      method: 'GET',
+      url: '/hub-api/v1/resources?q=sort-unique-key',
+    });
+    const ids = (list.json().items as Array<{ id: string }>).map((item) => item.id);
+    expect(ids.indexOf(healthy.json().resource.id)).toBeLessThan(ids.indexOf(brokenId));
+  });
+
   it('內部簽章橋接：驗簽、建立快照、版本讀取與 Fork 統計', async () => {
     const snapshot = {
       schemaVersion: 1,
       blocks: [{ id: 'b1', type: 'presentation', phase: 'in_class', order: 0, title: '橋接單元', curriculumCodes: [], payload: { slides: [{ title: '開場', markdown: '內容' }] } }],
     };
-    const signature = createHmac('sha256', BRIDGE_SECRET).update(canonicalHubJson(snapshot)).digest('hex');
+    const snapshotSignature = createHmac('sha256', BRIDGE_SECRET)
+      .update(canonicalHubJson(snapshot))
+      .digest('hex');
+    const publishPayload = {
+      authorEmail: `bridge-ok-${stamp}@example.tw`,
+      authorDisplayName: '橋接老師',
+      linkedSchoolOrgHash: 'hash-org-1',
+      countyCode: 'TPE',
+      title: '校內公開橋接單元',
+      subject: '自然科學',
+      gradeBand: '國中',
+      resourceType: 'lesson_pack',
+      licenseType: 'cc_by_nc_sa',
+      snapshot,
+      copyrightDeclarations: declarations,
+    };
+    const requestSignature = createHmac('sha256', BRIDGE_SECRET)
+      .update(canonicalHubJson(publishPayload))
+      .digest('hex');
     const bad = await app.inject({
       method: 'POST',
       url: '/hub-api/v1/bridge/publish',
       headers: { 'x-hub-signature': 'wrong' },
-      payload: { authorEmail: `bridge-bad-${stamp}@example.tw`, authorDisplayName: '橋接老師', title: '橋接', snapshot },
+      payload: publishPayload,
     });
     expect(bad.statusCode).toBe(401);
+    const tampered = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/bridge/publish',
+      headers: { 'x-hub-signature': requestSignature },
+      payload: { ...publishPayload, licenseType: 'cc0' },
+    });
+    expect(tampered.statusCode).toBe(401);
 
     const published = await app.inject({
       method: 'POST',
       url: '/hub-api/v1/bridge/publish',
-      headers: { 'x-hub-signature': signature },
-      payload: {
-        authorEmail: `bridge-ok-${stamp}@example.tw`,
-        authorDisplayName: '橋接老師',
-        linkedSchoolOrgHash: 'hash-org-1',
-        countyCode: 'TPE',
-        title: '校內公開橋接單元',
-        subject: '自然科學',
-        gradeBand: '國中',
-        resourceType: 'lesson_pack',
-        licenseType: 'cc_by_nc_sa',
-        snapshot,
-        copyrightDeclarations: declarations,
-      },
+      headers: { 'x-hub-signature': requestSignature },
+      payload: publishPayload,
     });
     expect(published.statusCode).toBe(201);
     const body = published.json() as { resourceId: string; versionId: string; provenanceSignature: string };
-    expect(body.provenanceSignature).toBe(signature);
+    expect(body.provenanceSignature).toBe(snapshotSignature);
     await pool.query(
       `INSERT INTO hub_users (id, email, password_hash, display_name, role)
        VALUES (gen_random_uuid(), $1, 'x', '橋接老師', 'creator') ON CONFLICT (email) DO NOTHING`,
@@ -567,7 +730,7 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       headers: { 'x-hub-signature': versionIdSig },
     });
     expect(fetched.statusCode).toBe(200);
-    expect(fetched.json().version.provenanceSignature).toBe(signature);
+    expect(fetched.json().version.provenanceSignature).toBe(snapshotSignature);
 
     const statsPayload = { versionId: body.versionId, linkedSchoolOrgHash: 'hash-org-1', countyCode: 'TPE' };
     const statsSig = createHmac('sha256', BRIDGE_SECRET).update(canonicalHubJson(statsPayload)).digest('hex');
@@ -578,7 +741,45 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       payload: statsPayload,
     });
     expect(stats.statusCode).toBe(200);
-    expect(stats.json().forkCount).toBeGreaterThanOrEqual(1);
+    expect(stats.json().forkCount).toBe(1);
+    expect(stats.json().adoptedSchoolsCount).toBe(1);
+    expect(stats.json().adoptedCountiesCount).toBe(1);
+    const statsAgain = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/bridge/fork-stats',
+      headers: { 'x-hub-signature': statsSig },
+      payload: statsPayload,
+    });
+    expect(statsAgain.statusCode).toBe(200);
+    expect(statsAgain.json().forkCount).toBe(2);
+    expect(statsAgain.json().adoptedSchoolsCount).toBe(1);
+    expect(statsAgain.json().adoptedCountiesCount).toBe(1);
+
+    // 已停權作者不可透過橋接繞過封鎖
+    await pool.query('UPDATE hub_users SET publishing_suspended = true WHERE email = $1', [
+      publishPayload.authorEmail,
+    ]);
+    const suspendedPayload = { ...publishPayload, title: '停權後橋接' };
+    const suspendedSig = createHmac('sha256', BRIDGE_SECRET)
+      .update(canonicalHubJson(suspendedPayload))
+      .digest('hex');
+    const suspended = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/bridge/publish',
+      headers: { 'x-hub-signature': suspendedSig },
+      payload: suspendedPayload,
+    });
+    expect(suspended.statusCode).toBe(403);
+
+    // 已下架版本禁止再被讀取／Fork
+    await pool.query("UPDATE hub_content_versions SET status = 'takedown' WHERE id = $1", [body.versionId]);
+    const gone = await app.inject({
+      method: 'GET',
+      url: `/hub-api/v1/bridge/versions/${body.versionId}`,
+      headers: { 'x-hub-signature': versionIdSig },
+    });
+    expect(gone.statusCode).toBe(410);
+
     const authorRow = await pool.query('SELECT id FROM hub_users WHERE email = $1', [`bridge-ok-${stamp}@example.tw`]);
     if (authorRow.rows[0]) createdUserIds.push(authorRow.rows[0].id as string);
     createdEmails.push(`bridge-ok-${stamp}@example.tw`);

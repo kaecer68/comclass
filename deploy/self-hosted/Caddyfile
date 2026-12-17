@@ -76,11 +76,6 @@
 		reverse_proxy hub-api:3005
 	}
 
-	# 預留 /hub/* 同路徑前綴；獨立子網域時亦共用 hub-api。
-	handle /hub/* {
-		reverse_proxy hub-api:3005
-	}
-
 	handle /healthz {
 		respond "ok" 200
 	}
@@ -95,10 +90,7 @@
 	handle /hub-api/* {
 		reverse_proxy hub-api:3005
 	}
-	handle /hub/* {
-		reverse_proxy hub-api:3005
-	}
 	handle {
-		respond "Learn Hub" 200
+		reverse_proxy web:80
 	}
 }

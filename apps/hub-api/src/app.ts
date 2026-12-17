@@ -108,6 +108,13 @@ function bridgeSignature(secret: string, value: unknown): string {
   return createHmac('sha256', secret).update(canonicalHubJson(value)).digest('hex');
 }
 
+function verifyHmacSignature(secret: string, value: unknown, signature: unknown): boolean {
+  if (typeof signature !== 'string') return false;
+  const expected = Buffer.from(bridgeSignature(secret, value), 'hex');
+  const actual = Buffer.from(signature, 'hex');
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 function declarationsSigned(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.length >= 4 && value.slice(0, 4).every((item) => item === true);
@@ -423,12 +430,16 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
   // ---- Auth ----
   app.post('/hub-api/v1/auth/register', async (request, reply) => {
     const body = normalizeBody(request.body) as Record<string, unknown>;
+    const requestedRole = body.role;
+    if (
+      requestedRole !== undefined &&
+      requestedRole !== 'creator' &&
+      requestedRole !== 'learner'
+    ) {
+      throw new HubAppError('VALIDATION_ERROR', '公開註冊僅允許 creator 或 learner 角色', 400);
+    }
     const input = HubAuthRegisterSchema.parse(body);
-    const role =
-      typeof body.role === 'string' &&
-      ['creator', 'learner', 'moderator', 'admin'].includes(body.role)
-        ? (body.role as 'creator' | 'learner' | 'moderator' | 'admin')
-        : 'creator';
+    const role = requestedRole === 'learner' ? 'learner' : 'creator';
     const existing = await one('SELECT id FROM hub_users WHERE email = $1', [input.email.toLowerCase()]);
     if (existing) throw new HubAppError('CONFLICT', '此電子郵件已註冊', 409);
     const id = randomUUID();
@@ -564,8 +575,8 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
        LEFT JOIN hub_content_versions v ON v.id = r.latest_version_id
        WHERE ${where.join(' AND ')}
        ORDER BY
+         CASE WHEN v.link_status = 'broken' THEN 1 ELSE 0 END ASC,
          CASE r.trust_tier WHEN 'peer_verified' THEN 0 WHEN 'classroom_tested' THEN 1 ELSE 2 END,
-         CASE v.link_status WHEN 'broken' THEN 1 ELSE 0 END,
          r.updated_at DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
@@ -1159,10 +1170,17 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       const role = await userRole(claims);
       if (role !== 'admin' && role !== 'moderator') throw new HubAppError('FORBIDDEN', '僅作者可完成媒體上傳', 403);
     }
+    if (
+      input.originalKey !== undefined &&
+      input.originalKey !== null &&
+      input.originalKey !== asset.original_key
+    ) {
+      throw new HubAppError('VALIDATION_ERROR', 'originalKey 與已建立媒體資產不符', 400);
+    }
     const row = await one<Record<string, unknown>>(
-      `UPDATE hub_media_assets SET original_key = COALESCE($2, original_key), scan_status = 'scanning', updated_at = now()
+      `UPDATE hub_media_assets SET scan_status = 'scanning', updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [input.assetId, input.originalKey ?? null],
+      [input.assetId],
     );
     if (deps.enqueueHubMedia) await deps.enqueueHubMedia({ assetId: input.assetId });
     return {
@@ -1186,6 +1204,34 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     const asset = await one<Record<string, unknown>>('SELECT * FROM hub_media_assets WHERE id = $1', [params.assetId]);
     if (!asset || asset.deleted_at || asset.scan_status !== 'ready') {
       throw new HubAppError('NOT_FOUND', '媒體尚未通過安全掃描或已撤權', 404);
+    }
+    const version = await one<Record<string, unknown>>(
+      'SELECT * FROM hub_content_versions WHERE id = $1',
+      [asset.version_id],
+    );
+    const resource = version
+      ? await one<Record<string, unknown>>('SELECT * FROM hub_resources WHERE id = $1', [version.resource_id])
+      : null;
+    if (!version || !resource) throw new HubAppError('NOT_FOUND', '找不到媒體所屬資源', 404);
+    if (
+      version.status === 'takedown' ||
+      resource.status === 'takedown' ||
+      resource.status === 'takedown_pending'
+    ) {
+      throw new HubAppError('GONE', '此資源已下架，媒體已撤權', 410);
+    }
+    if (resource.visibility === 'private') {
+      let claims: HubClaims | null = null;
+      try {
+        claims = await requireHubAuth(request, deps.jwtSecret);
+      } catch {
+        claims = null;
+      }
+      if (!claims) throw new HubAppError('NOT_FOUND', '找不到媒體', 404);
+      const role = await userRole(claims);
+      if (claims.sub !== resource.author_id && role !== 'admin' && role !== 'moderator') {
+        throw new HubAppError('FORBIDDEN', '僅資源作者或管理員可下載私人媒體', 403);
+      }
     }
     return {
       assetId: asset.id,
@@ -1612,11 +1658,14 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       ...(Array.isArray(row.audit_trail_json) ? (row.audit_trail_json as unknown[]) : []),
       { event: 'taken_down', at: now.toISOString(), actorUserId: claims.sub },
     ];
-    await q(
+    const updatedCase = await one<Record<string, unknown>>(
       `UPDATE hub_takedown_cases SET status = 'taken_down', takedown_at = $2, resolved_at = $2, audit_trail_json = $3::jsonb
-       WHERE id = $1`,
+       WHERE id = $1 AND status <> 'taken_down' RETURNING *`,
       [caseId, now, JSON.stringify(audit)],
     );
+    if (!updatedCase) {
+      throw new HubAppError('CONFLICT', '此案件已取下，不可重複執行', 409);
+    }
     await q(
       `UPDATE hub_resources SET status = 'takedown', search_tsv = NULL, updated_at = now() WHERE id = $1`,
       [row.resource_id],
@@ -1639,7 +1688,6 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
         [resource.author_id],
       );
     }
-    const updatedCase = await one<Record<string, unknown>>('SELECT * FROM hub_takedown_cases WHERE id = $1', [caseId]);
     return {
       case: updatedCase
         ? {
@@ -1757,8 +1805,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
   // ---- Internal signed bridge endpoints ----
   function verifyBridgeRequest(signature: unknown, payload: unknown): void {
     if (!bridgeSecret) throw new HubAppError('INTERNAL_ERROR', 'Hub 橋接密鑰未設定', 500);
-    const expected = bridgeSignature(bridgeSecret, payload);
-    if (typeof signature !== 'string' || signature !== expected) {
+    if (!verifyHmacSignature(bridgeSecret, payload, signature)) {
       throw new HubAppError('UNAUTHORIZED', '橋接簽章驗證失敗', 401);
     }
   }
@@ -1767,8 +1814,10 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     const raw = normalizeBody(request.body) as Record<string, unknown>;
     const signature =
       (request.headers['x-hub-signature'] as string | undefined) ?? (raw.signature as string | undefined);
+    const bodyForVerify = { ...raw };
+    delete bodyForVerify.signature;
+    verifyBridgeRequest(signature, bodyForVerify);
     const snapshot = raw.snapshot ?? {};
-    verifyBridgeRequest(signature, snapshot);
     const authorEmail = String(raw.authorEmail ?? raw.email ?? 'bridge@hub.local').toLowerCase();
     const authorDisplayName = String(raw.authorDisplayName ?? raw.displayName ?? '校內教師');
     let author = await one<Record<string, unknown>>('SELECT * FROM hub_users WHERE email = $1', [authorEmail]);
@@ -1784,6 +1833,9 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
           raw.countyCode ?? null,
         ],
       );
+    }
+    if (author?.publishing_suspended === true) {
+      throw new HubAppError('FORBIDDEN', '此作者帳號已暫停公開發佈', 403);
     }
     const parsed = HubBridgePublishSchema.partial().parse(raw);
     const embed = validateHubEmbedUrl(parsed.embedUrl);
@@ -1826,7 +1878,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
         parsed.plcName ?? null,
         parsed.linkedObservationCount ?? 0,
         JSON.stringify(parsed.copyrightDeclarations ?? {}),
-        signature,
+        bridgeSignature(bridgeSecret, snapshot),
       ],
     );
     await q('UPDATE hub_resources SET latest_version_id = $1 WHERE id = $2', [versionId, resourceId]);
@@ -1834,7 +1886,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       resourceId,
       versionId,
       versionNum: 1,
-      provenanceSignature: signature,
+      provenanceSignature: bridgeSignature(bridgeSecret, snapshot),
     });
   });
 
@@ -1845,6 +1897,13 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     const version = await one<Record<string, unknown>>('SELECT * FROM hub_content_versions WHERE id = $1', [params.id]);
     if (!version) throw new HubAppError('NOT_FOUND', '找不到版本', 404);
     const resource = await one<Record<string, unknown>>('SELECT * FROM hub_resources WHERE id = $1', [version.resource_id]);
+    if (
+      version.status === 'takedown' ||
+      resource?.status === 'takedown' ||
+      resource?.status === 'takedown_pending'
+    ) {
+      throw new HubAppError('GONE', '此 Hub 版本已依第 90-4 條下架，禁止 Fork', 410);
+    }
     const author = resource
       ? await one<Record<string, unknown>>('SELECT id, display_name, email FROM hub_users WHERE id = $1', [resource.author_id])
       : null;
@@ -1868,14 +1927,27 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     verifyBridgeRequest(signature, payload);
     const version = await one<Record<string, unknown>>('SELECT * FROM hub_content_versions WHERE id = $1', [raw.versionId]);
     if (!version) throw new HubAppError('NOT_FOUND', '找不到版本', 404);
+    const schoolOrgHash = String(raw.linkedSchoolOrgHash ?? '').trim() || 'unknown-school';
+    const countyCode =
+      typeof raw.countyCode === 'string' && raw.countyCode.trim() ? raw.countyCode.trim() : null;
+    await q(
+      `INSERT INTO hub_resource_adoptions (resource_id, school_org_hash, county_code)
+       VALUES ($1,$2,$3)
+       ON CONFLICT (resource_id, school_org_hash) DO NOTHING`,
+      [version.resource_id, schoolOrgHash, countyCode],
+    );
     const row = await one<Record<string, unknown>>(
       `UPDATE hub_resources SET
          fork_count = fork_count + 1,
-         adopted_schools_count = adopted_schools_count + 1,
-         adopted_counties_count = adopted_counties_count + CASE WHEN $2::text IS NULL OR $2::text = '' THEN 0 ELSE 1 END,
+         adopted_schools_count = (
+           SELECT COUNT(DISTINCT school_org_hash)::int FROM hub_resource_adoptions WHERE resource_id = $1
+         ),
+         adopted_counties_count = (
+           SELECT COUNT(DISTINCT NULLIF(county_code, ''))::int FROM hub_resource_adoptions WHERE resource_id = $1
+         ),
          updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [version.resource_id, raw.countyCode ?? null],
+      [version.resource_id],
     );
     return {
       forkCount: row?.fork_count,

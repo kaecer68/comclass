@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -124,6 +124,13 @@ function sign(secret: string, value: unknown): string {
   return createHmac('sha256', secret).update(canonicalHubJson(value)).digest('hex');
 }
 
+function verifySignature(secret: string, value: unknown, signature: unknown): boolean {
+  if (typeof signature !== 'string') return false;
+  const expected = Buffer.from(sign(secret, value), 'hex');
+  const actual = Buffer.from(signature, 'hex');
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 function schoolLicenseFromHub(
   license: string,
 ): 'cc_by' | 'cc_by_sa' | 'cc_by_nc_sa' | 'all_rights_reserved' {
@@ -238,7 +245,6 @@ export function registerHubBridgeRoutes(
           (typeof settings.countyCode === 'string' ? settings.countyCode : null) ??
           (typeof settings.county_code === 'string' ? settings.county_code : null);
         const linkedSchoolOrgHash = createHash('sha256').update(auth.orgId).digest('hex');
-        const signature = sign(secret, snapshot);
         const payload = {
           authorEmail: user.email,
           authorDisplayName: user.displayName,
@@ -260,7 +266,9 @@ export function registerHubBridgeRoutes(
           linkedObservationCount: input.linkedObservationCount ?? 0,
           aiProvenance: input.aiProvenance,
         };
-        return { payload, signature };
+        const requestSignature = sign(secret, payload);
+        const snapshotSignature = sign(secret, snapshot);
+        return { payload, requestSignature, snapshotSignature };
       },
     );
 
@@ -268,9 +276,9 @@ export function registerHubBridgeRoutes(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-hub-signature': result.signature,
+        'x-hub-signature': result.requestSignature,
       },
-      body: JSON.stringify({ ...result.payload, signature: result.signature }),
+      body: JSON.stringify(result.payload),
     });
     if (!response.ok) {
       const text = await response.text().catch(() => '');
@@ -288,7 +296,7 @@ export function registerHubBridgeRoutes(
       resourceId: hubResult.resourceId,
       versionId: hubResult.versionId,
       versionNum: hubResult.versionNum ?? 1,
-      provenanceSignature: hubResult.provenanceSignature ?? result.signature,
+      provenanceSignature: hubResult.provenanceSignature ?? result.snapshotSignature,
       snapshot: result.payload.snapshot,
     });
   });
@@ -308,6 +316,12 @@ export function registerHubBridgeRoutes(
       headers: { 'x-hub-signature': sign(secret, hubVersionId) },
     });
     if (!versionRes.ok) {
+      if (versionRes.status === 410) {
+        throw new AppError('NOT_FOUND', '此 Hub 版本已依第 90-4 條下架，禁止 Fork', 410);
+      }
+      if (versionRes.status === 401 || versionRes.status === 403) {
+        throw new AppError('FORBIDDEN', 'Hub 橋接驗證失敗', 403);
+      }
       throw new AppError('INTERNAL_ERROR', `無法取得 Hub 版本（${versionRes.status}）`, 502);
     }
     const fetched = (await versionRes.json()) as {
@@ -336,7 +350,7 @@ export function registerHubBridgeRoutes(
           }
         : {});
     const snapshot = (version.snapshot ?? {}) as Record<string, unknown>;
-    if (typeof version.provenanceSignature !== 'string' || version.provenanceSignature !== sign(secret, snapshot)) {
+    if (!verifySignature(secret, snapshot, version.provenanceSignature)) {
       throw new AppError('FORBIDDEN', 'Hub 版本簽章驗證失敗', 403);
     }
     const sourceLicense = String(resource.licenseType ?? resource.license_type ?? 'all_rights_reserved');

@@ -61,17 +61,22 @@ if [ "$(psql_admin -Atc "SELECT 1 FROM pg_database WHERE datname = '${HUB_DB_NAM
   echo "create database ${HUB_DB_NAME}"
   psql_admin -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${HUB_DB_NAME} OWNER ${POSTGRES_USER};"
 fi
-psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${POSTGRES_DB} FROM ${HUB_APP_DB_USER};" || true
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${POSTGRES_DB} FROM PUBLIC;"
+psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${POSTGRES_USER};"
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${HUB_DB_NAME} FROM PUBLIC;"
+psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${HUB_DB_NAME} TO ${POSTGRES_USER};"
 psql_admin -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE ${HUB_DB_NAME} TO ${HUB_APP_DB_USER};"
 psql_admin -v ON_ERROR_STOP=1 -c "
   DO \$\$
   BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'comclass_app') THEN
+      GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO comclass_app;
       REVOKE CONNECT ON DATABASE ${HUB_DB_NAME} FROM comclass_app;
     END IF;
   END
   \$\$;
-" || true
+"
+psql_admin -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE ${POSTGRES_DB} FROM ${HUB_APP_DB_USER};" || true
 
 psql_hub() {
   psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$HUB_DB_NAME" "$@"
