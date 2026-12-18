@@ -7,6 +7,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   NotebookPen,
+  Plug,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -44,6 +45,7 @@ function legacyNavLinks(role: string): NavItem[] {
       { to: '/school/schedules', label: '週課表', icon: CalendarDays },
       { to: '/school/calendar', label: '行事曆管理', icon: GraduationCap },
       { to: '/school/module-flags', label: '學習模組開關', icon: SlidersHorizontal },
+      { to: '/school/integrations', label: '外部系統整合', icon: Plug },
     ];
   }
   if (role === 'parent') {

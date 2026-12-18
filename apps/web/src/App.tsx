@@ -78,6 +78,9 @@ const SchoolModuleFlagsPage = lazy(() =>
 const AiGovernancePage = lazy(() =>
   import('./pages/school/AiGovernancePage.js').then((m) => ({ default: m.AiGovernancePage })),
 );
+const SchoolIntegrationsPage = lazy(() =>
+  import('./pages/school/SchoolIntegrationsPage.js').then((m) => ({ default: m.SchoolIntegrationsPage })),
+);
 const TeacherDashboardPage = lazy(() =>
   import('./pages/teacher/TeacherDashboardPage.js').then((m) => ({ default: m.TeacherDashboardPage })),
 );
@@ -271,6 +274,14 @@ export function App() {
           element={
             <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
               <SchoolModuleFlagsPage />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/school/integrations"
+          element={
+            <RoleGuard allowedRoles={[...SCHOOL_ROLES]}>
+              <SchoolIntegrationsPage />
             </RoleGuard>
           }
         />
