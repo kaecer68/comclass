@@ -20,6 +20,8 @@ spec:
                 name: comclass-api
                 port:
                   number: {{ .Values.api.port }}
+          # /ws 前綴涵蓋 /ws/sessions、/ws/whiteboard、/ws/community；
+          # ingress annotations 已設定 read/send timeout 3600 秒供長連線使用。
           - path: /ws
             pathType: Prefix
             backend:
@@ -27,6 +29,15 @@ spec:
                 name: comclass-realtime
                 port:
                   number: {{ .Values.realtime.port }}
+{{- if .Values.hubApi.enabled }}
+          - path: /hub-api
+            pathType: Prefix
+            backend:
+              service:
+                name: comclass-hub-api
+                port:
+                  number: {{ .Values.hubApi.port }}
+{{- end }}
           - path: /
             pathType: Prefix
             backend:

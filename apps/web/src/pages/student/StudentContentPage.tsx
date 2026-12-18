@@ -46,7 +46,7 @@ export function StudentContentPage() {
           role="student"
           badge="學生唯讀探索"
           title="公開學習資源探索"
-          description="瀏覽其他老師公開的教案與學習包，內容採開放授權。"
+          description="瀏覽本校或同實例老師公開的教案與學習包；若想探索全台公開互動課程，請使用上方班聯網 Learn Hub。"
         />
 
         <Card className="flex flex-wrap items-center justify-between gap-3">
@@ -68,8 +68,8 @@ export function StudentContentPage() {
         ) : null}
         {state === 'ready' && lessons.length === 0 ? (
           <EmptyState
-            title="目前沒有可瀏覽的公開學習資源"
-            description="老師發布公開教案之後，這裡就會出現可瀏覽的內容。"
+            title="目前沒有本校公開教案"
+            description="本校或同實例老師發布公開教案之後，這裡就會出現可瀏覽的內容；也可以到班聯網 Learn Hub 探索全台公開互動課程。"
           />
         ) : null}
 

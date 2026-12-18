@@ -36,6 +36,7 @@ flowchart TB
 
   subgraph Services["核心服務層: 全 TypeScript 容器"]
     API["apps/api Fastify - 認證 / 教案 / 評量 / AI 路由 / 開放標準"]
+    HUB["apps/hub-api Fastify - Learn Hub 獨立 API / 中央策展 / 橋接"]
     RT["apps/realtime Room Server - 六節點狀態機 / 角色投影 / 廣播"]
     WB["apps/realtime Hocuspocus - Yjs CRDT 白板同步"]
     Worker["apps/worker BullMQ - 舊教案解析 / 歷程封裝 / 媒體去 EXIF"]
@@ -44,18 +45,21 @@ flowchart TB
 
   subgraph Data["資料與儲存層"]
     PG[("PostgreSQL 16 + pgvector + RLS")]
+    HPG[("PostgreSQL 16 comclass_hub 獨立 DB / role")]
     Redis[("Redis 7 Pub/Sub + Lease + BullMQ")]
     S3[("S3 相容儲存: 自架 Garage / 雲端 R2")]
   end
 
   Clients --> Edge
   Proxy --> API
+  Proxy --> HUB
   Proxy --> RT
   Proxy --> WB
   Turn --> SFU
 
   API --> PG
   API --> Redis
+  HUB --> HPG
   API --> S3
   RT --> PG
   RT --> Redis
@@ -82,18 +86,20 @@ comclass/
 ├── turbo.json
 ├── tsconfig.base.json
 ├── eslint.config.mjs               # 含禁止硬編碼顏色、禁止 linear 動畫等規則
-├── packages/
-│   ├── contracts/                  # [零業務依賴] Zod schemas: AST, WS protocol, API DTO, errors
+├── packages/                       # 現行 7 packages
+│   ├── contracts/                  # [零業務依賴] Zod schemas: AST, WS protocol, API DTO, errors, CORS
 │   ├── design-tokens/              # [零業務依賴] 60-30-10 色系、字級、熱區>=48px、Spring 常數
 │   ├── ui/                         # Shadcn/ui + Framer Motion 共用元件（強制引用 design-tokens）
-│   ├── db/                         # Drizzle ORM schema、RLS helper、migrations、seed
-│   ├── whiteboard-sync/            # [M2] Excalidraw <-> Yjs Adapter + 圖片外置 S3 橋接
-│   └── offline-sync/               # [M4] Dexie outbox + tus client + 前景機會式同步引擎
-├── apps/
-│   ├── api/                        # Fastify REST API、OIDC、教案 CRUD、AI Task Registry、LTI/xAPI
+│   ├── db/                         # 校內 Drizzle ORM schema、RLS helper、migrations、seed
+│   ├── hub-db/                     # Learn Hub 獨立 DB schema、migrations、seed（不依賴 db）
+│   ├── whiteboard-sync/            # Excalidraw <-> Yjs Adapter + 圖片外置 S3 橋接
+│   └── offline-sync/               # Dexie outbox + tus client + 前景機會式同步引擎
+├── apps/                           # 現行 5 apps
+│   ├── api/                        # Fastify 校內 REST API、OIDC、教案 CRUD、AI Task Registry、橋接
+│   ├── hub-api/                    # Learn Hub 獨立 Fastify API（獨立 JWT／DB／S3，不依賴 db）
 │   ├── realtime/                   # 單房權威狀態機 (RoomActor) + WS Gateway + Hocuspocus
-│   ├── worker/                     # BullMQ 背景工作（PPTX 解析、歷程打包、EXIF 清除）
-│   └── web/                        # React 19 + Vite PWA（六終端視圖 + 備課工坊 + 管理後台）
+│   ├── worker/                     # BullMQ 背景工作（PPTX 解析、歷程打包、ClamAV 掃描、EXIF 清除）
+│   └── web/                        # React 19 + Vite PWA（校內工作台 + Learn Hub 公開前台）
 ├── deploy/
 │   ├── self-hosted/                # 一鍵自架正式版（docker-compose.yml + Caddyfile + 備份腳本）
 │   ├── cloud/                      # 雲端 SaaS 正式版（Helm chart + HPA + Sticky Ingress）
@@ -114,8 +120,11 @@ comclass/
 **套件依賴規則（不可違反）**：
 - `contracts`、`design-tokens` 不得依賴任何內部套件。
 - `db` 僅可依賴 `contracts`。
-- `ui` 僅可依賴 `design-tokens`。
+- `ui` 僅可依賴 `design-tokens`（可獨立發佈的共享積木邊界）。
+- `@comclass/contracts`、`@comclass/design-tokens`、`@comclass/ui` 禁止依賴 `apps/*`、`@comclass/db`、`@comclass/hub-db`。
+- `apps/hub-api` 與 `packages/hub-db` 禁止依賴 `@comclass/db`（ADR-020／ADR-024 物理與資料隔離）。
 - `apps/*` 不得互相直接 import，跨服務共享型別與錯誤碼一律走 `packages/contracts`。
+- 以上邊界由 `packages/contracts/src/__tests__/dependency-boundaries.test.ts` 自動守衛並納入 `pnpm test`。
 
 ---
 
@@ -299,7 +308,7 @@ export interface InternalRoomState {
 
 ## 6. 雙軌正式部署架構（Self-Hosted & Cloud SaaS）
 
-兩者共用完全相同的四大應用映像：`comclass-web`、`comclass-api`、`comclass-realtime`、`comclass-worker`。
+兩者共用完全相同的應用映像：`comclass-web`、`comclass-api`、`comclass-realtime`、`comclass-worker` 與 `comclass-hub-api`（現行 5 apps；Hub API 為條件式部署，開源學校自架預設可只接入中央 `HUB_API_URL=https://learn.comclass.org`）。
 
 | 維度 | 自架正式版（`deploy/self-hosted/`） | 雲端 SaaS 正式版（`deploy/cloud/helm/`） |
 | --- | --- | --- |
@@ -309,6 +318,7 @@ export interface InternalRoomState {
 | **快取與佇列** | Redis 7（AOF 持久化） | 託管 Redis / Valkey（主從 HA） |
 | **物件儲存** | **Garage（AGPL）**（預設）或 SeaweedFS（選配） | Cloudflare R2 或任一 S3 相容服務 |
 | **WebRTC SFU** | LiveKit 容器（M7 啟用，含 TURN/TLS 443） | LiveKit Cluster（專屬節點池 + 443 LB） |
+| **Learn Hub／媒體掃描** | 條件式 `hub-api` + 獨立 `comclass_hub` DB；ClamAV 強制掃描 | Helm `hubApi.enabled` 條件式 Deployment／Ingress；ClamAV Deployment／Service |
 | **Realtime 擴充** | 1–N 個容器；Caddy `uri_hash` 依 session path sticky；多 replica 時 Redis Pub/Sub | 多節點 HPA + Sticky Session by `sessionId` + Redis Pub/Sub |
 | **可觀測性** | `/healthz` `/readyz` + 結構化 JSON log | OpenTelemetry + Prometheus + Grafana + 告警規則 |
 | **資料主權與備份** | `scripts/backup.sh` / `restore.sh` 一鍵備份還原 | 每日加密快照 + 機構一鍵匯出（BYOS） |
@@ -324,6 +334,12 @@ export interface InternalRoomState {
 ### 6.2 統一環境變數契約（`EnvSchema`）
 
 所有服務啟動時以 `@comclass/contracts` 的 `EnvSchema` 驗證環境變數，缺漏或格式錯誤即刻 fail-fast 退出（嚴禁 fallback 到預設密鑰）。所有密鑰一律從 `.env`（自架）或 Kubernetes Secret（SaaS）注入，永不進入 Git。
+
+### 6.3 媒體安全、教室微核與弱網韌性
+
+- **ClamAV 強制掃描與去 EXIF 管線**：所有上傳媒體（含 Learn Hub 音檔／圖片與校內外景素材）先寫入隔離原始鍵，再由 `apps/worker` 的 ClamAV 掃描；未通過即隔離並刪除原鍵，通過後才處理去 EXIF／重新編碼、寫入 clean 物件並更新狀態為 `ready`。production 環境缺少 `CLAMAV_HOST` 時 worker 啟動即 fail-fast，不得靜默跳過掃描。
+- **Wave 1（教室微核＋媒體適配層）**：`ClassroomMediaPort` 隔離 SFU 實作，唯一直接 import `livekit-client` 的檔案為 `apps/web/src/lib/media-transport/livekit-adapter.ts`；`MediaRoomPanel` 保持純 UI，`ClassroomToolPlugin` 以 registry 管理可插拔工具（核心上限 4、釘選 3、danger 隔離）。
+- **Wave 2（弱網降級＋TURN/TLS 架構）**：LiveKit 支援獨立 `turn.<domain>:443` 與 5349/TLS 設定，弱網時 `DEGRADE_AFTER_MS=5000`／`RECOVER_AFTER_MS=10000` 降級為語音簡報並自動重連（重連前先換 fresh JWT）；token 僅回 `turnTlsEnabled`，預檢不阻擋加入；smoke／預設自架不因缺少 TURN 憑證而失敗。
 
 ---
 

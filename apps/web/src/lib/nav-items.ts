@@ -68,7 +68,7 @@ export interface NavChipDef {
 
 /**
  * 次導覽晶片（視覺規格 §2.8）。
- * - 內容生態（教師）：我的教案管理／分享與授權／教案市集／影響力證明
+ * - 內容生態（教師）：我的教案管理／分享與授權／校內共備教案／影響力證明
  * - 班級管理（教師）：我的班級／課堂管理／班級學生
  * - 我的學習（學生）：待辦與補課／課前預習／歷史紀錄與錄影／未來行事曆／學習檔案／我的班級
  * - 內容生態（學生）：無晶片
@@ -110,7 +110,7 @@ export function spaceChips(
     return [
       { label: '我的教案管理', href: '/teacher/lessons' },
       { label: '分享與授權', href: '/teacher/lessons?tab=share' },
-      { label: '教案市集', href: '/teacher/lessons?tab=market' },
+      { label: '校內共備教案', href: '/teacher/lessons?tab=market' },
       { label: '影響力證明', href: '/teacher/impact' },
     ];
   }
