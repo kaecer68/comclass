@@ -235,7 +235,7 @@ export function TeacherLessonsPage() {
         <PageTitleCard
           role="teacher"
           badge="教師專屬空間"
-          title="內容交換生態 × 108 課綱備課市集"
+          title="校內共備教案 × 108 課綱"
           action={
             <AppButton variant="primary" role="teacher" onClick={() => navigate('/teacher/lessons/new')}>
               建立教案
@@ -465,9 +465,9 @@ export function TeacherLessonsPage() {
 
           {activeTab === 'market' ? (
             <Card>
-              <SectionHeader title="教案市集" />
+              <SectionHeader title="校內共備教案" />
               <p className="mt-1 text-body text-text-secondary">
-                依授權條款可複製改編的社群教案；改編後為你機構的私有副本並保留改編紀錄。
+                這裡瀏覽本校或同實例老師公開分享的校內教案；若要跨校尋找全台免費教案與 15 秒做互動課，請使用上方班聯網 Learn Hub。
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link

@@ -29,6 +29,35 @@ spec:
               value: production
             - name: PORT
               value: {{ .Values.api.port | quote }}
+{{- if .Values.hubApi.enabled }}
+            - name: HUB_API_URL
+              value: {{ printf "http://comclass-hub-api:%v" .Values.hubApi.port | quote }}
+            - name: HUB_DATABASE_URL
+{{- if .Values.env.HUB_DATABASE_URL }}
+              value: {{ .Values.env.HUB_DATABASE_URL | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_DATABASE_URL
+                  optional: true
+{{- end }}
+            - name: HUB_S3_BUCKET
+              value: {{ .Values.env.HUB_S3_BUCKET | default "comclass-hub" | quote }}
+            - name: HUB_BRIDGE_HMAC_SECRET
+{{- if .Values.env.HUB_BRIDGE_HMAC_SECRET }}
+              value: {{ .Values.env.HUB_BRIDGE_HMAC_SECRET | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_BRIDGE_HMAC_SECRET
+                  optional: true
+{{- end }}
+{{- else }}
+            - name: HUB_API_URL
+              value: {{ .Values.env.HUB_API_URL | default "https://learn.comclass.org" | quote }}
+{{- end }}
           readinessProbe:
             httpGet:
               path: /readyz
@@ -135,6 +164,49 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ .Values.existingSecret }}
+          env:
+            - name: NODE_ENV
+              value: production
+{{- if .Values.clamav.enabled }}
+            - name: CLAMAV_HOST
+              value: {{ .Values.clamav.host | default "clamav" | quote }}
+            - name: CLAMAV_PORT
+              value: {{ .Values.clamav.port | default 3310 | quote }}
+{{- else if .Values.env.CLAMAV_HOST }}
+            - name: CLAMAV_HOST
+              value: {{ .Values.env.CLAMAV_HOST | quote }}
+            - name: CLAMAV_PORT
+              value: {{ .Values.env.CLAMAV_PORT | default "3310" | quote }}
+{{- end }}
+{{- if .Values.hubApi.enabled }}
+            - name: HUB_API_URL
+              value: {{ printf "http://comclass-hub-api:%v" .Values.hubApi.port | quote }}
+            - name: HUB_DATABASE_URL
+{{- if .Values.env.HUB_DATABASE_URL }}
+              value: {{ .Values.env.HUB_DATABASE_URL | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_DATABASE_URL
+                  optional: true
+{{- end }}
+            - name: HUB_S3_BUCKET
+              value: {{ .Values.env.HUB_S3_BUCKET | default "comclass-hub" | quote }}
+            - name: HUB_BRIDGE_HMAC_SECRET
+{{- if .Values.env.HUB_BRIDGE_HMAC_SECRET }}
+              value: {{ .Values.env.HUB_BRIDGE_HMAC_SECRET | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_BRIDGE_HMAC_SECRET
+                  optional: true
+{{- end }}
+{{- else }}
+            - name: HUB_API_URL
+              value: {{ .Values.env.HUB_API_URL | default "https://learn.comclass.org" | quote }}
+{{- end }}
           resources: {{ toYaml .Values.worker.resources | nindent 12 }}
 ---
 apiVersion: apps/v1
@@ -179,3 +251,143 @@ spec:
     - name: http
       port: {{ .Values.web.port }}
       targetPort: http
+{{- if .Values.clamav.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: comclass-clamav
+  labels:
+    app.kubernetes.io/name: comclass-clamav
+spec:
+  replicas: {{ .Values.clamav.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: comclass-clamav
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: comclass-clamav
+    spec:
+      imagePullSecrets: {{ toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      containers:
+        - name: clamav
+          image: {{ .Values.clamav.image | quote }}
+          ports:
+            - name: clamd
+              containerPort: {{ .Values.clamav.port }}
+          readinessProbe:
+            tcpSocket:
+              port: clamd
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: clamd
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources: {{ toYaml .Values.clamav.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clamav
+spec:
+  selector:
+    app.kubernetes.io/name: comclass-clamav
+  ports:
+    - name: clamd
+      port: {{ .Values.clamav.port }}
+      targetPort: clamd
+{{- end }}
+{{- if .Values.hubApi.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: comclass-hub-api
+  labels:
+    app.kubernetes.io/name: comclass-hub-api
+spec:
+  replicas: {{ .Values.hubApi.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: comclass-hub-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: comclass-hub-api
+    spec:
+      imagePullSecrets: {{ toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      containers:
+        - name: hub-api
+          image: {{ .Values.hubApi.image | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.hubApi.port }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.existingSecret }}
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: {{ .Values.hubApi.port | quote }}
+            - name: HUB_DATABASE_URL
+{{- if .Values.env.HUB_DATABASE_URL }}
+              value: {{ .Values.env.HUB_DATABASE_URL | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_DATABASE_URL
+                  optional: true
+{{- end }}
+            - name: HUB_S3_BUCKET
+              value: {{ .Values.env.HUB_S3_BUCKET | default "comclass-hub" | quote }}
+            - name: HUB_BRIDGE_HMAC_SECRET
+{{- if .Values.env.HUB_BRIDGE_HMAC_SECRET }}
+              value: {{ .Values.env.HUB_BRIDGE_HMAC_SECRET | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_BRIDGE_HMAC_SECRET
+                  optional: true
+{{- end }}
+            - name: HUB_JWT_SECRET
+{{- if .Values.env.HUB_JWT_SECRET }}
+              value: {{ .Values.env.HUB_JWT_SECRET | quote }}
+{{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: HUB_JWT_SECRET
+                  optional: true
+{{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources: {{ toYaml .Values.hubApi.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: comclass-hub-api
+spec:
+  selector:
+    app.kubernetes.io/name: comclass-hub-api
+  ports:
+    - name: http
+      port: {{ .Values.hubApi.port }}
+      targetPort: http
+{{- end }}

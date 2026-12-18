@@ -43,6 +43,28 @@ web:
     requests: { cpu: 100m, memory: 128Mi }
     limits: { cpu: 500m, memory: 256Mi }
 
+hubApi:
+  # 開源學校自架預設 false：透過 env.HUB_API_URL 接入中央 Learn Hub。
+  # 設為 true 時，同步部署 hub-api Deployment/Service 與 Ingress /hub-api 路徑。
+  enabled: false
+  replicaCount: 1
+  image: ghcr.io/kaecer68/comclass-hub-api:main
+  port: 3005
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+clamav:
+  # production worker 需要 CLAMAV_HOST；啟用時自動部署 clamav:3310。
+  enabled: true
+  replicaCount: 1
+  image: clamav/clamav:stable
+  host: clamav
+  port: 3310
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { cpu: 500m, memory: 1Gi }
+
 ingress:
   enabled: true
   className: nginx
@@ -65,6 +87,12 @@ env:
   S3_ACCESS_KEY_ID: ""
   S3_SECRET_ACCESS_KEY: ""
   CORS_ORIGIN: ""
+  HUB_API_URL: https://learn.comclass.org
+  HUB_DATABASE_URL: ""
+  HUB_S3_BUCKET: comclass-hub
+  HUB_BRIDGE_HMAC_SECRET: ""
+  CLAMAV_HOST: ""
+  CLAMAV_PORT: "3310"
   PUBLIC_BASE_URL: ""
   OIDC_REDIRECT_BASE_URL: ""
   OIDC_DEFAULT_ORG_SLUG: ""

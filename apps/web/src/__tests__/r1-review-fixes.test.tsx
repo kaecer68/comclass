@@ -262,7 +262,7 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       // 分頁導覽統一由 SpaceChips 提供，頁面內不再重複 tablist 或懸空 aria-labelledby
       expect(screen.queryByRole('tablist', { name: '教案分頁' })).not.toBeInTheDocument();
       expect(document.querySelector('[aria-labelledby^="lessons-tab-"]')).toBeNull();
-      expect(screen.getByRole('link', { name: '教案市集' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: '校內共備教案' })).toHaveAttribute(
         'aria-current',
         'page',
       );

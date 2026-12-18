@@ -450,10 +450,27 @@
 
 ## ADR-022：內容授權、付費包與分潤（提議）
 
-- **狀態**：提議（待業主與法務確認）
+- **狀態**：提議（待業主與法務確認）；**現況補充（2026-12-18）**：Hub-Free 已上線，Hub-Commerce 暫緩。
 - **要點**：內容授權與軟體 AGPL 分離；免費區接受 CC BY／BY-SA／BY-NC-SA（依 CC 條款）；付費區 MVP 僅 `all_rights_reserved` 或明確商業授權，CC 先放免費區，NC 硬阻斷；交易採 `offer → order → payment → entitlement → refund/chargeback → ledger/payout`；帳本 double-entry、append-only＋reversal；平台賣方／MoR、分潤比例與稅務待定。
+- **啟動門檻與落地邊界**：Hub-Commerce 於「有效公開教案 ≥ 50 份、跨校試點採用 ≥ 3 校、確立收款主體與金流合約」達標後啟動，並預期於獨立私有 repo `comclass-commerce` 落地；在門檻達成前不啟用付費交易與分潤帳本。
 
 ## ADR-023：LMS 連接器與成績邊界（提議）
 
-- **狀態**：提議
+- **狀態**：提議；**現況補充（2026-12-18）**：M8.5（作業／批改／錯題本／自主學習／互評／班班相聯）已交付、合併並部署上線。
 - **要點**：校內只做課程作業、教師評分、學習紀錄與標準回拋；不自建學籍、排課、官方學期成績結算；M9A 以 LTI 1.3 Advantage（Deep Linking、AGS、NRPS）、xAPI、OneRoster/CSV 與外部權威系統對接；成績冊先於 AGS 回拋（M8.5）。
+- **邊界對齊**：M8.5 已落地的作業、Rubric 批改、錯題本、自主學習、同儕互評與班班相聯不重做；LTI 1.3／xAPI／OneRoster／BYOS 保留於 M9A 實作，尚未開工。
+
+## ADR-024：開源核心與商業／生態三 Repo 融合與自動同步架構（已接受）
+
+- **狀態**：已接受（2026-12-18 業主核可）
+- **背景**：ComClass 已由單一校內系統擴展為校內核心、Learn Hub 中央生態與未來 Hub-Commerce 商業交易三條線。為避免長期在單一 repo 內混雜不同授權與營運責任，同時避免拆 repo 後共享契約／設計系統人工複製造成分叉，採三 Repo 邊界與自動同步機制。
+- **決策**：將長期架構定錨為三個 repo：
+  1. **`comclass`（AGPL-3.0-only 公開開源核心）**：承接 `apps/api`、`apps/realtime`、`apps/worker`（校內核心）、`apps/web`（含可設定 `HUB_API_URL` 接上層 Hub 介面）、`packages/db`，以及可獨立發佈的共享積木套件 `@comclass/contracts`、`@comclass/design-tokens`、`@comclass/ui`（以 MIT／Apache 友善介面或清楚權限邊界對接；共享套件禁止依賴 `apps/*`、`@comclass/db`、`@comclass/hub-db`）。
+  2. **`comclass-hub`（未來適時拆分，私有／營運中央生態）**：承接 `comclass.org`／`learn.comclass.org` 專用中央策展、跨校統計、縣市聯盟節點治理、NotebookLM／外部連接器營運後端與 `hub-db`；仍維持全免費公益，不承載付費交易。
+  3. **`comclass-commerce`（未來達門檻後啟動，私有 repo）**：承接 `comclass.net` 付費課包、分潤雙分錄帳本、金流／退款／對帳／電子發票；啟動門檻依 ADR-022。
+- **自動同步機制（避免手工抄改與分叉）**：
+  - 共享積木套件（`@comclass/contracts`、`@comclass/design-tokens`、`@comclass/ui`）採 SemVer 版號＋Changesets 發佈至 npm／GitHub Packages；下游 repo 由 Renovate／Dependabot 自動開 PR 並跑契約整合測試，取代人工複製貼上。
+  - Demo 與正式隔離：`comclass.goluck.uk`（Demo）與任何學校自架皆共用開源 `comclass` 映像檔，僅透過獨立 Docker Compose／Helm 環境（不同 DB／Port／`.env`）隔離資料，絕不複製 repo。
+- **依賴邊界守衛**：以自動化測試讀取各 `package.json` 與原始碼 import，檢查共享套件不得依賴 `apps/*`、`@comclass/db`、`@comclass/hub-db`，且 `apps/hub-api`／`packages/hub-db` 不得依賴 `@comclass/db`，作為未來拆 repo 的安全網。
+- **後果**：三個 repo 可在授權與營運責任上清楚隔離，共享套件透過版本化自動更新維持一致；代價是拆分後需維護 Changesets 發佈流程與跨 repo 契約測試，且 `comclass-hub`／`comclass-commerce` 拆分時程需另案評估，本 ADR 只定錨邊界不要求立即拆建。
+
