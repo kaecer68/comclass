@@ -211,7 +211,9 @@ test('Hub-Free 切片 2 公開前台完整閉環：訪客搜尋預覽→私人�
   await setSessionTokens(page, teacher.token, school.token);
   await page.goto(`/hub/resources/${publicId}`);
   await expect(page.getByRole('heading', { name: publicTitle })).toBeVisible();
-  await page.getByRole('button', { name: '回報內容問題' }).click();
+  const reportButton = page.getByRole('button', { name: '回報內容問題' });
+  await reportButton.focus();
+  await page.keyboard.press('Enter');
   const reportDialog = page.getByRole('dialog', { name: '回報內容問題' });
   await reportDialog.getByLabel('你的姓名').fill('測試檢舉人');
   await reportDialog.getByLabel('聯絡電子郵件').fill(`reporter-${stamp}@edu.tw`);

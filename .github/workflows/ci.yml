@@ -91,6 +91,9 @@ jobs:
       - name: 安全稽核腳本單元測試
         run: pnpm test:security-audit
 
+      - name: 備份與復原腳本測試
+        run: pnpm test:backup-restore
+
       - name: 型別檢查
         run: pnpm typecheck
 

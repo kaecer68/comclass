@@ -15,8 +15,13 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 2
 fi
 
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U comclass_admin -d comclass <<'SQL'
+  psql -v ON_ERROR_STOP=1 -U "${POSTGRES_ADMIN_USER:-comclass_admin}" -d "${POSTGRES_DB:-comclass}" <<'SQL'
 BEGIN;
 
 TRUNCATE TABLE

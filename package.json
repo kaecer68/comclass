@@ -25,7 +25,8 @@
     "test:zh-hant": "node --test scripts/check-zh-hant.test.mjs",
     "test:licenses": "node --test scripts/check-licenses.test.mjs",
     "test:env-contract": "node --test scripts/check-env-contract.test.mjs",
-    "test:security-audit": "node --test scripts/security-audit-m10.test.mjs"
+    "test:security-audit": "node --test scripts/security-audit-m10.test.mjs",
+    "test:backup-restore": "node --test scripts/backup-restore.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
