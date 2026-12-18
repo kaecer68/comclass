@@ -154,7 +154,7 @@ flowchart LR
 | **Hub-Free 切片 2** | Learn Hub 公開前台六頁（探索／詳情／產生器／備課袋／共創聯盟／管理後台）、台灣 K12 4 筆示範 seed | 已合併部署 |
 | **C-1** | 品牌定錨（Open／Collaborative／AI-Guided）、未登入首頁重構與全站 Hub 雙向導流 | 已合併部署 |
 | **C-2** | 多網域（`comclass.org`／`learn.comclass.org`／`www` 301）、CORS 多來源、Caddy HTTP 站點與 Cloudflare Tunnel ingress | 已合併部署 |
-| **M9A** | LTI 1.3／xAPI／OneRoster／BYOS 標準連接器 | 尚未開工 |
-| **M10** | 平台規模化／營運擴充階段 | 尚未開工 |
+| **M9A** | LTI 1.3／xAPI／OneRoster／BYOS 標準連接器 | 已合併部署 |
+| **M10** | 平台規模化／營運擴充階段 | 已合併部署 |
 | **Hub-Commerce** | 付費課包、分潤雙分錄帳本、金流／退款／對帳／電子發票 | 暫緩（依 ADR-022 門檻） |
 
