@@ -225,6 +225,7 @@ describe('階段 C-1 品牌首頁與 Hub 雙向導流', () => {
         '/teacher/lessons',
       ),
     );
+    expect(screen.getByText('延伸免費資源：班聯網 Learn Hub')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '前往班聯網 Learn Hub 探索全台免費教案' })).toHaveAttribute('href', '/hub');
     expect(screen.getByRole('link', { name: '15 秒把影片／簡報變互動課' })).toHaveAttribute('href', '/hub/create');
   });
@@ -265,6 +266,32 @@ describe('階段 C-1 品牌首頁與 Hub 雙向導流', () => {
     expect(screen.getByRole('link', { name: '前往班聯網 Learn Hub 探索公開互動課程' })).toHaveAttribute('href', '/hub');
     expect(screen.queryByRole('button', { name: '建立教案' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '複製並改編教案' })).not.toBeInTheDocument();
+  });
+
+  it('HubShell 在 learn.* 主機以絕對連結導回主站根網域', () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hostname: 'learn.comclass.org', protocol: 'https:' },
+    });
+    try {
+      render(
+        <MemoryRouter>
+          <ToastProvider>
+            <HubShell>
+              <span>Hub 內容</span>
+            </HubShell>
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      const link = screen.getByRole('link', { name: '進入校內教室' });
+      expect(link).toHaveAttribute('href', 'https://comclass.org/');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it('HubShell 頁首提供進入校內教室連結且無禁用字眼', () => {

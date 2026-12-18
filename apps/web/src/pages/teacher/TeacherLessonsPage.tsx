@@ -245,7 +245,7 @@ export function TeacherLessonsPage() {
 
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-title font-bold text-text-primary">班聯網 Learn Hub 導流</p>
+            <p className="text-title font-bold text-text-primary">延伸免費資源：班聯網 Learn Hub</p>
             <p className="mt-1 text-body text-text-secondary">
               校內教案管理與市集列表保留在下方；想找全台免費教案或快速把影片、簡報變成互動課，可前往班聯網 Learn Hub。
             </p>

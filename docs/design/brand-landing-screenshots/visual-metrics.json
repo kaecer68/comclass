@@ -5,7 +5,7 @@
     "clientWidth": 390,
     "scrollWidth": 390,
     "bodyScrollWidth": 390,
-    "buttonCount": 7,
+    "buttonCount": 4,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -16,7 +16,7 @@
     "clientWidth": 712,
     "scrollWidth": 712,
     "bodyScrollWidth": 712,
-    "buttonCount": 7,
+    "buttonCount": 4,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -27,7 +27,7 @@
     "clientWidth": 820,
     "scrollWidth": 820,
     "bodyScrollWidth": 820,
-    "buttonCount": 7,
+    "buttonCount": 4,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -38,7 +38,7 @@
     "clientWidth": 1180,
     "scrollWidth": 1180,
     "bodyScrollWidth": 1180,
-    "buttonCount": 7,
+    "buttonCount": 4,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -49,7 +49,7 @@
     "clientWidth": 1440,
     "scrollWidth": 1440,
     "bodyScrollWidth": 1440,
-    "buttonCount": 7,
+    "buttonCount": 4,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -170,7 +170,7 @@
     "clientWidth": 390,
     "scrollWidth": 390,
     "bodyScrollWidth": 390,
-    "buttonCount": 13,
+    "buttonCount": 3,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -181,7 +181,7 @@
     "clientWidth": 712,
     "scrollWidth": 712,
     "bodyScrollWidth": 712,
-    "buttonCount": 13,
+    "buttonCount": 3,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -192,7 +192,7 @@
     "clientWidth": 820,
     "scrollWidth": 820,
     "bodyScrollWidth": 820,
-    "buttonCount": 13,
+    "buttonCount": 3,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -203,7 +203,7 @@
     "clientWidth": 1180,
     "scrollWidth": 1180,
     "bodyScrollWidth": 1180,
-    "buttonCount": 13,
+    "buttonCount": 3,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
@@ -214,7 +214,7 @@
     "clientWidth": 1440,
     "scrollWidth": 1440,
     "bodyScrollWidth": 1440,
-    "buttonCount": 13,
+    "buttonCount": 3,
     "smallButtons": [],
     "culprits": [],
     "contrast": []
