@@ -14,10 +14,19 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       process.env.HUB_TEST_DATABASE_URL ??
       'postgres://comclass_hub_app:comclass_hub_app@127.0.0.1:5432/comclass_hub_test',
   });
+  const uploadedObjects = new Map<string, { body: Uint8Array; contentType: string }>();
   const app = buildHubApiApp({
     db: pool,
     jwtSecret: HUB_SECRET,
     bridgeHmacSecret: BRIDGE_SECRET,
+    mediaStore: {
+      async putObject({ key, body, contentType }) {
+        uploadedObjects.set(key, { body, contentType });
+      },
+      async objectExists(key) {
+        return uploadedObjects.has(key);
+      },
+    },
   });
   const createdUserIds: string[] = [];
   const createdEmails: string[] = [];
@@ -376,6 +385,16 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
     expect(privateMedia.statusCode).toBe(201);
     const privateAssetId = privateMedia.json().assetId as string;
     const originalKey = privateMedia.json().originalKey as string;
+    const audioBytes = Buffer.from('ID3-fake-audio-bytes');
+    const uploadRes = await app.inject({
+      method: 'PUT',
+      url: `/hub-api/v1/media/${privateAssetId}/upload`,
+      headers: { ...auth(author.token), 'content-type': 'audio/mpeg' },
+      payload: audioBytes,
+    });
+    expect(uploadRes.statusCode).toBe(200);
+    expect(Buffer.from(uploadedObjects.get(originalKey)!.body).equals(audioBytes)).toBe(true);
+    expect(uploadedObjects.get(originalKey)?.contentType).toBe('audio/mpeg');
     const forgedFinalize = await app.inject({
       method: 'POST',
       url: '/hub-api/v1/media/finalize',
@@ -418,6 +437,96 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
       headers: auth(author.token),
     });
     expect([404, 410]).toContain(takenDownMedia.statusCode);
+  });
+
+  it('媒體位元組上傳：未登入 401、非作者 403、缺資產 404、空檔 400、未上傳不得 finalize', async () => {
+    const author = await register('mediaupload');
+    const other = await register('mediauploadother');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/resources',
+      headers: auth(author.token),
+      payload: {
+        title: '語音導覽上傳測試',
+        resourceType: 'public_vod',
+        licenseType: 'all_rights_reserved',
+        visibility: 'private',
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const versionId = created.json().versionId as string;
+    const init = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/init',
+      headers: auth(author.token),
+      payload: {
+        versionId,
+        assetType: 'audio_overview',
+        filename: 'overview.mp3',
+        contentType: 'audio/mpeg',
+        sizeBytes: 6,
+      },
+    });
+    expect(init.statusCode).toBe(201);
+    const assetId = init.json().assetId as string;
+    const originalKey = init.json().originalKey as string;
+    expect(init.json().uploadUrl).toBe(`/hub-api/v1/media/${assetId}/upload`);
+
+    const anon = await app.inject({
+      method: 'PUT',
+      url: `/hub-api/v1/media/${assetId}/upload`,
+      headers: { 'content-type': 'audio/mpeg' },
+      payload: Buffer.from('abcdef'),
+    });
+    expect(anon.statusCode).toBe(401);
+    const notAuthor = await app.inject({
+      method: 'PUT',
+      url: `/hub-api/v1/media/${assetId}/upload`,
+      headers: { ...auth(other.token), 'content-type': 'audio/mpeg' },
+      payload: Buffer.from('abcdef'),
+    });
+    expect(notAuthor.statusCode).toBe(403);
+    const missing = await app.inject({
+      method: 'PUT',
+      url: '/hub-api/v1/media/0194ffff-0000-7000-8000-000000000000/upload',
+      headers: { ...auth(author.token), 'content-type': 'audio/mpeg' },
+      payload: Buffer.from('abcdef'),
+    });
+    expect(missing.statusCode).toBe(404);
+    const empty = await app.inject({
+      method: 'PUT',
+      url: `/hub-api/v1/media/${assetId}/upload`,
+      headers: { ...auth(author.token), 'content-type': 'audio/mpeg' },
+      payload: Buffer.alloc(0),
+    });
+    expect(empty.statusCode).toBe(400);
+    const earlyFinalize = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/finalize',
+      headers: auth(author.token),
+      payload: { assetId, originalKey },
+    });
+    expect(earlyFinalize.statusCode).toBe(400);
+    expect(uploadedObjects.has(originalKey)).toBe(false);
+
+    const bytes = Buffer.from('abcdef');
+    const uploaded = await app.inject({
+      method: 'PUT',
+      url: `/hub-api/v1/media/${assetId}/upload`,
+      headers: { ...auth(author.token), 'content-type': 'audio/mpeg' },
+      payload: bytes,
+    });
+    expect(uploaded.statusCode).toBe(200);
+    expect(uploaded.json().uploaded).toBe(true);
+    expect(Buffer.from(uploadedObjects.get(originalKey)!.body).equals(bytes)).toBe(true);
+    const finalize = await app.inject({
+      method: 'POST',
+      url: '/hub-api/v1/media/finalize',
+      headers: auth(author.token),
+      payload: { assetId, originalKey },
+    });
+    expect(finalize.statusCode).toBe(200);
+    expect(finalize.json().asset.scanStatus).toBe('scanning');
   });
 
   it('便利貼、策展清單、佐證表與 Give-to-Get 點數', async () => {
