@@ -110,3 +110,11 @@
 - `deepseek-v4.1-flash-1214` 修補後視覺複審：`pass`（無 P0／P1；僅 P2 建議）。
 - 全量 Playwright E2E：29 passed（chromium 28＋webkit-fcp 1），零失敗、零跳過。
 
+
+
+## 合併與生產部署（2026-12-18）
+
+- PR #149 已 Squash Merge 至 `main`（`b9b6727`），遠端分支已刪除。
+- Mac Mini 已部署最新 `main`；`comclass_hub` 已冪等套用 4 筆台灣 K12 示範資源。
+- 三層生產驗證與媒體上傳真掃描鏈路通過，煙測暫存 S3／DB 已清理；詳見 `docs/progress/2026-12-18-hub-free-slice2-deploy-smoke.md`。
+- 未啟動下一里程碑（M9A／M10 等），待業主拍板。
