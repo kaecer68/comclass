@@ -1,5 +1,6 @@
 import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
+import { createIntegrationTempPurger } from './modules/integrations/purge.js';
 import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
 import { createS3VideoStore } from './modules/video/storage.js';
@@ -68,6 +69,13 @@ const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS
 const assignmentsQueue = new Queue(ASSIGNMENTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const learningBlocksQueue = new Queue(LEARNING_BLOCKS_QUEUE, { connection: { url: env.REDIS_URL } });
 const integrationsQueue = new Queue(INTEGRATIONS_QUEUE, { connection: { url: env.REDIS_URL } });
+const integrationTempPurger = createIntegrationTempPurger({
+  endpoint: env.S3_ENDPOINT,
+  region: env.S3_REGION,
+  bucket: env.S3_BUCKET,
+  accessKeyId: env.S3_ACCESS_KEY_ID,
+  secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+});
 const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
@@ -150,6 +158,14 @@ const app = buildApiApp({
         backoff: { type: 'exponential', delay: 1000 },
       },
     );
+  },
+  integrationAllowedHosts: (env.INTEGRATION_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean),
+  purgeIntegrationTemp: async (input) => {
+    if (!input.tempKey) return;
+    await integrationTempPurger.purge(input.tempKey);
   },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));

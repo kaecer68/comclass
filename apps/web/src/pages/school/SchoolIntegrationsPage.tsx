@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@comclass/ui';
 import type {
@@ -60,6 +60,8 @@ function deliveryStatusLabel(status: string): string {
 
 export function SchoolIntegrationsPage() {
   const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabKey>('oidc');
   const [loading, setLoading] = useState(true);
@@ -139,11 +141,11 @@ export function SchoolIntegrationsPage() {
       setPushEndpointId((current) => current || xapiEndpoints[0]?.id || '');
       setArchiveEndpointId((current) => current || byosEndpoints[0]?.id || '');
     } catch (error) {
-      toast.show({ title: '載入整合設定失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
+      toastRef.current.show({ title: '載入整合設定失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [handleError, toast]);
+  }, [handleError]);
 
   useEffect(() => {
     void loadAll();

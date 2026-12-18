@@ -4,6 +4,16 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { S3Client } from '@aws-sdk/client-s3';
 import { createS3ArchiveAdapter } from '../modules/integrations/byos.js';
+import { createIntegrationTempPurger } from '../modules/integrations/purge.js';
+import { archiveToByos } from '../modules/integrations/service.js';
+import {
+  createDb,
+  integrationEndpoints,
+  organizations,
+  users,
+  withTenantContext,
+} from '@comclass/db';
+import { randomUUID } from 'node:crypto';
 import { createWebDavArchiveAdapter } from '../modules/integrations/byos.js';
 
 function readBody(request: IncomingMessage): Promise<Buffer> {
@@ -17,6 +27,7 @@ function readBody(request: IncomingMessage): Promise<Buffer> {
 
 describe('M9A-1 BYOS S3／WebDAV Adapter 真實 HTTP 整合測試', () => {
   const objects = new Map<string, { body: Buffer; sha: string }>();
+  const deleted: string[] = [];
   const webdavMethods: string[] = [];
   let s3Server: ReturnType<typeof createServer>;
   let webdavServer: ReturnType<typeof createServer>;
@@ -47,6 +58,13 @@ describe('M9A-1 BYOS S3／WebDAV Adapter 真實 HTTP 整合測試', () => {
           'x-amz-meta-sha256': object.sha,
           etag: '"mock-etag"',
         });
+        response.end();
+        return;
+      }
+      if (request.method === 'DELETE') {
+        deleted.push(key);
+        objects.delete(key);
+        response.writeHead(204);
         response.end();
         return;
       }
@@ -92,6 +110,8 @@ describe('M9A-1 BYOS S3／WebDAV Adapter 真實 HTTP 整合測試', () => {
   });
 
   afterAll(async () => {
+    s3Server.closeAllConnections();
+    webdavServer.closeAllConnections();
     await new Promise<void>((resolve) => s3Server.close(() => resolve()));
     await new Promise<void>((resolve) => webdavServer.close(() => resolve()));
   });
@@ -153,5 +173,140 @@ describe('M9A-1 BYOS S3／WebDAV Adapter 真實 HTTP 整合測試', () => {
     expect(webdavMethods.some((entry) => entry.startsWith('GET '))).toBe(true);
     const missing = await adapter.headObject('missing.zip');
     expect(missing.exists).toBe(false);
+  });
+});
+
+
+describe('M9A-1 BYOS prefix 與暫存清理整合', () => {
+  it('archiveToByos 帶 config.prefix 時寫入與 headObject 皆為單次 prefix/remoteKey 且 delivered', async () => {
+    const { db, pool } = createDb(
+      process.env.TEST_DATABASE_URL ??
+        'postgres://comclass_app:comclass_app@localhost:5432/comclass_test',
+    );
+    const store = new Map<string, { body: Buffer; sha: string }>();
+    const server = createServer(async (request, response) => {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const key = url.pathname.replace(/^\/archive\//, '');
+      if (request.method === 'PUT') {
+        const body = await readBody(request);
+        store.set(key, { body, sha: createHash('sha256').update(body).digest('hex') });
+        response.writeHead(200, { etag: '"e"' });
+        response.end();
+        return;
+      }
+      if (request.method === 'HEAD') {
+        const object = store.get(key);
+        if (!object) {
+          response.writeHead(404);
+          response.end();
+          return;
+        }
+        response.writeHead(200, {
+          'content-length': String(object.body.length),
+          'x-amz-meta-sha256': object.sha,
+        });
+        response.end();
+        return;
+      }
+      response.writeHead(405);
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const port = (server.address() as AddressInfo).port;
+    const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    try {
+      const orgRows = await db
+        .insert(organizations)
+        .values({ slug: `m9a1-prefix-${stamp}`, name: 'Prefix 測試', plan: 'free_edu', settingsJson: {} })
+        .returning({ id: organizations.id });
+      const orgId = orgRows[0]!.id;
+      const userId = randomUUID();
+      await withTenantContext(db, { orgId, userId: null }, (tx) =>
+        tx.insert(users).values({
+          id: userId,
+          orgId,
+          email: `m9a1-prefix-${stamp}@edu.tw`,
+          displayName: 'Prefix 管理員',
+          role: 'org_admin',
+        }),
+      );
+      const endpointRows = await withTenantContext(db, { orgId, userId }, (tx) =>
+        tx
+          .insert(integrationEndpoints)
+          .values({
+            orgId,
+            kind: 'byos_s3',
+            name: 'Prefix NAS',
+            configJson: {
+              endpoint: `http://127.0.0.1:${port}`,
+              bucket: 'archive',
+              prefix: 'school',
+              region: 'garage',
+            },
+            enabled: true,
+            purgeAfterArchive: false,
+            createdBy: userId,
+          })
+          .returning(),
+      );
+      const adapter = createS3ArchiveAdapter({
+        endpoint: `http://127.0.0.1:${port}`,
+        region: 'garage',
+        bucket: 'archive',
+        prefix: 'school',
+        accessKeyId: 'test',
+        secretAccessKey: 'test',
+      });
+      const body = Buffer.from('prefix-archive-payload', 'utf8');
+      const result = await archiveToByos({
+        db,
+        orgId,
+        userId,
+        endpoint: endpointRows[0]!,
+        body,
+        remoteKey: 'class-901.zip',
+        contentType: 'application/zip',
+        idempotencyKey: 'prefix-archive-key',
+        adapter,
+      });
+      expect(result.status).toBe('delivered');
+      expect(result.remoteKey).toBe('school/class-901.zip');
+      expect(store.has('school/class-901.zip')).toBe(true);
+      expect(store.has('school/school/class-901.zip')).toBe(false);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await pool.end();
+    }
+  });
+
+  it('createIntegrationTempPurger 呼叫 S3 DeleteObject 刪除指定暫存鍵', async () => {
+    const deleted: string[] = [];
+    const server = createServer((request, response) => {
+      if (request.method === 'DELETE') {
+        deleted.push(new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+      response.writeHead(405);
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const purger = createIntegrationTempPurger({
+        endpoint: `http://127.0.0.1:${port}`,
+        region: 'garage',
+        bucket: 'comclass',
+        accessKeyId: 'test',
+        secretAccessKey: 'test',
+      });
+      await purger.purge('integrations/org-1/tmp/archive.zip');
+      expect(deleted).toEqual(['/comclass/integrations/org-1/tmp/archive.zip']);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

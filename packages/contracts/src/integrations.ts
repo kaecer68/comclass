@@ -252,6 +252,7 @@ export const ByosArchiveRequestSchema = z.object({
   contentBase64: z.string().optional(),
   contentType: z.string().min(1).max(160).default('application/zip'),
   idempotencyKey: z.string().trim().min(1).max(240).optional(),
+  tempKey: z.string().trim().min(1).max(512).optional(),
 });
 export type ByosArchiveRequest = z.infer<typeof ByosArchiveRequestSchema>;
 

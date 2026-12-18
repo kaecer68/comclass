@@ -40,7 +40,7 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
   let draftDistributionId = '';
   let publishedEntryId = '';
   const enqueueSpy = vi.fn(async () => undefined);
-  const purgeSpy = vi.fn(async () => undefined);
+  const purgeSpy = vi.fn(async (_input: unknown) => undefined);
   const adapterState: { fail?: boolean; objects: Map<string, { body: Buffer; sha: string }> } = {
     objects: new Map(),
   };
@@ -68,6 +68,7 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
       enqueueXapiDelivery: enqueueSpy,
       byosAdapterFactory: () => fakeAdapter,
       purgeIntegrationTemp: purgeSpy,
+      integrationAllowedHosts: ['nas.local', 'lrs.example.edu'],
     });
     await app.ready();
     const register = await app.inject({
@@ -444,7 +445,7 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
       payload: {
         kind: 'xapi_lrs',
         name: 'Mock LRS',
-        config: { url: 'http://127.0.0.1:19999/xapi', xapiVersion: '2.0.0' },
+        config: { url: 'https://lrs.example.edu/xapi', xapiVersion: '2.0.0' },
         credentials: { bearerToken: 'lrs-secret-token' },
       },
     });
@@ -479,7 +480,7 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
     expect(logs.every((log) => log.deliveryKind === 'xapi_statement')).toBe(true);
   });
 
-  it('BYOS 歸檔成功驗真才清理暫存；驗真失敗保留原檔且不呼叫 purge', async () => {
+  it('BYOS 歸檔成功驗真才清理暫存；失敗保留原檔且不呼叫 purge', async () => {
     const endpoint = await app.inject({
       method: 'POST',
       url: '/api/v1/integrations/endpoints',
@@ -498,7 +499,9 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
     adapterState.fail = false;
     purgeSpy.mockClear();
     const content = Buffer.from('m9a1-archive-content', 'utf8');
-    const success = await app.inject({
+
+    // 無 tempKey（例如即時產生整班 ZIP）：即使勾選 purgeAfterArchive，也只標 delivered，不可假標 purged。
+    const noTemp = await app.inject({
       method: 'POST',
       url: `/api/v1/integrations/endpoints/${endpointId}/archive`,
       headers: { authorization: `Bearer ${adminToken}` },
@@ -506,13 +509,58 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
         remoteKey: 'class-701.zip',
         contentBase64: content.toString('base64'),
         contentType: 'application/zip',
+        idempotencyKey: 'no-temp-key',
+      },
+    });
+    expect(noTemp.statusCode).toBe(200);
+    expect(noTemp.json().status).toBe('delivered');
+    expect(noTemp.json().purged).toBe(false);
+    expect(purgeSpy).not.toHaveBeenCalled();
+
+    // 非法或跨租戶 tempKey 直接拒絕。
+    for (const badTempKey of [
+      'integrations/other-org/tmp/a.zip',
+      'integrations/' + orgId + '/tmp/../secret.zip',
+      'evil/prefix/a.zip',
+    ]) {
+      const bad = await app.inject({
+        method: 'POST',
+        url: `/api/v1/integrations/endpoints/${endpointId}/archive`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: {
+          remoteKey: 'bad-temp.zip',
+          contentBase64: content.toString('base64'),
+          contentType: 'application/zip',
+          idempotencyKey: `bad-${badTempKey}`,
+          tempKey: badTempKey,
+        },
+      });
+      expect(bad.statusCode, bad.body).toBe(400);
+    }
+    expect(purgeSpy).not.toHaveBeenCalled();
+
+    // 合法 tempKey 且真實 purge 成功：才標記 purged。
+    const validTempKey = `integrations/${orgId}/tmp/archive-701.zip`;
+    const success = await app.inject({
+      method: 'POST',
+      url: `/api/v1/integrations/endpoints/${endpointId}/archive`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        remoteKey: 'class-701-purge.zip',
+        contentBase64: content.toString('base64'),
+        contentType: 'application/zip',
+        idempotencyKey: 'valid-temp-key',
+        tempKey: validTempKey,
       },
     });
     expect(success.statusCode, success.body).toBe(200);
     expect(success.json().status).toBe('purged');
+    expect(success.json().purged).toBe(true);
     expect(success.json().payloadSha256).toBe(createHash('sha256').update(content).digest('hex'));
     expect(purgeSpy).toHaveBeenCalledTimes(1);
+    expect(purgeSpy.mock.calls[0]?.[0]).toMatchObject({ tempKey: validTempKey });
 
+    // 歸檔驗真失敗：不可呼叫 purge，原檔保留。
     adapterState.fail = true;
     purgeSpy.mockClear();
     const failed = await app.inject({
@@ -524,10 +572,78 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
         contentBase64: content.toString('base64'),
         contentType: 'application/zip',
         idempotencyKey: 'failed-archive-key',
+        tempKey: validTempKey,
       },
     });
     expect(failed.statusCode, failed.body).toBe(502);
     expect(failed.json().status).toBe('failed');
     expect(purgeSpy).not.toHaveBeenCalled();
   });
+
+  it('SSRF 防護：POST／PATCH 指向 metadata、localhost、私有 IP、內部容器名稱皆回 400', async () => {
+    const unsafeTargets: Array<{ kind: 'xapi_lrs' | 'byos_s3' | 'byos_webdav'; config: Record<string, unknown> }> = [
+      { kind: 'xapi_lrs', config: { url: 'http://169.254.169.254/latest/meta-data' } },
+      { kind: 'xapi_lrs', config: { url: 'http://127.0.0.1:9000/xapi' } },
+      { kind: 'xapi_lrs', config: { url: 'http://localhost:9000/xapi' } },
+      { kind: 'xapi_lrs', config: { url: 'http://garage:3900/xapi' } },
+      { kind: 'byos_s3', config: { endpoint: 'http://169.254.169.254', bucket: 'archive' } },
+      { kind: 'byos_s3', config: { endpoint: 'http://garage:3900', bucket: 'archive' } },
+      { kind: 'byos_webdav', config: { baseUrl: 'http://redis:6379' } },
+    ];
+    for (const target of unsafeTargets) {
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/v1/integrations/endpoints',
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: {
+          kind: target.kind,
+          name: `unsafe-${target.kind}`,
+          config: target.config,
+        },
+      });
+      expect(created.statusCode, `${target.kind} ${JSON.stringify(target.config)}`).toBe(400);
+    }
+
+    const safeEndpoint = await app.inject({
+      method: 'POST',
+      url: '/api/v1/integrations/endpoints',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        kind: 'xapi_lrs',
+        name: '安全 LRS',
+        config: { url: 'https://lrs.example.edu/xapi' },
+      },
+    });
+    expect(safeEndpoint.statusCode).toBe(201);
+    const endpointId = safeEndpoint.json().id as string;
+    for (const url of ['http://169.254.169.254/xapi', 'http://127.0.0.1/xapi', 'http://garage:3900/xapi']) {
+      const patched = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/integrations/endpoints/${endpointId}`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { config: { url } },
+      });
+      expect(patched.statusCode, url).toBe(400);
+    }
+    const byos = await app.inject({
+      method: 'POST',
+      url: '/api/v1/integrations/endpoints',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        kind: 'byos_s3',
+        name: '安全 NAS',
+        config: { endpoint: 'http://nas.local:9000', bucket: 'archive' },
+      },
+    });
+    expect(byos.statusCode).toBe(201);
+    const byosId = byos.json().id as string;
+    const unsafeByosPatch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/integrations/endpoints/${byosId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { config: { endpoint: 'http://169.254.169.254', bucket: 'archive' } },
+    });
+    expect(unsafeByosPatch.statusCode).toBe(400);
+  });
+
 });

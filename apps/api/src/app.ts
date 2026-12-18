@@ -80,6 +80,8 @@ export interface ApiDeps {
     statement: import('@comclass/contracts').XapiStatement;
   }) => Promise<void>;
   integrationFetch?: typeof fetch;
+  integrationAllowedHosts?: string[];
+  integrationAllowPrivateHosts?: boolean;
   integrationByosAdapterFactory?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['byosAdapterFactory'];
   byosAdapterFactory?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['byosAdapterFactory'];
   purgeIntegrationTemp?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['purgeIntegrationTemp'];
@@ -169,6 +171,8 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     enqueueXapiDelivery: deps.enqueueXapiDelivery,
     fetchImpl: deps.integrationFetch,
     byosAdapterFactory: deps.integrationByosAdapterFactory ?? deps.byosAdapterFactory,
+    allowedHosts: deps.integrationAllowedHosts,
+    allowPrivateHosts: deps.integrationAllowPrivateHosts,
     purgeIntegrationTemp: deps.purgeIntegrationTemp,
   });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });

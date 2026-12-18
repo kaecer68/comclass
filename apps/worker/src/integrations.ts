@@ -86,6 +86,10 @@ export async function assertSafeXapiUrl(
     }
     return url;
   }
+  if (!hostname.includes('.')) {
+    if (policy.allowPrivateHosts) return url;
+    throw new Error('xAPI LRS 不可指向內部主機名稱（SSRF 防護）');
+  }
   let addresses: Array<{ address: string }> = [];
   try {
     addresses = await lookup(hostname, { all: true });

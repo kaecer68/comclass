@@ -39,12 +39,14 @@ import { buildPadsStatements } from './xapi.js';
 import {
   archiveToByos,
   createByosAdapterFromEndpoint,
+  validateIntegrationTempKey,
   listDeliveryLogs,
   toEndpointDto,
   type ArchiveTempPurgeInput,
   type IntegrationEndpointRow,
 } from './service.js';
 import type { ByosArchiveAdapter } from './byos.js';
+import { assertSafeOutboundUrl } from './ssrf.js';
 import type { XapiVersion } from '@comclass/contracts';
 
 export interface IntegrationRoutesDeps {
@@ -60,6 +62,49 @@ export interface IntegrationRoutesDeps {
   fetchImpl?: typeof fetch;
   byosAdapterFactory?: (endpoint: IntegrationEndpointRow) => ByosArchiveAdapter;
   purgeIntegrationTemp?: (input: ArchiveTempPurgeInput) => Promise<void>;
+  allowedHosts?: string[];
+  allowPrivateHosts?: boolean;
+}
+
+
+function integrationUrlPolicy(deps: IntegrationRoutesDeps) {
+  const envHosts = (process.env.INTEGRATION_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean);
+  return {
+    allowedHosts: deps.allowedHosts ?? envHosts,
+    allowPrivateHosts: deps.allowPrivateHosts,
+  };
+}
+
+async function validateEndpointConfigUrl(
+  kind: IntegrationEndpointRow['kind'],
+  config: Record<string, unknown>,
+  deps: IntegrationRoutesDeps,
+): Promise<void> {
+  let raw = '';
+  if (kind === 'xapi_lrs') raw = typeof config.url === 'string' ? config.url.trim() : '';
+  else if (kind === 'byos_s3') {
+    raw =
+      typeof config.endpoint === 'string'
+        ? config.endpoint.trim()
+        : typeof config.baseUrl === 'string'
+          ? config.baseUrl.trim()
+          : '';
+  } else if (kind === 'byos_webdav') {
+    raw = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : '';
+  }
+  if (!raw) throw new AppError('VALIDATION_ERROR', '外部端點 URL 不可為空', 400);
+  try {
+    await assertSafeOutboundUrl(raw, integrationUrlPolicy(deps));
+  } catch (error) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      error instanceof Error ? error.message : '外部端點 URL 不合法',
+      400,
+    );
+  }
 }
 
 async function requireOrgAdmin(request: FastifyRequest, jwtSecret: string): Promise<AuthClaims> {
@@ -241,6 +286,10 @@ export function registerIntegrationRoutes(
     if (body.kind === 'byos_webdav' && typeof body.config.baseUrl !== 'string') {
       throw new AppError('VALIDATION_ERROR', 'WebDAV 歸檔端點需要 config.baseUrl', 400);
     }
+    if (body.kind === 'byos_s3' && typeof body.config.endpoint !== 'string' && typeof body.config.baseUrl !== 'string') {
+      throw new AppError('VALIDATION_ERROR', 'S3 歸檔端點需要 config.endpoint', 400);
+    }
+    await validateEndpointConfigUrl(body.kind, body.config, deps);
     const credentialsEnc = body.credentials
       ? sealSecretString(JSON.stringify(body.credentials))
       : null;
@@ -270,6 +319,8 @@ export function registerIntegrationRoutes(
     const params = request.params as { id: string };
     const endpoint = await findEndpoint(deps.db, auth.orgId, auth.sub, params.id);
     const body = parseOrThrow(UpdateIntegrationEndpointSchema, request.body ?? {});
+    const nextConfig = (body.config ?? endpoint.configJson) as Record<string, unknown>;
+    await validateEndpointConfigUrl(endpoint.kind, nextConfig, deps);
     const credentialsEnc =
       body.credentials === undefined
         ? endpoint.credentialsEnc
@@ -468,6 +519,7 @@ export function registerIntegrationRoutes(
       throw new AppError('VALIDATION_ERROR', '此端點不是 xAPI LRS', 400);
     }
     if (!endpoint.enabled) throw new AppError('CONFLICT', '此整合端點已停用', 409);
+    await validateEndpointConfigUrl(endpoint.kind, (endpoint.configJson ?? {}) as Record<string, unknown>, deps);
     const version =
       typeof (endpoint.configJson as Record<string, unknown>).xapiVersion === 'string' &&
       ['1.0.3', '2.0.0'].includes((endpoint.configJson as Record<string, unknown>).xapiVersion as string)
@@ -543,7 +595,15 @@ export function registerIntegrationRoutes(
       throw new AppError('VALIDATION_ERROR', '此端點不是 BYOS 歸檔端點', 400);
     }
     if (!endpoint.enabled) throw new AppError('CONFLICT', '此整合端點已停用', 409);
+    await validateEndpointConfigUrl(endpoint.kind, (endpoint.configJson ?? {}) as Record<string, unknown>, deps);
     const body = parseOrThrow(ByosArchiveRequestSchema, request.body ?? {});
+    if (body.tempKey) {
+      try {
+        validateIntegrationTempKey(auth.orgId, body.tempKey);
+      } catch (error) {
+        throw new AppError('VALIDATION_ERROR', error instanceof Error ? error.message : '暫存鍵不合法', 400);
+      }
+    }
     let payload: Buffer;
     if (body.contentBase64) {
       payload = Buffer.from(body.contentBase64, 'base64');
@@ -574,6 +634,7 @@ export function registerIntegrationRoutes(
       remoteKey,
       contentType: body.contentType,
       idempotencyKey: body.idempotencyKey,
+      tempKey: body.tempKey,
       adapter,
       purgeTemp: deps.purgeIntegrationTemp,
     });

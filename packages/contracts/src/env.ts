@@ -64,6 +64,7 @@ export const EnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.string().optional(),
   ),
+  INTEGRATION_ALLOWED_HOSTS: z.string().optional(),
   AI_BASE_URL: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().url().optional(),

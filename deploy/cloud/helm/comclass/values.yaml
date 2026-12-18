@@ -115,5 +115,6 @@ env:
   OIDC_EDUCLOUD_ISSUER: https://oidc.tanet.edu.tw
   OIDC_EDUCLOUD_SCOPES: openid profile email eduinfo classinfo rolecheck
   OIDC_CLAIMS_MAPPING_JSON: ""
+  INTEGRATION_ALLOWED_HOSTS: ""
 
 existingSecret: comclass-secrets

@@ -38,7 +38,10 @@ export interface S3AdapterConfig {
 function joinKey(prefix: string | undefined, key: string): string {
   const cleanKey = key.replace(/^\/+/, '');
   if (!prefix) return cleanKey;
-  return `${prefix.replace(/^\/+|\/+$/g, '')}/${cleanKey}`;
+  const cleanPrefix = prefix.replace(/^\/+|\/+$/g, '');
+  if (!cleanPrefix) return cleanKey;
+  if (cleanKey === cleanPrefix || cleanKey.startsWith(`${cleanPrefix}/`)) return cleanKey;
+  return `${cleanPrefix}/${cleanKey}`;
 }
 
 export function createS3ArchiveAdapter(config: S3AdapterConfig): ByosArchiveAdapter {
@@ -51,6 +54,8 @@ export function createS3ArchiveAdapter(config: S3AdapterConfig): ByosArchiveAdap
       endpoint: config.endpoint,
       region: config.region ?? 'garage',
       forcePathStyle: config.forcePathStyle ?? true,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,

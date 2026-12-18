@@ -126,6 +126,7 @@ services:
       OIDC_EDUCLOUD_ISSUER: ${OIDC_EDUCLOUD_ISSUER:-}
       OIDC_EDUCLOUD_SCOPES: ${OIDC_EDUCLOUD_SCOPES:-}
       OIDC_CLAIMS_MAPPING_JSON: ${OIDC_CLAIMS_MAPPING_JSON:-}
+      INTEGRATION_ALLOWED_HOSTS: ${INTEGRATION_ALLOWED_HOSTS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -248,6 +249,7 @@ services:
       HUB_BRIDGE_HMAC_SECRET: ${HUB_BRIDGE_HMAC_SECRET:-}
       REDIS_URL: redis://redis:6379
       BYOK_MASTER_KEY: ${BYOK_MASTER_KEY:-}
+      INTEGRATION_ALLOWED_HOSTS: ${INTEGRATION_ALLOWED_HOSTS:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       S3_ENDPOINT: http://garage:3900
       S3_REGION: garage

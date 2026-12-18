@@ -65,12 +65,17 @@ export async function assertSafeOutboundUrl(
     }
     return url;
   }
+  if (!hostname.includes('.')) {
+    if (policy.allowPrivateHosts) return url;
+    throw new Error('外部端點不可指向內部主機名稱（SSRF 防護）');
+  }
   let addresses: Array<{ address: string }> = [];
   try {
     addresses = await lookup(hostname, { all: true });
   } catch {
     if (policy.allowPrivateHosts) return url;
-    throw new Error('外部端點 DNS 無法解析');
+    // FQDN 目前無法解析時先允許儲存；實際推送／歸檔時仍會再次驗證解析結果。
+    return url;
   }
   if (!policy.allowPrivateHosts) {
     for (const entry of addresses) {

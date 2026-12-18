@@ -179,6 +179,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     failed = true;
     console.error(`oidc env missing contract: ${oidcMissing.join(', ')}`);
   }
+  if (
+    !/^INTEGRATION_ALLOWED_HOSTS=/m.test(envExample) ||
+    !compose.includes('${INTEGRATION_ALLOWED_HOSTS')
+  ) {
+    failed = true;
+    console.error('integration allowed hosts env missing contract');
+  }
   if (failed) process.exit(1);
   console.log('env contract passed');
 }

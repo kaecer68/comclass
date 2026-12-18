@@ -116,6 +116,17 @@ export interface ArchiveTempPurgeInput {
   tempKey?: string;
 }
 
+export function validateIntegrationTempKey(orgId: string, tempKey: string): void {
+  const expectedPrefix = `integrations/${orgId}/tmp/`;
+  if (
+    !tempKey.startsWith(expectedPrefix) ||
+    tempKey.includes('..') ||
+    tempKey.slice(expectedPrefix.length).trim().length === 0
+  ) {
+    throw new Error('暫存清理鍵不合法或跨租戶，已拒絕');
+  }
+}
+
 export interface ArchiveToByosInput {
   db: Database;
   orgId: string;
@@ -131,6 +142,7 @@ export interface ArchiveToByosInput {
 }
 
 export async function archiveToByos(input: ArchiveToByosInput): Promise<ByosArchiveResponse> {
+  if (input.tempKey) validateIntegrationTempKey(input.orgId, input.tempKey);
   const payloadSha256 = createHash('sha256').update(input.body).digest('hex');
   const idempotencyKey =
     input.idempotencyKey ?? `byos:${input.endpoint.id}:${input.remoteKey}:${payloadSha256}`;
@@ -208,17 +220,16 @@ export async function archiveToByos(input: ArchiveToByosInput): Promise<ByosArch
     }
     let purged = false;
     let purgeError: string | null = null;
-    if (input.endpoint.purgeAfterArchive) {
+    if (input.endpoint.purgeAfterArchive && input.tempKey && input.purgeTemp) {
+      validateIntegrationTempKey(input.orgId, input.tempKey);
       try {
-        if (input.purgeTemp) {
-          await input.purgeTemp({
-            orgId: input.orgId,
-            endpointId: input.endpoint.id,
-            deliveryId,
-            remoteKey: put.remoteKey,
-            tempKey: input.tempKey,
-          });
-        }
+        await input.purgeTemp({
+          orgId: input.orgId,
+          endpointId: input.endpoint.id,
+          deliveryId,
+          remoteKey: put.remoteKey,
+          tempKey: input.tempKey,
+        });
         purged = true;
       } catch (error) {
         purgeError = `歸檔成功但暫存清理失敗：${String(error).slice(0, 200)}`;

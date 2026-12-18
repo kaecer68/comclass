@@ -24,7 +24,14 @@ const hub = hubPool
   ? await startHubWorker({ hubDb: hubPool, env: process.env })
   : null;
 
-const integrations = await startIntegrationsWorker({ db, redisUrl: env.REDIS_URL });
+const integrations = await startIntegrationsWorker({
+  db,
+  redisUrl: env.REDIS_URL,
+  allowedHosts: (env.INTEGRATION_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean),
+});
 const media = await startMediaWorker({ db });
 const importer = await startImportWorker({ db });
 const impact = await startImpactWorker({ db });
