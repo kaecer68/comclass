@@ -17,6 +17,10 @@ import {
   createWebDavArchiveAdapter,
   type ByosArchiveAdapter,
 } from './byos.js';
+import {
+  createGoogleDriveArchiveAdapter,
+  createOneDriveArchiveAdapter,
+} from './cloud-drive.js';
 
 export type IntegrationEndpointRow = typeof integrationEndpoints.$inferSelect;
 export type IntegrationDeliveryLogRow = typeof integrationDeliveryLogs.$inferSelect;
@@ -102,6 +106,22 @@ export function createByosAdapterFromEndpoint(
       username: credentials.username,
       password: credentials.password,
       bearerToken: credentials.bearerToken,
+      fetchImpl: options.fetchImpl,
+    });
+  }
+  if (endpoint.kind === 'byos_google_drive') {
+    return createGoogleDriveArchiveAdapter({
+      apiBaseUrl: typeof config.apiBaseUrl === 'string' ? config.apiBaseUrl : undefined,
+      folderId: typeof config.folderId === 'string' ? config.folderId : undefined,
+      accessToken: credentials.accessToken ?? '',
+      fetchImpl: options.fetchImpl,
+    });
+  }
+  if (endpoint.kind === 'byos_onedrive') {
+    return createOneDriveArchiveAdapter({
+      apiBaseUrl: typeof config.apiBaseUrl === 'string' ? config.apiBaseUrl : undefined,
+      driveId: typeof config.driveId === 'string' ? config.driveId : undefined,
+      accessToken: credentials.accessToken ?? '',
       fetchImpl: options.fetchImpl,
     });
   }

@@ -40,9 +40,10 @@ export const users = pgTable(
       .notNull(),
     oidcProvider: text('oidc_provider'),
     oidcSub: text('oidc_sub'),
+    sourcedId: text('sourced_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex('users_org_email_uq').on(table.orgId, table.email)],
+  (table) => [uniqueIndex('users_org_email_uq').on(table.orgId, table.email), index('users_org_sourced_id_idx').on(table.orgId, table.sourcedId)],
 );
 
 export const lessons = pgTable(
@@ -159,6 +160,7 @@ export const courses = pgTable(
     academicTerm: text('academic_term').notNull(),
     enrollCode: text('enroll_code').notNull(),
     createdBy: uuid('created_by').notNull(),
+    sourcedId: text('sourced_id'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -166,6 +168,7 @@ export const courses = pgTable(
   (table) => [
     uniqueIndex('courses_org_enroll_code_uq').on(table.orgId, table.enrollCode),
     index('courses_org_idx').on(table.orgId),
+    index('courses_org_sourced_id_idx').on(table.orgId, table.sourcedId),
   ],
 );
 
@@ -1689,7 +1692,7 @@ export const integrationEndpoints = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     kind: text('kind')
-      .$type<'xapi_lrs' | 'byos_s3' | 'byos_webdav'>()
+      .$type<'xapi_lrs' | 'byos_s3' | 'byos_webdav' | 'byos_google_drive' | 'byos_onedrive'>()
       .notNull(),
     name: text('name').notNull(),
     configJson: jsonb('config_json').$type<Record<string, unknown>>().notNull().default({}),
@@ -1740,5 +1743,135 @@ export const integrationDeliveryLogs = pgTable(
       table.createdAt,
     ),
     index('integration_delivery_logs_status_idx').on(table.orgId, table.status, table.createdAt),
+  ],
+);
+
+
+export const ltiPlatforms = pgTable(
+  'lti_platforms',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    issuer: text('issuer').notNull(),
+    clientId: text('client_id').notNull(),
+    deploymentId: text('deployment_id').notNull(),
+    authLoginUrl: text('auth_login_url').notNull(),
+    authTokenUrl: text('auth_token_url').notNull(),
+    keysetUrl: text('keyset_url').notNull(),
+    defaultLaunchMode: text('default_launch_mode')
+      .$type<'new_tab' | 'iframe'>()
+      .notNull()
+      .default('new_tab'),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('lti_platforms_org_issuer_idx').on(
+      table.orgId,
+      table.issuer,
+      table.clientId,
+      table.deploymentId,
+    ),
+  ],
+);
+
+export const ltiToolKeys = pgTable(
+  'lti_tool_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    kid: text('kid').notNull().unique(),
+    alg: text('alg').$type<'RS256'>().notNull().default('RS256'),
+    publicJwk: jsonb('public_jwk').$type<Record<string, unknown>>().notNull(),
+    privateKeyEnc: text('private_key_enc').notNull(),
+    status: text('status').$type<'active' | 'next' | 'retired'>().notNull().default('active'),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('lti_tool_keys_org_status_idx').on(table.orgId, table.status)],
+);
+
+export const ltiLoginStates = pgTable(
+  'lti_login_states',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    platformId: uuid('platform_id')
+      .notNull()
+      .references(() => ltiPlatforms.id, { onDelete: 'cascade' }),
+    state: text('state').notNull().unique(),
+    nonce: text('nonce').notNull(),
+    targetLinkUri: text('target_link_uri').notNull(),
+    storageMode: text('storage_mode').$type<'post_message' | 'top_level'>().notNull().default('top_level'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('lti_login_states_org_expiry_idx').on(table.orgId, table.expiresAt)],
+);
+
+export const ltiResourceLinks = pgTable(
+  'lti_resource_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    platformId: uuid('platform_id')
+      .notNull()
+      .references(() => ltiPlatforms.id, { onDelete: 'cascade' }),
+    resourceLinkId: text('resource_link_id').notNull(),
+    contextId: text('context_id'),
+    courseId: uuid('course_id').references(() => courses.id, { onDelete: 'set null' }),
+    lessonId: uuid('lesson_id').references(() => lessons.id, { onDelete: 'set null' }),
+    assignmentId: uuid('assignment_id').references(() => assignments.id, { onDelete: 'set null' }),
+    agsLineitemsUrl: text('ags_lineitems_url'),
+    nrpsContextUrl: text('nrps_context_url'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('lti_resource_links_org_idx').on(table.orgId, table.platformId),
+    uniqueIndex('lti_resource_links_platform_link_ctx_uq').on(
+      table.platformId,
+      table.resourceLinkId,
+      table.contextId,
+    ),
+  ],
+);
+
+export const ltiGradeSyncLogs = pgTable(
+  'lti_grade_sync_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    resourceLinkId: uuid('resource_link_id')
+      .notNull()
+      .references(() => ltiResourceLinks.id, { onDelete: 'cascade' }),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    scoreGiven: numeric('score_given', { precision: 8, scale: 2, mode: 'number' }).notNull(),
+    scoreMaximum: numeric('score_maximum', { precision: 8, scale: 2, mode: 'number' }).notNull(),
+    status: text('status').$type<'pending' | 'synced' | 'failed'>().notNull().default('pending'),
+    errorMessage: text('error_message'),
+    syncedAt: timestamp('synced_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('lti_grade_sync_logs_org_idx').on(table.orgId, table.resourceLinkId, table.createdAt),
   ],
 );

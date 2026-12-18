@@ -65,6 +65,10 @@ export const EnvSchema = z.object({
     z.string().optional(),
   ),
   INTEGRATION_ALLOWED_HOSTS: z.string().optional(),
+  GOOGLE_DRIVE_CLIENT_ID: z.string().optional(),
+  GOOGLE_DRIVE_CLIENT_SECRET: z.string().optional(),
+  ONEDRIVE_CLIENT_ID: z.string().optional(),
+  ONEDRIVE_CLIENT_SECRET: z.string().optional(),
   AI_BASE_URL: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().url().optional(),

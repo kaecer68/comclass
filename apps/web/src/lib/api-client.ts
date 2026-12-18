@@ -205,6 +205,16 @@ import type {
   XapiPushRequest,
   ByosArchiveRequest,
   ByosArchiveResponse,
+  LtiPlatform,
+  CreateLtiPlatformInput,
+  UpdateLtiPlatformInput,
+  LtiToolKey,
+  LtiDeepLinkingResponseRequest,
+  LtiAgsSyncInput,
+  LtiNrpsRequest,
+  OneRosterImportInput,
+  OneRosterPreviewResponse,
+  OneRosterApplyResponse,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -2417,6 +2427,79 @@ export const apiClient = {
   archiveByos(endpointId: string, input: ByosArchiveRequest, authToken?: string | null) {
     return request<ByosArchiveResponse>(
       `/integrations/endpoints/${endpointId}/archive`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+
+  // ---- M9A-2 LTI 1.3 / OneRoster 1.1 ----
+  listLtiPlatforms(authToken?: string | null) {
+    return request<{ platforms: LtiPlatform[] }>('/lti/platforms', {}, authToken);
+  },
+  createLtiPlatform(input: CreateLtiPlatformInput, authToken?: string | null) {
+    return request<LtiPlatform>('/lti/platforms', { method: 'POST', body: JSON.stringify(input) }, authToken);
+  },
+  updateLtiPlatform(id: string, input: UpdateLtiPlatformInput, authToken?: string | null) {
+    return request<LtiPlatform>(`/lti/platforms/${id}`, { method: 'PATCH', body: JSON.stringify(input) }, authToken);
+  },
+  listLtiKeys(authToken?: string | null) {
+    return request<{ keys: LtiToolKey[] }>('/lti/keys', {}, authToken);
+  },
+  rotateLtiKey(authToken?: string | null) {
+    return request<LtiToolKey>('/lti/keys/rotate', { method: 'POST' }, authToken);
+  },
+  promoteLtiKey(id: string, authToken?: string | null) {
+    return request<{ keys: LtiToolKey[] }>(`/lti/keys/${id}/promote`, { method: 'POST' }, authToken);
+  },
+  retireLtiKey(id: string, authToken?: string | null) {
+    return request<{ keys: LtiToolKey[] }>(`/lti/keys/${id}/retire`, { method: 'POST' }, authToken);
+  },
+  getLtiToolConfig(authToken?: string | null) {
+    return request<Record<string, unknown>>('/lti/tool-config', {}, authToken);
+  },
+  signLtiDeepLinkingResponse(input: LtiDeepLinkingResponseRequest, authToken?: string | null) {
+    return request<{ jwt: string; returnUrl: string; kid: string }>(
+      '/lti/deep-linking/response',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+  syncLtiAgs(input: LtiAgsSyncInput, authToken?: string | null) {
+    return request<{ synced: number; duplicates: number; failed: number; logs: unknown[] }>(
+      '/lti/ags/sync',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+  getLtiAgsLogs(authToken?: string | null, resourceLinkId?: string) {
+    const suffix = resourceLinkId ? `?resourceLinkId=${encodeURIComponent(resourceLinkId)}` : '';
+    return request<{ logs: Array<Record<string, unknown>> }>(`/lti/ags/logs${suffix}`, {}, authToken);
+  },
+  previewLtiNrps(input: LtiNrpsRequest, authToken?: string | null) {
+    return request<{ members: Array<Record<string, unknown>>; pages: number; total: number }>(
+      '/lti/nrps/preview',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+  importLtiNrps(input: LtiNrpsRequest, authToken?: string | null) {
+    return request<{ createdUsers: number; updatedUsers: number; createdEnrollments: number; total: number }>(
+      '/lti/nrps/import',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+  previewOneRoster(input: OneRosterImportInput, authToken?: string | null) {
+    return request<OneRosterPreviewResponse>(
+      '/integrations/oneroster/preview',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+  applyOneRoster(input: OneRosterImportInput, authToken?: string | null) {
+    return request<OneRosterApplyResponse>(
+      '/integrations/oneroster/apply',
       { method: 'POST', body: JSON.stringify(input) },
       authToken,
     );

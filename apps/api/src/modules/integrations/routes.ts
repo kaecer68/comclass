@@ -17,6 +17,7 @@ import {
   UpdateIntegrationEndpointSchema,
   XapiExportQuerySchema,
   XapiPushRequestSchema,
+  OneRosterImportSchema,
   type XapiStatement,
 } from '@comclass/contracts';
 import { AppError } from '../../errors.js';
@@ -28,6 +29,11 @@ import {
   applyRoster,
   previewRoster,
 } from './roster.js';
+import {
+  applyOneRoster,
+  exportOneRoster,
+  previewOneRoster,
+} from './oneroster.js';
 import {
   buildClassArchive,
   gradebookToCsv,
@@ -94,6 +100,16 @@ async function validateEndpointConfigUrl(
           : '';
   } else if (kind === 'byos_webdav') {
     raw = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : '';
+  } else if (kind === 'byos_google_drive') {
+    raw =
+      typeof config.apiBaseUrl === 'string' && config.apiBaseUrl.trim()
+        ? config.apiBaseUrl.trim()
+        : 'https://www.googleapis.com';
+  } else if (kind === 'byos_onedrive') {
+    raw =
+      typeof config.apiBaseUrl === 'string' && config.apiBaseUrl.trim()
+        ? config.apiBaseUrl.trim()
+        : 'https://graph.microsoft.com';
   }
   if (!raw) throw new AppError('VALIDATION_ERROR', '外部端點 URL 不可為空', 400);
   try {
@@ -388,6 +404,45 @@ export function registerIntegrationRoutes(
     return reply.send(result);
   });
 
+  app.post('/api/v1/integrations/oneroster/preview', async (request, reply) => {
+    const auth = await requireOrgAdmin(request, deps.jwtSecret);
+    const body = parseOrThrow(OneRosterImportSchema, request.body ?? {});
+    const result = await previewOneRoster(deps.db, {
+      orgId: auth.orgId,
+      userId: auth.sub,
+      request: body,
+    });
+    return reply.send(result);
+  });
+
+  app.post('/api/v1/integrations/oneroster/apply', async (request, reply) => {
+    const auth = await requireOrgAdmin(request, deps.jwtSecret);
+    const body = parseOrThrow(OneRosterImportSchema, request.body ?? {});
+    const result = await applyOneRoster(deps.db, {
+      orgId: auth.orgId,
+      userId: auth.sub,
+      request: body,
+    });
+    return reply.send(result);
+  });
+
+  app.get('/api/v1/integrations/oneroster/export', async (request, reply) => {
+    const auth = await requireOrgAdmin(request, deps.jwtSecret);
+    const query = request.query as { courseId?: string; bom?: string };
+    if (!query.courseId) throw new AppError('VALIDATION_ERROR', '缺少 courseId', 400);
+    const zip = await exportOneRoster(deps.db, {
+      orgId: auth.orgId,
+      userId: auth.sub,
+      courseId: query.courseId,
+      bom: query.bom !== '0',
+    });
+    if (!zip) throw new AppError('NOT_FOUND', '找不到班級', 404);
+    return reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', 'attachment; filename="oneroster-export.zip"')
+      .send(zip);
+  });
+
   app.get('/api/v1/integrations/courses/:courseId/grades/export', async (request, reply) => {
     const auth = await requireOrgAdmin(request, deps.jwtSecret);
     const params = request.params as { courseId: string };
@@ -591,7 +646,12 @@ export function registerIntegrationRoutes(
     const auth = await requireOrgAdmin(request, deps.jwtSecret);
     const params = request.params as { id: string };
     const endpoint = await findEndpoint(deps.db, auth.orgId, auth.sub, params.id);
-    if (endpoint.kind !== 'byos_s3' && endpoint.kind !== 'byos_webdav') {
+    if (
+      endpoint.kind !== 'byos_s3' &&
+      endpoint.kind !== 'byos_webdav' &&
+      endpoint.kind !== 'byos_google_drive' &&
+      endpoint.kind !== 'byos_onedrive'
+    ) {
       throw new AppError('VALIDATION_ERROR', '此端點不是 BYOS 歸檔端點', 400);
     }
     if (!endpoint.enabled) throw new AppError('CONFLICT', '此整合端點已停用', 409);

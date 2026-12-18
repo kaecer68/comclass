@@ -19,7 +19,7 @@ export interface ByosHeadResult {
 }
 
 export interface ByosArchiveAdapter {
-  readonly kind: 'byos_s3' | 'byos_webdav';
+  readonly kind: 'byos_s3' | 'byos_webdav' | 'byos_google_drive' | 'byos_onedrive';
   putObject(input: ByosPutInput): Promise<{ remoteKey: string }>;
   headObject(remoteKey: string): Promise<ByosHeadResult>;
 }
