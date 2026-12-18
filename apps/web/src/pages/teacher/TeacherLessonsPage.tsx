@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useToast } from '@comclass/ui';
 import type { Lesson, LessonImportStatus } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
@@ -243,6 +243,31 @@ export function TeacherLessonsPage() {
           }
         />
 
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-title font-bold text-text-primary">班聯網 Learn Hub 導流</p>
+            <p className="mt-1 text-body text-text-secondary">
+              校內教案管理與市集列表保留在下方；想找全台免費教案或快速把影片、簡報變成互動課，可前往班聯網 Learn Hub。
+            </p>
+          </div>
+          {activeTab !== 'market' ? (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/hub"
+                className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-4 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              >
+                前往班聯網 Learn Hub 探索全台免費教案
+              </Link>
+              <Link
+                to="/hub/create"
+                className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-control bg-surface-panel px-4 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              >
+                15 秒把影片／簡報變互動課
+              </Link>
+            </div>
+          ) : null}
+        </Card>
+
         <div className="grid gap-4">
           {activeTab === 'mine' ? (
             <>
@@ -444,6 +469,20 @@ export function TeacherLessonsPage() {
               <p className="mt-1 text-body text-text-secondary">
                 依授權條款可複製改編的社群教案；改編後為你機構的私有副本並保留改編紀錄。
               </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  to="/hub"
+                  className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-4 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                >
+                  前往班聯網 Learn Hub 探索全台免費教案
+                </Link>
+                <Link
+                  to="/hub/create"
+                  className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-control bg-surface-panel px-4 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                >
+                  15 秒把影片／簡報變互動課
+                </Link>
+              </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <input
                   aria-label="公開教案關鍵詞"

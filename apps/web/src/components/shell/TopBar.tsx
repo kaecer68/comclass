@@ -58,15 +58,29 @@ export function TopBar({
           {loading ? null : user ? (
             <AccountMenu />
           ) : (
-            <Link
-              to="/login"
-              aria-label="免費註冊或登入"
-              className={cx(
-                'inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
-              )}
-            >
-              免費註冊 / 登入
-            </Link>
+            <>
+              <Link
+                to="/hub"
+                className="hidden min-h-12 items-center rounded-control px-2 text-body font-semibold text-text-secondary hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary md:inline-flex"
+              >
+                探索教案
+              </Link>
+              <Link
+                to="/hub/alliance"
+                className="hidden min-h-12 items-center rounded-control px-2 text-body font-semibold text-text-secondary hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary md:inline-flex"
+              >
+                共創聯盟
+              </Link>
+              <Link
+                to="/login"
+                aria-label="免費註冊或登入"
+                className={cx(
+                  'inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
+                )}
+              >
+                免費註冊 / 登入
+              </Link>
+            </>
           )}
         </div>
       </div>

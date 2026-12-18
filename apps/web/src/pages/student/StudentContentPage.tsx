@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { PublicLesson } from '@comclass/contracts';
 import { apiClient, getErrorMessage } from '../../lib/api-client.js';
 import { LICENSE_LABELS } from '../../lib/license-labels.js';
@@ -47,6 +48,19 @@ export function StudentContentPage() {
           title="公開學習資源探索"
           description="瀏覽其他老師公開的教案與學習包，內容採開放授權。"
         />
+
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-title font-bold text-text-primary">班聯網 Learn Hub</p>
+            <p className="mt-1 text-body text-text-secondary">免費公開互動課程，免登入即可試看。</p>
+          </div>
+          <Link
+            to="/hub"
+            className="inline-flex min-h-12 items-center justify-center rounded-control bg-role-student px-4 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+          >
+            前往班聯網 Learn Hub 探索公開互動課程
+          </Link>
+        </Card>
 
         {state === 'loading' ? <Skeleton rows={3} label="載入公開學習資源" /> : null}
         {state === 'error' ? (

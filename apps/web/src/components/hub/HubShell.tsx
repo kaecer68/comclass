@@ -124,6 +124,12 @@ export function HubShell({ children }: { children: ReactNode }) {
               <span className="rounded-full bg-accent-lock-soft px-3 py-1 text-sm font-semibold text-text-primary">
                 免費共備資源
               </span>
+              <Link
+                to="/"
+                className="inline-flex min-h-12 items-center rounded-xl px-2 text-sm font-semibold text-text-secondary hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              >
+                進入校內教室
+              </Link>
             </div>
             <nav aria-label="Hub 主導覽" className="flex flex-wrap items-center gap-2">
               {navItems.map((item) => {

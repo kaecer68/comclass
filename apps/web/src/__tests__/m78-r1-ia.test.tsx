@@ -64,7 +64,7 @@ describe('M7.8-A R1 資訊架構與權限裁切', () => {
     render(withAuth(null, <LandingPage />));
 
     expect(
-      screen.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),
+      screen.getByRole('heading', { name: 'One World, One Classroom' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '教師登入' })).toHaveAttribute(
       'href',
