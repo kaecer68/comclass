@@ -193,6 +193,18 @@ import type {
   SelfAssessmentAttemptResult,
   ImportAssessmentErrorsResponse,
   ParentLearningBlocksDigest,
+  IntegrationEndpoint,
+  IntegrationEndpointListResponse,
+  CreateIntegrationEndpointInput,
+  UpdateIntegrationEndpointInput,
+  IntegrationDeliveryLogListResponse,
+  OidcStatusResponse,
+  RosterImportRequest,
+  RosterPreviewResponse,
+  RosterApplyResponse,
+  XapiPushRequest,
+  ByosArchiveRequest,
+  ByosArchiveResponse,
 } from '@comclass/contracts';
 
 const TOKEN_KEY = 'comclass.token';
@@ -2335,6 +2347,81 @@ export const apiClient = {
     );
   },
 
+
+  // ---- M9A-1 外部系統整合 ----
+  getIntegrationOidcStatus(authToken?: string | null) {
+    return request<OidcStatusResponse>('/integrations/oidc/status', {}, authToken);
+  },
+
+  listIntegrationEndpoints(authToken?: string | null) {
+    return request<IntegrationEndpointListResponse>('/integrations/endpoints', {}, authToken);
+  },
+
+  createIntegrationEndpoint(input: CreateIntegrationEndpointInput, authToken?: string | null) {
+    return request<IntegrationEndpoint>(
+      '/integrations/endpoints',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  updateIntegrationEndpoint(
+    id: string,
+    input: UpdateIntegrationEndpointInput,
+    authToken?: string | null,
+  ) {
+    return request<IntegrationEndpoint>(
+      `/integrations/endpoints/${id}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  deleteIntegrationEndpoint(id: string, authToken?: string | null) {
+    return request<void>(`/integrations/endpoints/${id}`, { method: 'DELETE' }, authToken);
+  },
+
+  previewRoster(input: RosterImportRequest, authToken?: string | null) {
+    return request<RosterPreviewResponse>(
+      '/integrations/roster/preview',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  applyRoster(input: RosterImportRequest, authToken?: string | null) {
+    return request<RosterApplyResponse>(
+      '/integrations/roster/apply',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  pushXapi(input: XapiPushRequest, authToken?: string | null) {
+    return request<{ created: number; queued: number; statements: number }>(
+      '/integrations/xapi/push',
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
+  listIntegrationDeliveries(authToken?: string | null, endpointId?: string) {
+    const suffix = endpointId ? `?endpointId=${encodeURIComponent(endpointId)}` : '';
+    return request<IntegrationDeliveryLogListResponse>(
+      `/integrations/deliveries${suffix}`,
+      {},
+      authToken,
+    );
+  },
+
+  archiveByos(endpointId: string, input: ByosArchiveRequest, authToken?: string | null) {
+    return request<ByosArchiveResponse>(
+      `/integrations/endpoints/${endpointId}/archive`,
+      { method: 'POST', body: JSON.stringify(input) },
+      authToken,
+    );
+  },
+
   /** 家長：孩子自主學習與複習正向摘要 */
   getParentLearningBlocksDigest(studentId: string, authToken?: string | null) {
     return request<ParentLearningBlocksDigest>(
@@ -2346,6 +2433,34 @@ export const apiClient = {
 };
 
 
+
+
+export async function downloadIntegrationFile(
+  path: string,
+  authToken?: string | null,
+): Promise<{ blob: Blob; filename: string }> {
+  const token = authToken ?? getToken();
+  const response = await fetch(`/api/v1${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const message =
+      payload && typeof payload === 'object' && 'error' in payload
+        ? (payload as { error?: { message?: string } }).error?.message
+        : null;
+    throw new ApiRequestError(
+      response.status,
+      'DOWNLOAD_FAILED',
+      message ?? `下載失敗（${response.status}）`,
+      'unknown',
+    );
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  return { blob, filename: match?.[1] ?? 'download.bin' };
+}
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message;

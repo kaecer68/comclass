@@ -12,6 +12,7 @@ import {
   startMediaWorker,
 } from './queue.js';
 import { startVideoIngestWorker } from './video-ingest.js';
+import { startIntegrationsWorker } from './integrations.js';
 import { createS3DeletionStore, startVideoDeletionWorker } from './video-deletion.js';
 
 const env = parseEnv(process.env);
@@ -23,6 +24,14 @@ const hub = hubPool
   ? await startHubWorker({ hubDb: hubPool, env: process.env })
   : null;
 
+const integrations = await startIntegrationsWorker({
+  db,
+  redisUrl: env.REDIS_URL,
+  allowedHosts: (env.INTEGRATION_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean),
+});
 const media = await startMediaWorker({ db });
 const importer = await startImportWorker({ db });
 const impact = await startImpactWorker({ db });
@@ -71,6 +80,7 @@ async function shutdown(signal: string) {
   const errors: unknown[] = [];
   await Promise.all([
     media.close().catch((error) => errors.push(error)),
+    integrations.close().catch((error) => errors.push(error)),
     importer.worker.close().catch((error) => errors.push(error)),
     impact.worker.close().catch((error) => errors.push(error)),
     Promise.resolve(artifacts.close()).catch((error) => errors.push(error)),

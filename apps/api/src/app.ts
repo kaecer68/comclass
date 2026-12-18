@@ -39,6 +39,7 @@ import { registerArtifactRoutes } from './modules/artifacts/routes.js';
 import { registerCommunityRoutes } from './modules/community/routes.js';
 import { registerAssignmentRoutes } from './modules/assignments/routes.js';
 import { registerLearningBlocksRoutes } from './modules/learning-blocks/routes.js';
+import { registerIntegrationRoutes } from './modules/integrations/routes.js';
 import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
@@ -72,6 +73,18 @@ export interface ApiDeps {
   enqueueLearningBlockPhoto?: (input: { orgId: string; scope: 'self-directed' | 'error-notebook'; recordId: string }) => Promise<void>;
   enqueueSelfDirectedExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
   enqueueErrorPrintExport?: (input: { orgId: string; exportId: string }) => Promise<void>;
+  enqueueXapiDelivery?: (input: {
+    orgId: string;
+    endpointId: string;
+    deliveryId: string;
+    statement: import('@comclass/contracts').XapiStatement;
+  }) => Promise<void>;
+  integrationFetch?: typeof fetch;
+  integrationAllowedHosts?: string[];
+  integrationAllowPrivateHosts?: boolean;
+  integrationByosAdapterFactory?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['byosAdapterFactory'];
+  byosAdapterFactory?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['byosAdapterFactory'];
+  purgeIntegrationTemp?: import('./modules/integrations/routes.js').IntegrationRoutesDeps['purgeIntegrationTemp'];
   publishCommunityEvent?: (groupId: string, event: import('@comclass/contracts').CommunityServerMessage) => Promise<void>;
   logger?: boolean;
 }
@@ -150,6 +163,17 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     enqueueLearningBlockPhoto: deps.enqueueLearningBlockPhoto,
     enqueueSelfDirectedExport: deps.enqueueSelfDirectedExport,
     enqueueErrorPrintExport: deps.enqueueErrorPrintExport,
+  });
+  registerIntegrationRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    oidc: deps.oidc,
+    enqueueXapiDelivery: deps.enqueueXapiDelivery,
+    fetchImpl: deps.integrationFetch,
+    byosAdapterFactory: deps.integrationByosAdapterFactory ?? deps.byosAdapterFactory,
+    allowedHosts: deps.integrationAllowedHosts,
+    allowPrivateHosts: deps.integrationAllowPrivateHosts,
+    purgeIntegrationTemp: deps.purgeIntegrationTemp,
   });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）

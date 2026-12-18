@@ -1,5 +1,6 @@
 import { createDb } from '@comclass/db';
 import { parseEnv } from '@comclass/contracts';
+import { createIntegrationTempPurger } from './modules/integrations/purge.js';
 import { buildApiApp } from './app.js';
 import { createMediaService } from './modules/media/service.js';
 import { createS3VideoStore } from './modules/video/storage.js';
@@ -17,6 +18,7 @@ const ARTIFACTS_QUEUE = 'comclass-artifacts';
 const COMMUNITY_QUEUE = 'comclass-community';
 const ASSIGNMENTS_QUEUE = 'comclass-assignments';
 const LEARNING_BLOCKS_QUEUE = 'comclass-learning-blocks';
+const INTEGRATIONS_QUEUE = 'comclass-integrations';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -66,6 +68,14 @@ const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS
 const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS_URL } });
 const assignmentsQueue = new Queue(ASSIGNMENTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const learningBlocksQueue = new Queue(LEARNING_BLOCKS_QUEUE, { connection: { url: env.REDIS_URL } });
+const integrationsQueue = new Queue(INTEGRATIONS_QUEUE, { connection: { url: env.REDIS_URL } });
+const integrationTempPurger = createIntegrationTempPurger({
+  endpoint: env.S3_ENDPOINT,
+  region: env.S3_REGION,
+  bucket: env.S3_BUCKET,
+  accessKeyId: env.S3_ACCESS_KEY_ID,
+  secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+});
 const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
@@ -137,6 +147,26 @@ const app = buildApiApp({
       { removeOnComplete: true, jobId: `learning-block-print-${exportId}` },
     );
   },
+  enqueueXapiDelivery: async ({ orgId, endpointId, deliveryId, statement }) => {
+    await integrationsQueue.add(
+      'xapi-delivery',
+      { action: 'xapi-delivery', orgId, endpointId, deliveryId, statement },
+      {
+        removeOnComplete: true,
+        jobId: `xapi-delivery-${deliveryId}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 1000 },
+      },
+    );
+  },
+  integrationAllowedHosts: (env.INTEGRATION_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean),
+  purgeIntegrationTemp: async (input) => {
+    if (!input.tempKey) return;
+    await integrationTempPurger.purge(input.tempKey);
+  },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
   },
@@ -164,6 +194,7 @@ async function shutdown(signal: string) {
   await communityQueue.close();
   await assignmentsQueue.close();
   await learningBlocksQueue.close();
+  await integrationsQueue.close();
   await communityPublisher.quit();
   await pool.end();
   process.exit(0);
