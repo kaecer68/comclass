@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useToast } from '@comclass/ui';
 import type { SessionListItem, TodayScheduleItem } from '@comclass/contracts';
 import { apiClient, getErrorMessage, getToken } from '../../lib/api-client.js';
@@ -195,6 +195,21 @@ export function TeacherDashboardPage() {
             to="/teacher/courses"
           />
         </section>
+
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-title font-bold text-text-primary">班聯網 Learn Hub</p>
+            <p className="mt-1 text-body text-text-secondary">
+              探索全台免費教案，或把現有影片與簡報變成互動課；校內教案管理仍可在「內容生態與備課市集」使用。
+            </p>
+          </div>
+          <Link
+            to="/hub"
+            className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+          >
+            前往班聯網 Learn Hub 探索或分享教案
+          </Link>
+        </Card>
 
         <section className="grid gap-4 lg:grid-cols-[65fr_35fr]">
           <ScheduleWall role="teacher" onEnterSession={(item) => void enterTodaySession(item)} />

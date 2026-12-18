@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test.describe('M3.5 role portals', () => {
   test('landing page renders role entries and a prominent anonymous join CTA', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '智慧互動教室與線上學習平台' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'One World, One Classroom' })).toBeVisible();
     await expect(page.getByRole('link', { name: '教師登入' })).toBeVisible();
     await expect(page.getByRole('link', { name: '學生登入' })).toBeVisible();
     await expect(page.getByRole('link', { name: '家長登入' })).toBeVisible();
@@ -50,6 +50,6 @@ test.describe('M3.5 role portals', () => {
     await page.goto('/lessons/new');
     // 相容轉導已移除：未知路由回到首頁（首頁未登入時顯示角色入口）
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: '智慧互動教室與線上學習平台' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'One World, One Classroom' })).toBeVisible();
   });
 });

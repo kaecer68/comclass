@@ -134,7 +134,7 @@ describe('role-gated workspace', () => {
     expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeInTheDocument();
     // R1 首頁主標（E2E 錨點）
     expect(
-      screen.getByRole('heading', { name: '智慧互動教室與線上學習平台' }),
+      screen.getByRole('heading', { name: 'One World, One Classroom' }),
     ).toBeInTheDocument();
   });
 
