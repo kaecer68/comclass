@@ -362,8 +362,7 @@ describe('M9A-1 台灣現場四合一互通底座 API', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const csvLines = csv.trim().split(/\r?\n/);
     expect(csvLines).toHaveLength(2);
-    expect(csvLines[1]).toContain('25');
-    expect(csvLines[1]).not.toContain('13');
+    expect(csvLines[1]!.split(',').slice(2)).toEqual(['25', '25']);
     expect(csv).not.toContain('未發布作業');
     expect(neutralizeCsvFormula('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
     expect(neutralizeCsvFormula('+1')).toBe("'+1");

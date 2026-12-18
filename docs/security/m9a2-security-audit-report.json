@@ -1,0 +1,121 @@
+{
+  "test": "m9a2-security-audit",
+  "startedAt": "2026-12-18T14:53:45.951850+00:00",
+  "environment": {
+    "databaseHost": "127.0.0.1:5432/comclass_test"
+  },
+  "checks": {
+    "rls": {
+      "totalTables": 74,
+      "forcedRlsTables": 71,
+      "forcedRlsTableNames": [
+        "ai_artifact_exports",
+        "ai_artifacts",
+        "ai_audit_events",
+        "ai_byok_keys",
+        "assignment_distributions",
+        "assignment_group_members",
+        "assignment_groups",
+        "assignment_reminders",
+        "assignments",
+        "audit_logs",
+        "community_attachments",
+        "community_group_members",
+        "community_group_user_prefs",
+        "community_groups",
+        "community_messages",
+        "community_pins",
+        "course_enrollments",
+        "course_schedules",
+        "courses",
+        "error_notebook_entries",
+        "error_notebook_print_exports",
+        "error_review_logs",
+        "grade_audit_logs",
+        "grade_entries",
+        "impact_attestations",
+        "integration_delivery_logs",
+        "integration_endpoints",
+        "lesson_import_jobs",
+        "lessons",
+        "lti_grade_sync_logs",
+        "lti_login_states",
+        "lti_platforms",
+        "lti_resource_links",
+        "lti_tool_keys",
+        "media_assets",
+        "module_flags",
+        "parent_student_links",
+        "peer_review_assignments",
+        "peer_reviews",
+        "quiz_submissions",
+        "rubric_templates",
+        "school_calendar_events",
+        "self_assessment_attempts",
+        "self_assessment_questions",
+        "self_assessments",
+        "self_directed_exports",
+        "self_directed_logs",
+        "self_directed_plan_revisions",
+        "self_directed_plans",
+        "session_attendance",
+        "session_attendance_intervals",
+        "session_bridge_invites",
+        "session_class_groups",
+        "session_events",
+        "session_groups",
+        "session_metrics",
+        "session_participants",
+        "session_remote_invites",
+        "session_teacher_whispers",
+        "session_waiting_room",
+        "sessions",
+        "submission_versions",
+        "submissions",
+        "user_course_visual_prefs",
+        "users",
+        "video_captions",
+        "video_consents",
+        "video_deletion_assets",
+        "video_makeup_assignments",
+        "video_recordings",
+        "whiteboard_documents"
+      ],
+      "exceptions": [
+        {
+          "table": "ai_task_registry",
+          "rowSecurity": false,
+          "forceRowSecurity": false,
+          "reason": "AI 任務模型與政策全域註冊表，無租戶個資"
+        },
+        {
+          "table": "curriculum_standards",
+          "rowSecurity": false,
+          "forceRowSecurity": false,
+          "reason": "108 課綱代碼全域參考表，無租戶個資或業務資料"
+        },
+        {
+          "table": "organizations",
+          "rowSecurity": false,
+          "forceRowSecurity": false,
+          "reason": "全域機構登錄表；租戶資料隔離由各業務表 org_id + RLS 與 SECURITY DEFINER lookup 強制"
+        }
+      ],
+      "unexpectedMissing": [],
+      "passed": true
+    },
+    "m9a2LtiTables": {
+      "tables": {
+        "lti_platforms": true,
+        "lti_tool_keys": true,
+        "lti_login_states": true,
+        "lti_resource_links": true,
+        "lti_grade_sync_logs": true
+      },
+      "allForcedRls": true,
+      "passed": true
+    }
+  },
+  "passed": true,
+  "finishedAt": "2026-12-18T14:53:45.951881+00:00"
+}

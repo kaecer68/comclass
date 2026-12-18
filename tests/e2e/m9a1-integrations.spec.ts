@@ -89,7 +89,7 @@ test('M9A-1 學校外部系統整合：OIDC 狀態、名冊預覽套用、xAPI �
   await expect(page.getByText('E2E LRS').first()).toBeVisible();
 
   await page.getByRole('tab', { name: '校本儲存歸檔（BYOS）' }).click();
-  await expect(page.getByText(/Google Drive／OneDrive 將於下一切片/)).toBeVisible();
+  await expect(page.getByText(/Google Drive（限 drive.file/)).toBeVisible();
   await page.getByLabel('端點名稱').fill('E2E NAS');
   await page.getByLabel('S3 Endpoint URL').fill('http://nas.local:9000');
   await page.getByLabel('Bucket').fill('archive');
