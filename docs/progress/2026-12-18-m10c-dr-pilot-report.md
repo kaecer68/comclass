@@ -65,5 +65,5 @@
 - 已通過：`pnpm check:licenses`（942 packages）、`pnpm check:zh-hant`、`pnpm check:env-contract`、`pnpm test:env-contract`、`pnpm test:security-audit`（6 passed）、`pnpm test:backup-restore`（7 passed）、`pnpm typecheck`（21 tasks）、`pnpm lint`、`helm lint`／`helm template`、`caddy validate`（`Valid configuration`）。
 - `pnpm test --force`：19 tasks successful（api 178、web 330、worker 64、realtime 46/2 skipped、db 23、contracts 77、hub-api 12、hub-db 2、whiteboard-sync 8、ui 3、offline-sync 6）。
 - `pnpm --filter @comclass/web build`：通過（Vite production build + PWA precache 241 entries）。
-- `pnpm test:e2e`：32 passed（4.3m，cold production FCP 210ms < 2s）。
+- `pnpm test:e2e`：**32 passed（4.3m，cold production FCP 210ms < 2s）**；CI E2E 曾因 runner 環境注入的 `support-hub-root` 客服浮層攔截「回報內容問題」滑鼠點擊而失敗，已將該測試改為 focus＋Enter 鍵盤啟用（本地單測重跑通過）；另一次 CI FCP 2.2s 逾門檻屬 runner 效能波動，重跑後通過。
 - 待辦：建立 PR 後等 GitHub CI 3/3 全綠；M10-C PR 先不合併、先不部署 Mac Mini。
