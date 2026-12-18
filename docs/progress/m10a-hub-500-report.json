@@ -1,0 +1,181 @@
+{
+  "test": "m10-hub-public-500",
+  "startedAt": "2026-12-18T07:54:17.736Z",
+  "environment": {
+    "hubBaseUrl": "http://127.0.0.1:18080",
+    "nodeVersion": "v22.22.2",
+    "databaseHost": "127.0.0.1:55432/comclass_hub_test",
+    "postgresVersion": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+    "dataset": {
+      "resources": 204,
+      "versions": 204,
+      "checkpoints": 205,
+      "sampledResourceIds": 100,
+      "gradeBands": [
+        "國中",
+        "國小",
+        "國小高年級"
+      ],
+      "subjects": [
+        "社會",
+        "語文",
+        "數學",
+        "自然科學"
+      ]
+    }
+  },
+  "thresholds": {
+    "virtualUsers": 500,
+    "durationMs": 15000,
+    "p95BudgetMs": 300,
+    "errorRateBudget": 0.001,
+    "server5xxBudget": 0
+  },
+  "load": {
+    "virtualUsers": 500,
+    "durationMs": 15144.9,
+    "warmupMs": 2000,
+    "warmupUsers": 100,
+    "rampUpMs": 2000,
+    "totalRequests": 51601,
+    "throughputRps": 3407.15,
+    "statusDistribution": {
+      "200": 51601
+    },
+    "errorCount": 0,
+    "errorRate": 0,
+    "server5xx": 0,
+    "validationFailures": 0,
+    "sampleErrors": [],
+    "latency": {
+      "count": 51601,
+      "p50Ms": 144.38,
+      "p95Ms": 154.39,
+      "p99Ms": 165.74,
+      "maxMs": 192.81,
+      "meanMs": 145.3
+    },
+    "byRoute": {
+      "explore": {
+        "count": 15515,
+        "p50Ms": 144.59,
+        "p95Ms": 154.63,
+        "p99Ms": 165.64,
+        "maxMs": 192.57,
+        "meanMs": 145.49
+      },
+      "filter": {
+        "count": 15469,
+        "p50Ms": 144.13,
+        "p95Ms": 154.21,
+        "p99Ms": 165.75,
+        "maxMs": 191.75,
+        "meanMs": 145.08
+      },
+      "search": {
+        "count": 10305,
+        "p50Ms": 144.61,
+        "p95Ms": 154.47,
+        "p99Ms": 164.99,
+        "maxMs": 192.81,
+        "meanMs": 145.53
+      },
+      "detail": {
+        "count": 10312,
+        "p50Ms": 144.2,
+        "p95Ms": 154.2,
+        "p99Ms": 175.73,
+        "maxMs": 191.71,
+        "meanMs": 145.12
+      }
+    }
+  },
+  "pool": {
+    "maxConnections": 100,
+    "monitorSamples": 68,
+    "peakConnections": 11,
+    "peakActiveConnections": 6,
+    "observedPeakConnections": 11,
+    "observedPeakActiveConnections": 6
+  },
+  "queryPlans": {
+    "searchDefault": {
+      "label": "searchDefault",
+      "forcedSeqscanOff": false,
+      "executionTimeMs": 0.538,
+      "nodeTypes": [
+        "Limit",
+        "Sort",
+        "Hash Join",
+        "Seq Scan",
+        "Hash"
+      ],
+      "indexNames": [],
+      "usesGinIndex": false,
+      "rows": 20
+    },
+    "searchForcedIndex": {
+      "label": "searchForcedIndex",
+      "forcedSeqscanOff": true,
+      "executionTimeMs": 262.012,
+      "nodeTypes": [
+        "Limit",
+        "Sort",
+        "Hash Join",
+        "Seq Scan",
+        "Hash",
+        "Index Scan"
+      ],
+      "indexNames": [
+        "hub_content_versions_pkey"
+      ],
+      "usesGinIndex": false,
+      "rows": 20
+    },
+    "searchTsvOnly": {
+      "label": "searchTsvOnly",
+      "forcedSeqscanOff": false,
+      "executionTimeMs": 0.026,
+      "nodeTypes": [
+        "Limit",
+        "Seq Scan"
+      ],
+      "indexNames": [],
+      "usesGinIndex": false,
+      "rows": 20
+    },
+    "searchTsvOnlyForcedIndex": {
+      "label": "searchTsvOnlyForcedIndex",
+      "forcedSeqscanOff": true,
+      "executionTimeMs": 0.113,
+      "nodeTypes": [
+        "Limit",
+        "Bitmap Heap Scan",
+        "Bitmap Index Scan"
+      ],
+      "indexNames": [
+        "hub_resources_search_tsv_gin_idx"
+      ],
+      "usesGinIndex": true,
+      "rows": 20
+    },
+    "exploreDefault": {
+      "label": "exploreDefault",
+      "forcedSeqscanOff": false,
+      "executionTimeMs": 0.267,
+      "nodeTypes": [
+        "Limit",
+        "Sort",
+        "Hash Join",
+        "Seq Scan",
+        "Hash"
+      ],
+      "indexNames": [],
+      "usesGinIndex": false,
+      "rows": 20
+    }
+  },
+  "passed": true,
+  "durationMs": 20129.4,
+  "finishedAt": "2026-12-18T07:54:37.866Z"
+}

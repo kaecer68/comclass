@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { Queue } from 'bullmq';
 import { buildHubApiApp } from './app.js';
 import { readHubEnv } from './env.js';
+import { buildHubListenOptions } from './listen-options.js';
 import { createMemoryHubMediaStore, createS3HubMediaStore } from './media-store.js';
 
 const env = readHubEnv(process.env);
@@ -48,4 +49,4 @@ async function shutdown(signal: string) {
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
-await app.listen({ port: env.PORT, host: '0.0.0.0' });
+await app.listen(buildHubListenOptions(env.PORT));

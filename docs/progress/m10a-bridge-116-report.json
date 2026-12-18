@@ -1,0 +1,167 @@
+{
+  "test": "m10-bridge-116",
+  "startedAt": "2026-12-18T07:58:17.911Z",
+  "environment": {
+    "apiBaseUrl": "http://127.0.0.1:18080",
+    "wsBaseUrl": "ws://127.0.0.1:18080",
+    "realtimeReplicas": 2,
+    "realtimeHealthUrls": [
+      "http://127.0.0.1:3201",
+      "http://127.0.0.1:3202"
+    ],
+    "realtimeWsUrls": [
+      "ws://127.0.0.1:3201",
+      "ws://127.0.0.1:3202"
+    ],
+    "nodeVersion": "v22.22.2",
+    "databaseHost": "127.0.0.1:55432/comclass_test",
+    "postgresVersion": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit"
+  },
+  "topology": {
+    "orgs": 3,
+    "teachers": 3,
+    "projectors": 3,
+    "students": 90,
+    "observers": 15,
+    "fieldCollectors": 5,
+    "totalEndpoints": 116,
+    "replicaProbe": [
+      {
+        "url": "ws://127.0.0.1:3201",
+        "ok": true
+      },
+      {
+        "url": "ws://127.0.0.1:3202",
+        "ok": true
+      }
+    ],
+    "replicaProbePassed": true,
+    "connectedEndpoints": 116,
+    "connectFailures": []
+  },
+  "invariants": {
+    "gotoBlock": {
+      "rounds": 6,
+      "endpointsPerRound": 116,
+      "totalDeliveries": 696,
+      "lost": 0,
+      "budgetMs": 300,
+      "count": 696,
+      "p50Ms": 33.37,
+      "p95Ms": 44,
+      "p99Ms": 45.53,
+      "maxMs": 45.69,
+      "passed": true
+    },
+    "reconnect": {
+      "selectedStudents": 27,
+      "dropRatio": 0.3,
+      "offlineDurationMs": 15002.5,
+      "reconnectSuccessCount": 27,
+      "reconnectSuccessRate": 1,
+      "reconnectLatency": {
+        "count": 27,
+        "p50Ms": 55.82,
+        "p95Ms": 84.89,
+        "p99Ms": 87.4,
+        "maxMs": 87.4
+      },
+      "submissionsSent": 27,
+      "submissionsDedupAcked": 27,
+      "expectedSubmissionCount": 27,
+      "observedSubmissionCount": 27,
+      "uniqueSubmissionParticipants": 27,
+      "duplicateCount": 0,
+      "lostSubmissions": 0,
+      "unexpectedCloses": 0,
+      "stillOpen": 116,
+      "serviceHealth": [
+        {
+          "url": "http://127.0.0.1:3201",
+          "status": 200,
+          "ok": true
+        },
+        {
+          "url": "http://127.0.0.1:3202",
+          "status": 200,
+          "ok": true
+        }
+      ],
+      "crashes": 0,
+      "passed": true
+    },
+    "privacy": {
+      "handoff": {
+        "handoffAckOk": true,
+        "broadcastToAll": true,
+        "originLeadBlockedAfterHandoff": true,
+        "crossSchoolLeadCanAdvance": true,
+        "reclaimAckOk": true,
+        "reclaimBroadcastToAll": true,
+        "originLeadCanAdvanceAfterReclaim": true,
+        "crossSchoolLeadBlockedAfterReclaim": true
+      },
+      "whisper": {
+        "ackOk": true,
+        "visibleToTeachers": true,
+        "hiddenFromProjectorAndObserver": true
+      },
+      "anonymousToggle": {
+        "onAckOk": true,
+        "onSeenByAllProjectorAndObserver": true,
+        "offAckOk": true,
+        "offSeenByAllProjectorAndObserver": true
+      },
+      "handRaise": {
+        "ackOk": true,
+        "visibleToTeacher": true,
+        "hiddenFromProjectorAndObserver": true
+      },
+      "projectorAndObserver": {
+        "clients": 18,
+        "snapshotsScanned": 810,
+        "violations": [],
+        "violationCount": 0,
+        "allParticipantsAnonAliasOnly": true,
+        "noWhispers": true,
+        "noSubmissions": true
+      },
+      "passed": true
+    },
+    "whiteboard": {
+      "clients": 15,
+      "rounds": 5,
+      "samples": 75,
+      "timeouts": 0,
+      "elementsExpectedPerClient": 15,
+      "finalElementCounts": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "elementsLost": 0,
+      "budgetMs": 150,
+      "count": 75,
+      "p50Ms": 57.93,
+      "p95Ms": 61.06,
+      "p99Ms": 61.31,
+      "maxMs": 61.31,
+      "passed": true
+    }
+  },
+  "passed": true,
+  "durationMs": 19692.3,
+  "finishedAt": "2026-12-18T07:58:37.604Z"
+}
