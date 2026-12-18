@@ -85,7 +85,8 @@
 	}
 }
 
-{$HUB_DOMAIN:learn.localhost} {
+# 明確使用 http:// 前綴，避免 Caddy 在 Cloudflare Tunnel（僅打 :80）情境嘗試 Automatic HTTPS / ACME。
+http://{$HUB_DOMAIN:learn.localhost} {
 	encode zstd gzip
 	handle /hub-api/* {
 		reverse_proxy hub-api:3005
