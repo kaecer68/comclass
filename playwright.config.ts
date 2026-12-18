@@ -25,6 +25,7 @@ const backendEnv = {
   REALTIME_PORT: '3002',
   HUB_API_URL: 'http://127.0.0.1:3005',
   HUB_BRIDGE_HMAC_SECRET: hubBridgeSecret,
+  BYOK_MASTER_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
 };
 
 const hubBackendEnv = {
@@ -33,6 +34,7 @@ const hubBackendEnv = {
   HUB_DATABASE_URL: hubDatabaseUrl,
   HUB_JWT_SECRET: hubJwtSecret,
   HUB_BRIDGE_HMAC_SECRET: hubBridgeSecret,
+  BYOK_MASTER_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
   HUB_S3_BUCKET: 'comclass-hub',
 };
 

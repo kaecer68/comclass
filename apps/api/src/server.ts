@@ -17,6 +17,7 @@ const ARTIFACTS_QUEUE = 'comclass-artifacts';
 const COMMUNITY_QUEUE = 'comclass-community';
 const ASSIGNMENTS_QUEUE = 'comclass-assignments';
 const LEARNING_BLOCKS_QUEUE = 'comclass-learning-blocks';
+const INTEGRATIONS_QUEUE = 'comclass-integrations';
 
 const env = parseEnv(process.env);
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -66,6 +67,7 @@ const artifactsQueue = new Queue(ARTIFACTS_QUEUE, { connection: { url: env.REDIS
 const communityQueue = new Queue(COMMUNITY_QUEUE, { connection: { url: env.REDIS_URL } });
 const assignmentsQueue = new Queue(ASSIGNMENTS_QUEUE, { connection: { url: env.REDIS_URL } });
 const learningBlocksQueue = new Queue(LEARNING_BLOCKS_QUEUE, { connection: { url: env.REDIS_URL } });
+const integrationsQueue = new Queue(INTEGRATIONS_QUEUE, { connection: { url: env.REDIS_URL } });
 const communityPublisher = new Redis(env.REDIS_URL);
 const llm = createLlmClient({
   baseUrl: env.AI_BASE_URL,
@@ -137,6 +139,18 @@ const app = buildApiApp({
       { removeOnComplete: true, jobId: `learning-block-print-${exportId}` },
     );
   },
+  enqueueXapiDelivery: async ({ orgId, endpointId, deliveryId, statement }) => {
+    await integrationsQueue.add(
+      'xapi-delivery',
+      { action: 'xapi-delivery', orgId, endpointId, deliveryId, statement },
+      {
+        removeOnComplete: true,
+        jobId: `xapi-delivery-${deliveryId}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 1000 },
+      },
+    );
+  },
   publishCommunityEvent: async (groupId, event) => {
     await communityPublisher.publish(`comclass:community:${groupId}`, JSON.stringify(event));
   },
@@ -164,6 +178,7 @@ async function shutdown(signal: string) {
   await communityQueue.close();
   await assignmentsQueue.close();
   await learningBlocksQueue.close();
+  await integrationsQueue.close();
   await communityPublisher.quit();
   await pool.end();
   process.exit(0);

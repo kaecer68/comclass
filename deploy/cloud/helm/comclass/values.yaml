@@ -110,5 +110,10 @@ env:
   OIDC_DEX_CLIENT_ID: comclass
   OIDC_DEX_CLIENT_SECRET: ""
   OIDC_DEX_ISSUER: http://127.0.0.1:5556/dex
+  OIDC_EDUCLOUD_CLIENT_ID: ""
+  OIDC_EDUCLOUD_CLIENT_SECRET: ""
+  OIDC_EDUCLOUD_ISSUER: https://oidc.tanet.edu.tw
+  OIDC_EDUCLOUD_SCOPES: openid profile email eduinfo classinfo rolecheck
+  OIDC_CLAIMS_MAPPING_JSON: ""
 
 existingSecret: comclass-secrets

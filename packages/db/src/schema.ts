@@ -1679,3 +1679,66 @@ export const sessionTeacherWhispers = pgTable(
     ),
   ],
 );
+
+
+export const integrationEndpoints = pgTable(
+  'integration_endpoints',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    kind: text('kind')
+      .$type<'xapi_lrs' | 'byos_s3' | 'byos_webdav'>()
+      .notNull(),
+    name: text('name').notNull(),
+    configJson: jsonb('config_json').$type<Record<string, unknown>>().notNull().default({}),
+    credentialsEnc: text('credentials_enc'),
+    enabled: boolean('enabled').notNull().default(true),
+    purgeAfterArchive: boolean('purge_after_archive').notNull().default(false),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('integration_endpoints_org_kind_idx').on(table.orgId, table.kind, table.createdAt),
+  ],
+);
+
+export const integrationDeliveryLogs = pgTable(
+  'integration_delivery_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    endpointId: uuid('endpoint_id')
+      .notNull()
+      .references(() => integrationEndpoints.id, { onDelete: 'cascade' }),
+    deliveryKind: text('delivery_kind').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    status: text('status')
+      .$type<'pending' | 'delivered' | 'failed' | 'purged'>()
+      .notNull()
+      .default('pending'),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    payloadSha256: text('payload_sha256'),
+    remoteKey: text('remote_key'),
+    purgedAt: timestamp('purged_at', { withTimezone: true }),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('integration_delivery_logs_org_kind_idem_uq').on(
+      table.orgId,
+      table.deliveryKind,
+      table.idempotencyKey,
+    ),
+    index('integration_delivery_logs_org_endpoint_idx').on(
+      table.orgId,
+      table.endpointId,
+      table.createdAt,
+    ),
+    index('integration_delivery_logs_status_idx').on(table.orgId, table.status, table.createdAt),
+  ],
+);

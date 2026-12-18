@@ -160,3 +160,28 @@ export async function revokeKey(
   }
   return rows[0]!;
 }
+
+/** M9A-1：整合端點憑證沿用 BYOK AES-256-GCM 信封格式（JSON 字串）。 */
+export function sealSecretString(plaintext: string): string {
+  const masterKey = requireMasterKey();
+  return JSON.stringify(seal(masterKey, plaintext));
+}
+
+export function unsealSecretString(sealed: string): string {
+  const masterKey = requireMasterKey();
+  let parsed: SealedKey;
+  try {
+    parsed = JSON.parse(sealed) as SealedKey;
+  } catch {
+    throw new AppError('INTERNAL_ERROR', '整合端點憑證格式錯誤', 500);
+  }
+  if (
+    !parsed ||
+    typeof parsed.ciphertext !== 'string' ||
+    typeof parsed.nonce !== 'string' ||
+    typeof parsed.tag !== 'string'
+  ) {
+    throw new AppError('INTERNAL_ERROR', '整合端點憑證格式錯誤', 500);
+  }
+  return unsealKey(masterKey, parsed);
+}

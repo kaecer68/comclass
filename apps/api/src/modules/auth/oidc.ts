@@ -12,7 +12,17 @@ const FETCH_TIMEOUT_MS = 5_000;
 const STATE_TTL = '10m';
 export const OIDC_STATE_COOKIE = 'comclass_oidc_state';
 
-export type OidcProviderId = 'google' | 'microsoft' | 'generic' | 'dex';
+export type OidcProviderId = 'google' | 'microsoft' | 'generic' | 'dex' | 'educloud';
+
+export interface OidcClaimMapping {
+  subject: string;
+  email: string;
+  name: string;
+  emailVerified: string;
+  schoolId?: string;
+  titles?: string;
+  classInfo?: string;
+}
 
 export interface OidcProvider {
   id: OidcProviderId;
@@ -22,7 +32,17 @@ export interface OidcProvider {
   clientSecret: string;
   scopes: string;
   redirectUri: string;
+  claimMapping?: OidcClaimMapping;
 }
+
+export const OIDC_CLAIM_MAPPING_TEMPLATES: Record<string, OidcClaimMapping> = {
+  educloud: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified', schoolId: 'eduinfo.schoolid', titles: 'eduinfo.titles', classInfo: 'classinfo' },
+  county_openid: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified', schoolId: 'schoolid', titles: 'roles', classInfo: 'classinfo' },
+  google: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified' },
+  microsoft: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified' },
+  generic: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified' },
+  dex: { subject: 'sub', email: 'email', name: 'name', emailVerified: 'email_verified' },
+};
 
 export interface OidcRuntime {
   providers: Map<OidcProviderId, OidcProvider>;
@@ -32,6 +52,7 @@ export interface OidcRuntime {
   defaultRole: 'teacher' | 'student';
   jwtSecret: string;
   fetchImpl: typeof fetch;
+  claimMappingOverride?: Partial<OidcClaimMapping> | null;
 }
 
 interface DiscoveryDocument {
@@ -55,6 +76,12 @@ export interface OidcIdentity {
   email: string;
   emailVerified: true;
   name: string | null;
+  schoolId: string | null;
+  titles: string[];
+  classInfo: unknown;
+  mappedRole: 'teacher' | 'student' | null;
+  providerId: OidcProviderId;
+  claimMapping: OidcClaimMapping;
 }
 
 export interface TokenResponse {
@@ -86,6 +113,7 @@ function parseProviderList(env: Env): OidcProvider[] {
     scopes: string,
   ) => {
     if (!issuer || !clientId || !clientSecret) return;
+    const template = OIDC_CLAIM_MAPPING_TEMPLATES[id] ?? OIDC_CLAIM_MAPPING_TEMPLATES.generic!;
     providers.push({
       id,
       label,
@@ -94,6 +122,7 @@ function parseProviderList(env: Env): OidcProvider[] {
       clientSecret,
       scopes,
       redirectUri: `${redirectBaseUrl}/api/v1/auth/oidc/${id}/callback`,
+      claimMapping: { ...template },
     });
   };
 
@@ -129,8 +158,35 @@ function parseProviderList(env: Env): OidcProvider[] {
     env.OIDC_DEX_CLIENT_SECRET,
     'openid email profile',
   );
+  add(
+    'educloud',
+    '教育部教育雲',
+    env.OIDC_EDUCLOUD_ISSUER ?? 'https://oidc.tanet.edu.tw',
+    env.OIDC_EDUCLOUD_CLIENT_ID,
+    env.OIDC_EDUCLOUD_CLIENT_SECRET,
+    env.OIDC_EDUCLOUD_SCOPES ?? 'openid profile email eduinfo classinfo rolecheck',
+  );
 
   return providers;
+}
+
+function parseClaimMappingOverride(raw: string | undefined): Partial<OidcClaimMapping> | null {
+  if (!raw || !raw.trim()) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('OIDC_CLAIMS_MAPPING_JSON 必須是合法 JSON');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('OIDC_CLAIMS_MAPPING_JSON 必須是物件');
+  }
+  const result: Partial<OidcClaimMapping> = {};
+  for (const key of ['subject', 'email', 'name', 'emailVerified', 'schoolId', 'titles', 'classInfo'] as const) {
+    const value = (parsed as Record<string, unknown>)[key];
+    if (typeof value === 'string' && value.trim()) result[key] = value.trim();
+  }
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 export function createOidcRuntime(
@@ -148,6 +204,16 @@ export function createOidcRuntime(
     throw new Error('OIDC_DEFAULT_ORG_SLUG 在啟用 OIDC provider 時不可為空');
   }
 
+  const claimMappingOverride = parseClaimMappingOverride(env.OIDC_CLAIMS_MAPPING_JSON);
+  if (claimMappingOverride) {
+    for (const provider of providers) {
+      const base =
+        provider.claimMapping ??
+        OIDC_CLAIM_MAPPING_TEMPLATES[provider.id] ??
+        OIDC_CLAIM_MAPPING_TEMPLATES.generic!;
+      provider.claimMapping = { ...base, ...claimMappingOverride };
+    }
+  }
   return {
     providers: new Map(providers.map((provider) => [provider.id, provider])),
     redirectBaseUrl: normalizeBaseUrl(
@@ -158,6 +224,7 @@ export function createOidcRuntime(
     defaultRole: env.OIDC_DEFAULT_ROLE ?? 'student',
     jwtSecret: env.JWT_SECRET,
     fetchImpl,
+    claimMappingOverride,
   };
 }
 
@@ -174,6 +241,109 @@ function assertSafeEndpoint(value: string): string {
   const url = assertSafeIssuer(value);
   if (url.hash) throw new AppError('INTERNAL_ERROR', 'OIDC endpoint 不可包含 fragment', 500);
   return url.toString();
+}
+
+
+function readClaimPath(source: unknown, path: string | undefined): unknown {
+  if (!path) return undefined;
+  let current: unknown = source;
+  for (const segment of path.split('.')) {
+    if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
+}
+
+function normalizeTitles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    if (typeof raw === 'string' && raw.trim()) return [raw.trim()];
+    return [];
+  }
+  return raw
+    .map((item) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object') {
+        const record = item as Record<string, unknown>;
+        const value = record.title ?? record.name ?? record.role ?? record.label;
+        return typeof value === 'string' ? value.trim() : '';
+      }
+      return '';
+    })
+    .filter(Boolean);
+}
+
+export function mapEduCloudTitlesToRole(titles: string[]): 'teacher' | 'student' | null {
+  const joined = titles.join(' ');
+  if (/教師|老師|主任|組長|校長|行政|職員|teacher|administrator|principal|staff/i.test(joined)) {
+    return 'teacher';
+  }
+  if (/學生|student|learner/i.test(joined)) return 'student';
+  return null;
+}
+
+function extractMappedIdentity(
+  payload: Record<string, unknown>,
+  provider: OidcProvider,
+): {
+  subject: string;
+  rawEmail: string;
+  name: string | null;
+  emailVerifiedClaim: unknown;
+  schoolId: string | null;
+  titles: string[];
+  classInfo: unknown;
+  mappedRole: 'teacher' | 'student' | null;
+} {
+  const mapping =
+    provider.claimMapping ??
+    OIDC_CLAIM_MAPPING_TEMPLATES[provider.id] ??
+    OIDC_CLAIM_MAPPING_TEMPLATES.generic!;
+  const subjectValue = readClaimPath(payload, mapping.subject) ?? payload.sub;
+  if (typeof subjectValue !== 'string' || subjectValue.length === 0) {
+    throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 subject', 401);
+  }
+  const emailValue =
+    readClaimPath(payload, mapping.email) ??
+    payload.email ??
+    payload.preferred_username;
+  const rawEmail = typeof emailValue === 'string' ? emailValue.trim() : '';
+  if (rawEmail.length === 0) {
+    throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 email', 401);
+  }
+  const nameValue = readClaimPath(payload, mapping.name) ?? payload.name;
+  const name =
+    typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : null;
+  const eduinfo =
+    payload.eduinfo && typeof payload.eduinfo === 'object' && !Array.isArray(payload.eduinfo)
+      ? (payload.eduinfo as Record<string, unknown>)
+      : null;
+  const schoolIdValue = readClaimPath(payload, mapping.schoolId) ?? eduinfo?.schoolid;
+  const schoolId =
+    typeof schoolIdValue === 'string' || typeof schoolIdValue === 'number'
+      ? String(schoolIdValue).trim()
+      : null;
+  if (schoolId && !/^\d{6}$/.test(schoolId)) {
+    throw new AppError('UNAUTHORIZED', '教育雲校代碼必須是 6 碼數字', 401);
+  }
+  const titles = normalizeTitles(readClaimPath(payload, mapping.titles) ?? eduinfo?.titles);
+  const classInfo =
+    readClaimPath(payload, mapping.classInfo) ??
+    payload.classinfo ??
+    eduinfo?.classinfo ??
+    null;
+  const mappedRole =
+    mapEduCloudTitlesToRole(titles) ??
+    (provider.id === 'educloud' || mapping.titles ? null : null);
+  return {
+    subject: subjectValue,
+    rawEmail,
+    name,
+    emailVerifiedClaim: readClaimPath(payload, mapping.emailVerified) ?? payload.email_verified,
+    schoolId,
+    titles,
+    classInfo,
+    mappedRole,
+  };
 }
 
 export class OidcService {
@@ -199,6 +369,26 @@ export class OidcService {
 
   listProviders(): Array<{ id: OidcProviderId; label: string }> {
     return [...this.runtime.providers.values()].map(({ id, label }) => ({ id, label }));
+  }
+
+  templateStatuses() {
+    const byId = this.runtime.providers;
+    return Object.entries(OIDC_CLAIM_MAPPING_TEMPLATES).map(([id, mapping]) => {
+      const provider = byId.get(id as OidcProviderId);
+      return {
+        id,
+        label:
+          provider?.label ??
+          ({ educloud: '教育部教育雲', county_openid: '縣市 OpenID', google: 'Google', microsoft: 'Microsoft', generic: '通用 OIDC', dex: 'Dex' } as Record<string, string>)[id] ??
+          id,
+        issuer:
+          provider?.issuer ??
+          (id === 'educloud' ? 'https://oidc.tanet.edu.tw' : id === 'google' ? 'https://accounts.google.com' : ''),
+        scopes: provider?.scopes ?? (id === 'educloud' ? 'openid profile email eduinfo classinfo rolecheck' : 'openid email profile'),
+        enabled: Boolean(provider),
+        claimMapping: mapping as unknown as Record<string, string>,
+      };
+    });
   }
 
   async discovery(provider: OidcProvider): Promise<DiscoveryDocument> {
@@ -316,18 +506,7 @@ export class OidcService {
     if (payload.nonce !== nonce) {
       throw new AppError('UNAUTHORIZED', 'OIDC nonce 不符', 401);
     }
-    if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
-      throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 subject', 401);
-    }
-    const rawEmail =
-      typeof payload.email === 'string'
-        ? payload.email
-        : typeof payload.preferred_username === 'string'
-          ? payload.preferred_username
-          : '';
-    if (rawEmail.length === 0) {
-      throw new AppError('UNAUTHORIZED', 'OIDC token 缺少 email', 401);
-    }
+    const mapped = extractMappedIdentity(payload as Record<string, unknown>, provider);
     const issuer = typeof payload.iss === 'string' ? payload.iss : '';
     const tenantId = typeof payload.tid === 'string' ? payload.tid : '';
     const microsoftIssuerValid =
@@ -336,22 +515,32 @@ export class OidcService {
         issuer,
       );
     const emailVerified =
-      payload.email_verified === true ||
-      payload.email_verified === 'true' ||
-      (microsoftIssuerValid && tenantId.length > 0);
+      mapped.emailVerifiedClaim === true ||
+      mapped.emailVerifiedClaim === 'true' ||
+      (microsoftIssuerValid && tenantId.length > 0) ||
+      (provider.id === 'educloud' && mapped.emailVerifiedClaim !== false && Boolean(mapped.schoolId));
     if (!emailVerified) {
       throw new AppError('FORBIDDEN', 'OIDC email 尚未驗證', 403);
     }
-    const email = rawEmail.trim().toLowerCase();
+    const email = mapped.rawEmail.toLowerCase();
     const domain = email.split('@')[1] ?? '';
     if (!this.runtime.allowedEmailDomains.includes(domain)) {
       throw new AppError('FORBIDDEN', '此 email 網域不在允許清單', 403);
     }
     return {
-      subject: payload.sub,
+      subject: mapped.subject,
       email,
       emailVerified: true,
-      name: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : null,
+      name: mapped.name,
+      schoolId: mapped.schoolId,
+      titles: mapped.titles,
+      classInfo: mapped.classInfo,
+      mappedRole: mapped.mappedRole,
+      providerId: provider.id,
+      claimMapping:
+        provider.claimMapping ??
+        OIDC_CLAIM_MAPPING_TEMPLATES[provider.id] ??
+        OIDC_CLAIM_MAPPING_TEMPLATES.generic!,
     };
   }
 
@@ -546,7 +735,7 @@ export async function resolveOidcUser(
           orgId: org.id,
           email: identity.email,
           displayName: identity.name ?? identity.email.split('@')[0]!,
-          role: runtime.defaultRole,
+          role: identity.mappedRole ?? runtime.defaultRole,
           oidcProvider: provider.id,
           oidcSub: identity.subject,
         })

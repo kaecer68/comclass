@@ -165,6 +165,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     failed = true;
     console.error(`hub env missing contract: ${hubMissing.join(', ')}`);
   }
+  const oidcEducloudKeys = [
+    'OIDC_EDUCLOUD_CLIENT_ID',
+    'OIDC_EDUCLOUD_CLIENT_SECRET',
+    'OIDC_EDUCLOUD_ISSUER',
+    'OIDC_EDUCLOUD_SCOPES',
+    'OIDC_CLAIMS_MAPPING_JSON',
+  ];
+  const oidcMissing = oidcEducloudKeys.filter(
+    (key) => !new RegExp(`^${key}=`, 'm').test(envExample) || !compose.includes(`\${${key}`),
+  );
+  if (oidcMissing.length > 0) {
+    failed = true;
+    console.error(`oidc env missing contract: ${oidcMissing.join(', ')}`);
+  }
   if (failed) process.exit(1);
   console.log('env contract passed');
 }
