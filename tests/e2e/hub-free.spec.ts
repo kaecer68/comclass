@@ -180,7 +180,7 @@ test('Hub-Free 切片 2 公開前台完整閉環：訪客搜尋預覽→私人�
   const forked = (await forkResponse.json()) as { lessonId: string; title: string; forkedFromHubVersionId: string };
   expect(forked.title).toBe(publicTitle);
   expect(forked.forkedFromHubVersionId).toBeTruthy();
-  await expect(page.getByText('可到教師工作台的教案草稿繼續編輯')).toBeVisible();
+  await expect(page.getByText('可到教師工作台的教案草稿繼續編輯。', { exact: true })).toBeVisible();
   const forkedLessonResponse = await request.get(`${SCHOOL_API_BASE}/api/v1/lessons/${forked.lessonId}`, {
     headers: { authorization: `Bearer ${school.token}` },
   });
