@@ -580,7 +580,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     params.push(query.limit, query.offset);
     const rows = await q<Record<string, unknown>>(
       `SELECT r.*, v.embed_provider AS latest_embed_provider, v.embed_url AS latest_embed_url,
-              v.link_status AS latest_link_status, v.snapshot_json AS latest_snapshot
+              v.link_status AS latest_link_status
        FROM hub_resources r
        LEFT JOIN hub_content_versions v ON v.id = r.latest_version_id
        WHERE ${where.join(' AND ')}
@@ -596,14 +596,44 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
       embedProvider: row.latest_embed_provider,
       embedUrl: row.latest_embed_url,
       linkStatus: row.latest_link_status,
-      snapshot: row.latest_snapshot,
     }));
     return { items, resources: items, total: items.length };
   });
 
   app.get('/hub-api/v1/resources/:id', async (request) => {
     const params = request.params as { id: string };
-    const row = await one<Record<string, unknown>>('SELECT * FROM hub_resources WHERE id = $1', [params.id]);
+    const row = await one<Record<string, unknown>>(
+      `SELECT r.*,
+              COALESCE((
+                SELECT json_agg(v ORDER BY v.version_num DESC)
+                FROM hub_content_versions v
+                WHERE v.resource_id = r.id
+              ), '[]'::json) AS versions_json,
+              COALESCE((
+                SELECT json_agg(c ORDER BY c.trigger_value ASC, c.created_at ASC)
+                FROM hub_video_checkpoints c
+                WHERE c.version_id = COALESCE(
+                  r.latest_version_id,
+                  (SELECT v2.id FROM hub_content_versions v2
+                   WHERE v2.resource_id = r.id ORDER BY v2.version_num DESC LIMIT 1)
+                )
+              ), '[]'::json) AS checkpoints_json,
+              COALESCE((
+                SELECT json_agg(t ORDER BY t.created_at ASC)
+                FROM hub_resource_taxonomy t
+                WHERE t.resource_id = r.id
+              ), '[]'::json) AS taxonomy_json,
+              (
+                SELECT row_to_json(u)
+                FROM (
+                  SELECT id, display_name, avatar_url, plc_badge
+                  FROM hub_users u
+                  WHERE u.id = r.author_id
+                ) u
+              ) AS author_json
+       FROM hub_resources r WHERE r.id = $1`,
+      [params.id],
+    );
     if (!row) throw new HubAppError('NOT_FOUND', '找不到資源', 404);
     if (row.status === 'takedown' || row.status === 'takedown_pending') {
       throw new HubAppError('GONE', '此資源已依第 90-4 條通知取下', 410);
@@ -614,26 +644,20 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
         throw new HubAppError('NOT_FOUND', '找不到資源', 404);
       }
     }
-    const versions = await q<Record<string, unknown>>(
-      'SELECT * FROM hub_content_versions WHERE resource_id = $1 ORDER BY version_num DESC',
-      [params.id],
-    );
+    const versions = Array.isArray(row.versions_json)
+      ? (row.versions_json as Record<string, unknown>[])
+      : [];
     const latest =
       versions.find((version) => version.id === row.latest_version_id) ?? versions[0] ?? null;
-    const checkpoints = latest
-      ? await q<Record<string, unknown>>(
-          'SELECT * FROM hub_video_checkpoints WHERE version_id = $1 ORDER BY trigger_value ASC, created_at ASC',
-          [latest.id],
-        )
+    const checkpoints = Array.isArray(row.checkpoints_json)
+      ? (row.checkpoints_json as Record<string, unknown>[])
       : [];
-    const taxonomy = await q<Record<string, unknown>>(
-      'SELECT * FROM hub_resource_taxonomy WHERE resource_id = $1 ORDER BY created_at ASC',
-      [params.id],
-    );
-    const author = await one<Record<string, unknown>>(
-      'SELECT id, display_name, avatar_url, plc_badge FROM hub_users WHERE id = $1',
-      [row.author_id],
-    );
+    const taxonomy = Array.isArray(row.taxonomy_json)
+      ? (row.taxonomy_json as Record<string, unknown>[])
+      : [];
+    const author = row.author_json && typeof row.author_json === 'object'
+      ? (row.author_json as Record<string, unknown>)
+      : null;
     const mapped = mapResource(row);
     return {
       ...mapped,

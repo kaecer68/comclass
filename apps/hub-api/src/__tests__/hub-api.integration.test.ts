@@ -198,6 +198,10 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
     expect(detail.statusCode).toBe(200);
     expect(detail.json().latestVersion.embedUrl).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
     expect(detail.json().checkpoints.length).toBe(1);
+    expect(Array.isArray(detail.json().versions)).toBe(true);
+    expect(detail.json().versions.length).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(detail.json().taxonomy)).toBe(true);
+    expect(detail.json().author?.displayName).toBe('author 老師');
 
     const list = await app.inject({
       method: 'GET',
@@ -207,6 +211,7 @@ describe('M9 Hub-Free API：認證、資源、NotebookLM、避風港與聯盟', 
     const ids = (list.json().items as Array<{ id: string }>).map((item) => item.id);
     expect(ids).toContain(created.resource.id);
     expect(ids).not.toContain(privateRes.json().resource.id);
+    expect(list.json().items[0]).not.toHaveProperty('snapshot');
 
     const privateAnon = await app.inject({
       method: 'GET',
