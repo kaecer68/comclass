@@ -208,7 +208,7 @@ Manual backup:
   ~/workspace/comclass-backups
 ```
 
-The backup includes PostgreSQL `pg_dump` and Garage `data/` plus `meta/`. The Garage image has no shell or tar, so the script copies those directories to a temporary host directory before archiving.
+The backup includes `postgres-<stamp>.dump` (`POSTGRES_DB`), `hub-postgres-<stamp>.dump` (`HUB_DB_NAME`, default `comclass_hub`, when that database exists), and `garage-<stamp>.tar.gz` (Garage `data/` plus `meta/`). Dumps and archives are written to `.tmp` files and atomically moved into place; old artifacts are removed after `BACKUP_RETENTION_DAYS` (default 14). The Garage image has no shell or tar, so the script copies those directories to a temporary host directory before archiving. No database or Garage credentials are printed.
 
 The Mac Mini demo host runs a daily launchd backup at 04:45:
 
@@ -244,7 +244,9 @@ The seeded lesson contains class, group, and individual whiteboard blocks.
 
 ## Restore
 
-Restore is destructive and replaces the current database and Garage metadata/data.
+Restore is destructive and replaces the current database, optionally the Hub database, and Garage metadata/data.
+
+Backward-compatible 4-argument restore (main database + Garage only):
 
 ```bash
 ./deploy/self-hosted/scripts/restore.sh \
@@ -253,6 +255,27 @@ Restore is destructive and replaces the current database and Garage metadata/dat
   postgres-YYYYMMDDTHHMMSSZ.dump \
   garage-YYYYMMDDTHHMMSSZ.tar.gz
 ```
+
+Restore both databases with the fifth positional argument or `--hub-dump`:
+
+```bash
+./deploy/self-hosted/scripts/restore.sh \
+  deploy/self-hosted/.env \
+  ~/workspace/comclass-backups \
+  postgres-YYYYMMDDTHHMMSSZ.dump \
+  garage-YYYYMMDDTHHMMSSZ.tar.gz \
+  hub-postgres-YYYYMMDDTHHMMSSZ.dump
+
+# 等價寫法
+./deploy/self-hosted/scripts/restore.sh \
+  deploy/self-hosted/.env \
+  ~/workspace/comclass-backups \
+  postgres-YYYYMMDDTHHMMSSZ.dump \
+  garage-YYYYMMDDTHHMMSSZ.tar.gz \
+  --hub-dump hub-postgres-YYYYMMDDTHHMMSSZ.dump
+```
+
+When a Hub dump is supplied, `restore.sh` restores `HUB_DB_NAME` (default `comclass_hub`), re-grants `comclass_hub_app` table/sequence/function privileges, revokes `PUBLIC CONNECT` (and `comclass_app` CONNECT) on the Hub database, and verifies the grant state before restarting services. Run restore only against a verified backup and never against the production database during drills; use an isolated Compose project for DR testing.
 
 ## Rollback
 
