@@ -1813,6 +1813,8 @@ export const ltiLoginStates = pgTable(
     storageMode: text('storage_mode').$type<'post_message' | 'top_level'>().notNull().default('top_level'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     usedAt: timestamp('used_at', { withTimezone: true }),
+    ticketJti: text('ticket_jti').unique(),
+    ticketUsedAt: timestamp('ticket_used_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('lti_login_states_org_expiry_idx').on(table.orgId, table.expiresAt)],

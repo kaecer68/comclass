@@ -43,8 +43,6 @@ export interface LtiDeps {
   allowPrivateHosts?: boolean;
 }
 
-const consumedLtiTickets = new Map<string, number>();
-
 function policy(deps: LtiDeps) {
   const envHosts = (process.env.INTEGRATION_ALLOWED_HOSTS ?? '')
     .split(',')
@@ -54,6 +52,71 @@ function policy(deps: LtiDeps) {
     allowedHosts: deps.allowedHosts ?? envHosts,
     allowPrivateHosts: deps.allowPrivateHosts,
   };
+}
+
+function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function renderLtiStorageBridgeHtml(input: {
+  state: string;
+  redirectUrl: string;
+  platformOrigin: string;
+}): string {
+  const stateJson = safeJsonForScript(input.state);
+  const redirectJson = safeJsonForScript(input.redirectUrl);
+  const originJson = safeJsonForScript(input.platformOrigin);
+  return `<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>LTI 啟動中</title>
+</head>
+<body>
+<p>正在完成 LTI 啟動…</p>
+<script>
+(function () {
+  var state = ${stateJson};
+  var redirectUrl = ${redirectJson};
+  var platformOrigin = ${originJson};
+  var message = {
+    subject: 'lti.put_data',
+    message_id: 'lti-state-' + state,
+    key: 'state_' + state,
+    value: state
+  };
+  var target = window.opener || window.parent;
+  var finished = false;
+  function finish() {
+    if (finished) return;
+    finished = true;
+    window.location.replace(redirectUrl);
+  }
+  function onMessage(event) {
+    if (event.origin !== platformOrigin) return;
+    var data = event.data;
+    if (data && typeof data === 'object' && data.subject === 'lti.put_data' && data.message_id === message.message_id) {
+      window.removeEventListener('message', onMessage);
+      finish();
+    }
+  }
+  window.addEventListener('message', onMessage);
+  try {
+    if (target) target.postMessage(message, platformOrigin);
+  } catch (error) {
+    finish();
+    return;
+  }
+  window.setTimeout(finish, 500);
+})();
+</script>
+</body>
+</html>`;
 }
 
 function toPlatformDto(row: LtiPlatformRow): LtiPlatform {
@@ -173,7 +236,7 @@ export async function updatePlatform(
 export async function initiateLogin(
   deps: LtiDeps,
   input: LtiLoginInitiationInput,
-): Promise<{ redirectUrl: string; state: string; nonce: string }> {
+): Promise<{ redirectUrl: string; state: string; nonce: string; storageMode: 'post_message' | 'top_level'; platformOrigin: string }> {
   const result = await deps.db.execute<{
     id: string;
     org_id: string;
@@ -217,7 +280,7 @@ export async function initiateLogin(
   url.searchParams.set('scope', 'openid');
   url.searchParams.set('prompt', 'none');
   if (input.lti_message_hint) url.searchParams.set('lti_message_hint', input.lti_message_hint);
-  return { redirectUrl: url.toString(), state, nonce };
+  return { redirectUrl: url.toString(), state, nonce, storageMode, platformOrigin: url.origin };
 }
 
 function roleFromLtiRoles(roles: unknown): 'teacher' | 'student' {
@@ -438,6 +501,12 @@ export async function launchLti(
   }
   const deepLinkSettings = (payload['https://purl.imsglobal.org/spec/lti-dl/claim/deep_linking_settings'] ?? {}) as Record<string, unknown>;
   const jti = randomUUID();
+  await withTenantContext(deps.db, { orgId: state.org_id, userId: user.id }, (tx) =>
+    tx
+      .update(ltiLoginStates)
+      .set({ ticketJti: jti })
+      .where(eq(ltiLoginStates.id, state.state_id)),
+  );
   const ticket = await new SignJWT({
     scope: 'lti_ticket',
     orgId: state.org_id,
@@ -485,14 +554,15 @@ export async function exchangeLtiTicket(
   if (payload.scope !== 'lti_ticket' || typeof payload.jti !== 'string' || typeof payload.sub !== 'string' || typeof payload.orgId !== 'string') {
     throw new AppError('UNAUTHORIZED', 'LTI ticket 格式錯誤', 401);
   }
-  const now = Date.now();
-  for (const [jti, expiry] of consumedLtiTickets) {
-    if (expiry <= now) consumedLtiTickets.delete(jti);
+  const consumedResult = await deps.db.execute<{
+    state_id: string;
+    org_id: string;
+    platform_id: string;
+  }>(sql`SELECT * FROM lti_ticket_consume(${payload.jti})`);
+  const consumed = consumedResult.rows[0];
+  if (!consumed || consumed.org_id !== payload.orgId) {
+    throw new AppError('CONFLICT', 'LTI ticket 已使用或無效', 409);
   }
-  if (consumedLtiTickets.has(payload.jti)) {
-    throw new AppError('CONFLICT', 'LTI ticket 已使用', 409);
-  }
-  consumedLtiTickets.set(payload.jti, now + 5 * 60 * 1000);
   const rows = await withTenantContext(
     deps.db,
     { orgId: payload.orgId, userId: payload.sub },

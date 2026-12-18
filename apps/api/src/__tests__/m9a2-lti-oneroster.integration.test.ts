@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { exportJWK, generateKeyPair, jwtVerify, createLocalJWKSet, SignJWT } from 'jose';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -13,6 +14,7 @@ import {
   withTenantContext,
 } from '@comclass/db';
 import { buildApiApp } from '../app.js';
+import { renderLtiStorageBridgeHtml } from '../modules/lti/service.js';
 
 const SECRET = 'test-secret-must-be-at-least-32-chars!!';
 const MASTER = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
@@ -312,6 +314,16 @@ describe('M9A-2 LTI 1.3 與 OneRoster 整合', () => {
     expect(launch.json().storageMode).toBe('top_level');
     expect(launch.json().deepLinking).toBe(false);
     expect(launch.json().resourceLinkId).toBeTruthy();
+    const ticketAsBearer = await app.inject({
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${launch.json().ticket}` },
+    });
+    expect(ticketAsBearer.statusCode).toBe(403);
+    const ticketOnLessons = await app.inject({
+      url: '/api/v1/lessons',
+      headers: { authorization: `Bearer ${launch.json().ticket}` },
+    });
+    expect(ticketOnLessons.statusCode).toBe(403);
     const replay = await app.inject({
       method: 'POST',
       url: '/api/v1/lti/launch',
@@ -325,12 +337,59 @@ describe('M9A-2 LTI 1.3 與 OneRoster 整合', () => {
     });
     expect(exchange.statusCode).toBe(200);
     expect(exchange.json().user.role).toBe('teacher');
-    const exchangeAgain = await app.inject({
+    const secondApp = buildApiApp({
+      db,
+      jwtSecret: SECRET,
+      allowRegistration: true,
+      integrationFetch: ltiFetch,
+      integrationAllowedHosts: [PLATFORM_HOST, AGS_HOST, NRPS_HOST],
+    });
+    await secondApp.ready();
+    const exchangeAgain = await secondApp.inject({
       method: 'POST',
       url: '/api/v1/lti/ticket/exchange',
       payload: { ticket: launch.json().ticket },
     });
     expect(exchangeAgain.statusCode).toBe(409);
+    await secondApp.close();
+    const forgedTicket = await new SignJWT({
+      scope: 'lti_ticket',
+      orgId,
+      role: 'teacher',
+      jti: `forged-${randomUUID()}`,
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(adminId)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode(SECRET));
+    const forgedExchange = await app.inject({
+      method: 'POST',
+      url: '/api/v1/lti/ticket/exchange',
+      payload: { ticket: forgedTicket },
+    });
+    expect(forgedExchange.statusCode).toBe(409);
+  });
+
+  it('post_message 儲存模式回傳 lti.put_data HTML 橋接頁並安全跳脫', async () => {
+    if (!platformId) await createPlatform();
+    const response = await app.inject({
+      url: `/api/v1/lti/login?iss=${encodeURIComponent(PLATFORM_ISSUER)}&login_hint=${encodeURIComponent(`lti-post-${stamp}`)}&target_link_uri=${encodeURIComponent('https://comclass.org/api/v1/lti/launch')}&client_id=${PLATFORM_CLIENT_ID}&deployment_id=${PLATFORM_DEPLOYMENT_ID}&storage_mode=post_message`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(String(response.headers['content-type'])).toContain('text/html');
+    expect(response.body).toContain('lti.put_data');
+    expect(response.body).toContain('window.opener || window.parent');
+    expect(response.body).toContain(`https://${PLATFORM_HOST}`);
+    expect(response.body).toContain('state_');
+    expect(response.body).toContain('500');
+    const escaped = renderLtiStorageBridgeHtml({
+      state: '</script><script>alert(1)</script>',
+      redirectUrl: 'https://example.edu/?a="</script>',
+      platformOrigin: 'https://moodle.example.edu',
+    });
+    expect(escaped).not.toContain('</script><script>alert(1)</script>');
+    expect(escaped).toContain('\\u003c/script\\u003e');
   });
 
   it('Deep Linking 回應以 active 私鑰簽發，JWKS 僅含非 retired 公鑰；金鑰輪替與停用', async () => {

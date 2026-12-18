@@ -40,7 +40,7 @@ import {
   type TenantTransaction,
 } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { requireAuth, requireOrgAdmin, requireSessionAuth, requireTeacher } from '../auth/guard.js';
+import { isLtiTicketToken, requireAuth, requireOrgAdmin, requireSessionAuth, requireTeacher } from '../auth/guard.js';
 import { verifyToken } from '../auth/jwt.js';
 import { canManageSession } from '../sessions/routes.js';
 import { verifyLiveKitWebhook, type EgressClient } from './egress.js';
@@ -233,6 +233,9 @@ export function registerVideoRoutes(
         sessionClaims = await verifyToken(body.sessionToken, deps.jwtSecret);
       } catch {
         throw new AppError('FORBIDDEN', '課堂憑證無效，請重新進入課堂', 403);
+      }
+      if (isLtiTicketToken(sessionClaims)) {
+        throw new AppError('FORBIDDEN', 'LTI 啟動票券不可直接存取一般／課堂 API', 403);
       }
     }
     // 已登入使用者可只靠 auth；訪客（/join）沒有登入 cookie，改用已簽章的 sessionToken。

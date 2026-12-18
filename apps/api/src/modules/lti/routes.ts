@@ -25,6 +25,7 @@ import {
   launchLti,
   listPlatforms,
   previewLtiNrps,
+  renderLtiStorageBridgeHtml,
   syncLtiAgs,
   updatePlatform,
   type LtiDeps,
@@ -88,16 +89,31 @@ export function registerLtiRoutes(app: FastifyInstance, deps: LtiDeps): void {
     return reply.send({ keys });
   });
 
+  const sendLoginResponse = (
+    reply: { type: (value: string) => { send: (payload: string) => unknown }; redirect: (url: string) => unknown },
+    result: Awaited<ReturnType<typeof initiateLogin>>,
+  ) => {
+    if (result.storageMode === 'top_level') {
+      return reply.redirect(result.redirectUrl);
+    }
+    const html = renderLtiStorageBridgeHtml({
+      state: result.state,
+      redirectUrl: result.redirectUrl,
+      platformOrigin: result.platformOrigin,
+    });
+    return reply.type('text/html; charset=utf-8').send(html);
+  };
+
   app.get('/api/v1/lti/login', async (request, reply) => {
     const input = parseOrThrow(LtiLoginInitiationSchema, request.query ?? {});
     const result = await initiateLogin(deps, input);
-    return reply.redirect(result.redirectUrl);
+    return sendLoginResponse(reply, result);
   });
 
   app.post('/api/v1/lti/login', async (request, reply) => {
     const input = parseOrThrow(LtiLoginInitiationSchema, request.body ?? {});
     const result = await initiateLogin(deps, input);
-    return reply.redirect(result.redirectUrl);
+    return sendLoginResponse(reply, result);
   });
 
   app.post('/api/v1/lti/launch', async (request, reply) => {

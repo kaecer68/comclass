@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS lti_login_states (
     CHECK (storage_mode IN ('post_message', 'top_level')),
   expires_at timestamptz NOT NULL,
   used_at timestamptz,
+  ticket_jti text UNIQUE,
+  ticket_used_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS lti_login_states_org_expiry_idx
@@ -195,6 +197,25 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION lti_login_state_consume(text) FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION lti_ticket_consume(p_jti text)
+RETURNS TABLE (
+  state_id uuid,
+  org_id uuid,
+  platform_id uuid
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  UPDATE lti_login_states
+  SET ticket_used_at = now()
+  WHERE ticket_jti = p_jti
+    AND used_at IS NOT NULL
+    AND ticket_used_at IS NULL
+  RETURNING id, org_id, platform_id
+$$;
+REVOKE ALL ON FUNCTION lti_ticket_consume(text) FROM PUBLIC;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'comclass_app') THEN
@@ -204,5 +225,6 @@ BEGIN
     GRANT EXECUTE ON FUNCTION lti_public_jwks() TO comclass_app;
     GRANT EXECUTE ON FUNCTION lti_platform_lookup(text, text, text) TO comclass_app;
     GRANT EXECUTE ON FUNCTION lti_login_state_consume(text) TO comclass_app;
+    GRANT EXECUTE ON FUNCTION lti_ticket_consume(text) TO comclass_app;
   END IF;
 END $$;

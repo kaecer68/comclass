@@ -16,7 +16,7 @@ import {
 } from '@comclass/db';
 import type { Database } from '@comclass/db';
 import { AppError } from '../../errors.js';
-import { isCommunityScopedToken, isSessionScopedToken } from '../auth/guard.js';
+import { isCommunityScopedToken, isLtiTicketToken, isSessionScopedToken } from '../auth/guard.js';
 import type { AuthClaims } from '../auth/jwt.js';
 import { signToken, verifyToken } from '../auth/jwt.js';
 import { observerAlias } from './codes.js';
@@ -58,8 +58,12 @@ async function optionalAuth(
   }
   try {
     const claims = await verifyToken(header.slice('Bearer '.length), jwtSecret);
+    if (isLtiTicketToken(claims)) {
+      throw new AppError('FORBIDDEN', 'LTI 啟動票券不可直接存取一般／課堂 API', 403);
+    }
     return isSessionScopedToken(claims) || isCommunityScopedToken(claims) ? null : claims;
-  } catch {
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError('UNAUTHORIZED', '登入憑證無效或已過期', 401);
   }
 }

@@ -14,7 +14,7 @@ const AuthClaimsSchema = z.object({
   displayName: z.string().min(1).optional(),
   anonAlias: z.string().min(1).optional(),
   inPhysicalRoom: z.boolean().optional(),
-  scope: z.enum(['community']).optional(),
+  scope: z.enum(['community', 'lti_ticket']).optional(),
   groupId: z.string().min(1).optional(),
   classGroupId: z.string().min(1).optional(),
   memberOrgId: z.string().min(1).optional(),
@@ -30,11 +30,15 @@ export type AuthClaims = {
   displayName?: string;
   anonAlias?: string;
   inPhysicalRoom?: boolean;
-  scope?: 'community';
+  scope?: 'community' | 'lti_ticket';
   groupId?: string;
   classGroupId?: string;
   memberOrgId?: string;
 };
+
+export function isLtiTicketToken(auth: Pick<AuthClaims, 'scope'>): boolean {
+  return auth.scope === 'lti_ticket';
+}
 
 export async function signToken(
   claims: AuthClaims,

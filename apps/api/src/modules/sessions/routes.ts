@@ -40,6 +40,7 @@ import { z } from 'zod';
 import { AppError } from '../../errors.js';
 import {
   isCommunityScopedToken,
+  isLtiTicketToken,
   isSessionScopedToken,
   requireAuth,
   requireSessionAuth,
@@ -344,6 +345,9 @@ export function registerSessionRoutes(
       if (bearer?.startsWith('Bearer ')) {
         try {
           const claims = await verifyToken(bearer.slice('Bearer '.length), deps.jwtSecret);
+          if (isLtiTicketToken(claims)) {
+            throw new AppError('FORBIDDEN', 'LTI 啟動票券不可直接存取一般／課堂 API', 403);
+          }
           if (
             claims.role === 'student' &&
             !isSessionScopedToken(claims) &&
