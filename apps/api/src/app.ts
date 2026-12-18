@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import { validatorCompiler } from 'fastify-type-provider-zod';
 import { ZodError } from 'zod';
 import type { Database } from '@comclass/db';
-import { createApiError } from '@comclass/contracts';
+import { createApiError, parseCorsOrigin } from '@comclass/contracts';
 import { AppError } from './errors.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerLessonRoutes } from './modules/lessons/routes.js';
@@ -80,7 +80,7 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
   app.setValidatorCompiler(validatorCompiler);
 
-  void app.register(cors, { origin: deps.corsOrigin ?? true });
+  void app.register(cors, { origin: parseCorsOrigin(deps.corsOrigin) });
   void app.register(rateLimit, { global: false });
 
   app.get('/healthz', async () => ({ status: 'ok' }));

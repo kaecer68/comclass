@@ -26,6 +26,7 @@ import {
   HubCheckpointSchema,
   HubCheckpointUpdateSchema,
   canonicalHubJson,
+  parseCorsOrigin,
   validateHubEmbedUrl,
 } from '@comclass/contracts';
 import {
@@ -368,7 +369,7 @@ export function buildHubApiApp(deps: HubApiDeps): FastifyInstance {
     (_request, body, done) => done(null, body),
   );
 
-  void app.register(cors, { origin: deps.corsOrigin ?? true });
+  void app.register(cors, { origin: parseCorsOrigin(deps.corsOrigin) });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HubAppError) {
