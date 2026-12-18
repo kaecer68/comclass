@@ -24,7 +24,8 @@
     "check:zh-hant": "node scripts/check-zh-hant.mjs",
     "test:zh-hant": "node --test scripts/check-zh-hant.test.mjs",
     "test:licenses": "node --test scripts/check-licenses.test.mjs",
-    "test:env-contract": "node --test scripts/check-env-contract.test.mjs"
+    "test:env-contract": "node --test scripts/check-env-contract.test.mjs",
+    "test:security-audit": "node --test scripts/security-audit-m10.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
@@ -51,7 +52,8 @@
       "katex": "0.18.2",
       "lodash-es": "4.18.1",
       "nanoid@3": "3.3.20",
-      "nanoid@4": "5.1.16"
+      "nanoid@4": "5.1.16",
+      "semver@7": "7.8.6"
     }
   }
 }

@@ -88,6 +88,9 @@ jobs:
       - name: 繁體中文檢查
         run: pnpm test:zh-hant && pnpm check:zh-hant
 
+      - name: 安全稽核腳本單元測試
+        run: pnpm test:security-audit
+
       - name: 型別檢查
         run: pnpm typecheck
 
