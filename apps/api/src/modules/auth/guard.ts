@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import type { AuthClaims } from './jwt.js';
-import { verifyToken } from './jwt.js';
+import { isLtiTicketToken, verifyToken } from './jwt.js';
+export { isLtiTicketToken } from './jwt.js';
 import { AppError } from '../../errors.js';
 
 export function isSessionScopedToken(auth: AuthClaims): boolean {
@@ -31,6 +32,9 @@ export async function requireAuth(
   jwtSecret: string,
 ): Promise<AuthClaims> {
   const auth = await verifyBearer(request, jwtSecret);
+  if (isLtiTicketToken(auth)) {
+    throw new AppError('FORBIDDEN', 'LTI 啟動票券不可直接存取一般／課堂 API', 403);
+  }
   if (isCommunityScopedToken(auth)) {
     throw new AppError('FORBIDDEN', '社群即時憑證不可存取一般 API', 403);
   }
@@ -47,6 +51,9 @@ export async function requireSessionAuth(
   options: { allowUserToken?: boolean; allowObserver?: boolean } = {},
 ): Promise<AuthClaims> {
   const auth = await verifyBearer(request, jwtSecret);
+  if (isLtiTicketToken(auth)) {
+    throw new AppError('FORBIDDEN', 'LTI 啟動票券不可直接存取一般／課堂 API', 403);
+  }
   if (isCommunityScopedToken(auth)) {
     throw new AppError('FORBIDDEN', '社群即時憑證不可存取課堂 API', 403);
   }

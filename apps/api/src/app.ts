@@ -40,6 +40,7 @@ import { registerCommunityRoutes } from './modules/community/routes.js';
 import { registerAssignmentRoutes } from './modules/assignments/routes.js';
 import { registerLearningBlocksRoutes } from './modules/learning-blocks/routes.js';
 import { registerIntegrationRoutes } from './modules/integrations/routes.js';
+import { registerLtiRoutes } from './modules/lti/routes.js';
 import { registerPublicSessionRoutes } from './modules/sessions/public-routes.js';
 import type { EgressClient } from './modules/video/egress.js';
 import type { VideoStore } from './modules/video/storage.js';
@@ -174,6 +175,14 @@ export function buildApiApp(deps: ApiDeps): FastifyInstance {
     allowedHosts: deps.integrationAllowedHosts,
     allowPrivateHosts: deps.integrationAllowPrivateHosts,
     purgeIntegrationTemp: deps.purgeIntegrationTemp,
+  });
+  registerLtiRoutes(app, {
+    db: deps.db,
+    jwtSecret: deps.jwtSecret,
+    publicBaseUrl: deps.publicBaseUrl,
+    fetchImpl: deps.integrationFetch,
+    allowedHosts: deps.integrationAllowedHosts,
+    allowPrivateHosts: deps.integrationAllowPrivateHosts,
   });
   registerPublicSessionRoutes(app, { db: deps.db, jwtSecret: deps.jwtSecret });
   // 測試環境未注入 media 時，僅在實際呼叫外景路由才拋錯（惰性）

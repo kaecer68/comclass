@@ -186,6 +186,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     failed = true;
     console.error('integration allowed hosts env missing contract');
   }
+  const cloudByosKeys = [
+    'GOOGLE_DRIVE_CLIENT_ID',
+    'GOOGLE_DRIVE_CLIENT_SECRET',
+    'ONEDRIVE_CLIENT_ID',
+    'ONEDRIVE_CLIENT_SECRET',
+  ];
+  const cloudByosMissing = cloudByosKeys.filter(
+    (key) => !new RegExp(`^${key}=`, 'm').test(envExample) || !compose.includes(`\${${key}`),
+  );
+  if (cloudByosMissing.length > 0) {
+    failed = true;
+    console.error(`cloud byos env missing contract: ${cloudByosMissing.join(', ')}`);
+  }
   if (failed) process.exit(1);
   console.log('env contract passed');
 }

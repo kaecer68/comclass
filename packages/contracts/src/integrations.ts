@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-export const IntegrationEndpointKindSchema = z.enum(['xapi_lrs', 'byos_s3', 'byos_webdav']);
+export const IntegrationEndpointKindSchema = z.enum([
+  'xapi_lrs',
+  'byos_s3',
+  'byos_webdav',
+  'byos_google_drive',
+  'byos_onedrive',
+]);
 export type IntegrationEndpointKind = z.infer<typeof IntegrationEndpointKindSchema>;
 
 export const IntegrationEndpointSchema = z.object({

@@ -9,6 +9,10 @@ import type {
   OidcStatusResponse,
   RosterImportRequest,
   RosterPreviewResponse,
+  LtiPlatform,
+  LtiToolKey,
+  CreateLtiPlatformInput,
+  OneRosterImportInput,
 } from '@comclass/contracts';
 import {
   ApiRequestError,
@@ -21,19 +25,33 @@ import {
 import { RoleShell } from '../../components/RoleShell.js';
 import { Card } from '../../components/ui/Card.js';
 
-type TabKey = 'oidc' | 'roster' | 'xapi' | 'byos';
+type TabKey = 'oidc' | 'lti' | 'oneroster' | 'roster' | 'xapi' | 'byos';
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'oidc', label: '教育雲與單一登入' },
+  { key: 'lti', label: 'LTI 1.3（Moodle／Canvas）' },
+  { key: 'oneroster', label: 'OneRoster 1.1 標準' },
   { key: 'roster', label: '校務名冊與成績' },
   { key: 'xapi', label: '學習紀錄（xAPI／PADS）' },
   { key: 'byos', label: '校本儲存歸檔（BYOS）' },
 ];
 
+function byosKindLabel(kind: string): string {
+  const labels: Record<string, string> = {
+    byos_s3: 'S3 相容',
+    byos_webdav: 'WebDAV',
+    byos_google_drive: 'Google Drive',
+    byos_onedrive: 'OneDrive',
+  };
+  return labels[kind] ?? kind;
+}
+
 const INPUT_CLASS =
   'min-h-12 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-text-primary';
 const BUTTON_CLASS =
   'inline-flex min-h-12 items-center justify-center rounded-xl border border-border-subtle bg-surface-panel px-4 font-semibold text-text-primary hover:bg-surface-canvas disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary';
+const DANGER_BUTTON_CLASS =
+  'inline-flex min-h-12 items-center justify-center rounded-xl bg-danger px-4 font-semibold text-white hover:opacity-90 disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary';
 const PRIMARY_BUTTON_CLASS =
   'inline-flex min-h-12 items-center justify-center rounded-xl bg-accent-primary px-4 font-semibold text-white hover:opacity-90 disabled:opacity-50 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary';
 
@@ -70,6 +88,31 @@ export function SchoolIntegrationsPage() {
   const [endpoints, setEndpoints] = useState<IntegrationEndpoint[]>([]);
   const [deliveries, setDeliveries] = useState<IntegrationDeliveryLog[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [ltiPlatforms, setLtiPlatforms] = useState<LtiPlatform[]>([]);
+  const [ltiKeys, setLtiKeys] = useState<LtiToolKey[]>([]);
+  const [ltiName, setLtiName] = useState('');
+  const [ltiIssuer, setLtiIssuer] = useState('');
+  const [ltiClientId, setLtiClientId] = useState('');
+  const [ltiDeploymentId, setLtiDeploymentId] = useState('');
+  const [ltiAuthLoginUrl, setLtiAuthLoginUrl] = useState('');
+  const [ltiAuthTokenUrl, setLtiAuthTokenUrl] = useState('');
+  const [ltiKeysetUrl, setLtiKeysetUrl] = useState('');
+  const [ltiLaunchMode, setLtiLaunchMode] = useState<'new_tab' | 'iframe'>('new_tab');
+  const [ltiResourceLinkId, setLtiResourceLinkId] = useState('');
+  const [ltiAssignmentId, setLtiAssignmentId] = useState('');
+  const [ltiCourseId, setLtiCourseId] = useState('');
+  const [ltiReturnUrl, setLtiReturnUrl] = useState('');
+  const [ltiLessonId, setLtiLessonId] = useState('');
+  const [ltiDeepLinkJwt, setLtiDeepLinkJwt] = useState<string | null>(null);
+  const [ltiLogs, setLtiLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [ltiNrpsPreview, setLtiNrpsPreview] = useState<Record<string, unknown> | null>(null);
+  const [orUsers, setOrUsers] = useState('');
+  const [orClasses, setOrClasses] = useState('');
+  const [orEnrollments, setOrEnrollments] = useState('');
+  const [orZipBase64, setOrZipBase64] = useState<string | null>(null);
+  const [orZipName, setOrZipName] = useState<string | null>(null);
+  const [orPreview, setOrPreview] = useState<Record<string, unknown> | null>(null);
+  const [orCourseId, setOrCourseId] = useState('');
 
   const [rosterText, setRosterText] = useState('');
   const [rosterFileName, setRosterFileName] = useState<string | null>(null);
@@ -85,7 +128,7 @@ export function SchoolIntegrationsPage() {
   const [pushEndpointId, setPushEndpointId] = useState('');
   const [pushCourseId, setPushCourseId] = useState('');
 
-  const [byosKind, setByosKind] = useState<'byos_s3' | 'byos_webdav'>('byos_s3');
+  const [byosKind, setByosKind] = useState<'byos_s3' | 'byos_webdav' | 'byos_google_drive' | 'byos_onedrive'>('byos_s3');
   const [byosName, setByosName] = useState('');
   const [byosEndpoint, setByosEndpoint] = useState('');
   const [byosBucket, setByosBucket] = useState('');
@@ -95,6 +138,10 @@ export function SchoolIntegrationsPage() {
   const [byosUsername, setByosUsername] = useState('');
   const [byosPassword, setByosPassword] = useState('');
   const [byosBearerToken, setByosBearerToken] = useState('');
+  const [byosFolderId, setByosFolderId] = useState('');
+  const [byosDriveId, setByosDriveId] = useState('');
+  const [byosApiBaseUrl, setByosApiBaseUrl] = useState('');
+  const [byosAccessToken, setByosAccessToken] = useState('');
   const [byosPurge, setByosPurge] = useState(false);
   const [archiveEndpointId, setArchiveEndpointId] = useState('');
   const [archiveCourseId, setArchiveCourseId] = useState('');
@@ -120,23 +167,28 @@ export function SchoolIntegrationsPage() {
     if (!token) return;
     setLoading(true);
     try {
-      const [status, endpointResult, deliveryResult, courseResult] = await Promise.all([
-        apiClient.getIntegrationOidcStatus(token),
-        apiClient.listIntegrationEndpoints(token),
-        apiClient.listIntegrationDeliveries(token),
-        apiClient.listCourses(token),
-      ]);
+      const [status, endpointResult, deliveryResult, courseResult, ltiPlatformResult, ltiKeyResult] =
+        await Promise.all([
+          apiClient.getIntegrationOidcStatus(token),
+          apiClient.listIntegrationEndpoints(token),
+          apiClient.listIntegrationDeliveries(token),
+          apiClient.listCourses(token),
+          apiClient.listLtiPlatforms(token),
+          apiClient.listLtiKeys(token),
+        ]);
       setOidcStatus(status);
       setEndpoints(endpointResult.endpoints);
       setDeliveries(deliveryResult.logs);
       setCourses(courseResult);
+      setLtiPlatforms(ltiPlatformResult.platforms);
+      setLtiKeys(ltiKeyResult.keys);
       const firstCourse = courseResult[0]?.id ?? '';
       setGradeCourseId((current) => current || firstCourse);
       setPushCourseId((current) => current || firstCourse);
       setArchiveCourseId((current) => current || firstCourse);
       const xapiEndpoints = endpointResult.endpoints.filter((endpoint) => endpoint.kind === 'xapi_lrs');
-      const byosEndpoints = endpointResult.endpoints.filter(
-        (endpoint) => endpoint.kind === 'byos_s3' || endpoint.kind === 'byos_webdav',
+      const byosEndpoints = endpointResult.endpoints.filter((endpoint) =>
+        ['byos_s3', 'byos_webdav', 'byos_google_drive', 'byos_onedrive'].includes(endpoint.kind),
       );
       setPushEndpointId((current) => current || xapiEndpoints[0]?.id || '');
       setArchiveEndpointId((current) => current || byosEndpoints[0]?.id || '');
@@ -156,7 +208,10 @@ export function SchoolIntegrationsPage() {
     [endpoints],
   );
   const byosEndpoints = useMemo(
-    () => endpoints.filter((endpoint) => endpoint.kind === 'byos_s3' || endpoint.kind === 'byos_webdav'),
+    () =>
+      endpoints.filter((endpoint) =>
+        ['byos_s3', 'byos_webdav', 'byos_google_drive', 'byos_onedrive'].includes(endpoint.kind),
+      ),
     [endpoints],
   );
 
@@ -256,13 +311,25 @@ export function SchoolIntegrationsPage() {
       const config =
         byosKind === 'byos_s3'
           ? { endpoint: byosEndpoint.trim(), bucket: byosBucket.trim(), prefix: byosPrefix.trim() || undefined, region: 'garage' }
-          : { baseUrl: byosEndpoint.trim(), rootPath: byosPrefix.trim() || undefined };
+          : byosKind === 'byos_webdav'
+            ? { baseUrl: byosEndpoint.trim(), rootPath: byosPrefix.trim() || undefined }
+            : byosKind === 'byos_google_drive'
+              ? {
+                  apiBaseUrl: byosApiBaseUrl.trim() || undefined,
+                  folderId: byosFolderId.trim() || undefined,
+                }
+              : {
+                  apiBaseUrl: byosApiBaseUrl.trim() || undefined,
+                  driveId: byosDriveId.trim() || undefined,
+                };
       const credentials: Record<string, string> =
         byosKind === 'byos_s3'
           ? { accessKeyId: byosAccessKey.trim(), secretAccessKey: byosSecretKey.trim() }
-          : byosBearerToken.trim()
-            ? { bearerToken: byosBearerToken.trim() }
-            : { username: byosUsername.trim(), password: byosPassword };
+          : byosKind === 'byos_webdav'
+            ? byosBearerToken.trim()
+              ? { bearerToken: byosBearerToken.trim() }
+              : { username: byosUsername.trim(), password: byosPassword }
+            : { accessToken: byosAccessToken.trim() };
       await apiClient.createIntegrationEndpoint(
         {
           kind: byosKind,
@@ -282,6 +349,10 @@ export function SchoolIntegrationsPage() {
       setByosUsername('');
       setByosPassword('');
       setByosBearerToken('');
+      setByosFolderId('');
+      setByosDriveId('');
+      setByosApiBaseUrl('');
+      setByosAccessToken('');
       toast.show({ title: 'BYOS 端點已建立', variant: 'success' });
       await loadAll();
     } catch (error) {
@@ -342,6 +413,236 @@ export function SchoolIntegrationsPage() {
       await loadAll();
     } catch (error) {
       toast.show({ title: '歸檔失敗', description: handleError(error, '請檢查端點。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+
+  async function createLtiPlatform() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('lti-platform');
+    try {
+      const input: CreateLtiPlatformInput = {
+        name: ltiName.trim(),
+        issuer: ltiIssuer.trim(),
+        clientId: ltiClientId.trim(),
+        deploymentId: ltiDeploymentId.trim(),
+        authLoginUrl: ltiAuthLoginUrl.trim(),
+        authTokenUrl: ltiAuthTokenUrl.trim(),
+        keysetUrl: ltiKeysetUrl.trim(),
+        defaultLaunchMode: ltiLaunchMode,
+        enabled: true,
+      };
+      await apiClient.createLtiPlatform(input, token);
+      setLtiName('');
+      setLtiIssuer('');
+      setLtiClientId('');
+      setLtiDeploymentId('');
+      setLtiAuthLoginUrl('');
+      setLtiAuthTokenUrl('');
+      setLtiKeysetUrl('');
+      toast.show({ title: 'LTI 平台已建立', variant: 'success' });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: '建立 LTI 平台失敗', description: handleError(error, '請檢查設定。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function rotateLtiKey() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('lti-key');
+    try {
+      await apiClient.rotateLtiKey(token);
+      toast.show({ title: '已新增 next 金鑰', variant: 'success' });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: '金鑰輪替失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function promoteLtiKey(id: string) {
+    const token = getToken();
+    if (!token) return;
+    setBusy(`lti-promote-${id}`);
+    try {
+      await apiClient.promoteLtiKey(id, token);
+      toast.show({ title: '金鑰已推廣為 active', variant: 'success' });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: '推廣金鑰失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function retireLtiKey(id: string) {
+    const token = getToken();
+    if (!token) return;
+    setBusy(`lti-retire-${id}`);
+    try {
+      await apiClient.retireLtiKey(id, token);
+      toast.show({ title: '舊金鑰已停用', variant: 'success' });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: '停用金鑰失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function syncLtiAgs() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('lti-ags');
+    try {
+      const result = await apiClient.syncLtiAgs(
+        { resourceLinkId: ltiResourceLinkId.trim(), assignmentId: ltiAssignmentId.trim() || undefined },
+        token,
+      );
+      toast.show({
+        title: 'AGS 同步完成',
+        description: `送出 ${result.synced}、重複 ${result.duplicates}、失敗 ${result.failed}`,
+        variant: result.failed > 0 ? 'error' : 'success',
+      });
+      const logs = await apiClient.getLtiAgsLogs(token);
+      setLtiLogs(logs.logs);
+    } catch (error) {
+      toast.show({ title: 'AGS 同步失敗', description: handleError(error, '僅已發布成績可回拋。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function previewLtiNrps() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('lti-nrps-preview');
+    try {
+      const result = await apiClient.previewLtiNrps({ resourceLinkId: ltiResourceLinkId.trim() }, token);
+      setLtiNrpsPreview(result as unknown as Record<string, unknown>);
+      toast.show({ title: 'NRPS 預覽完成', description: `${result.total} 位成員`, variant: 'success' });
+    } catch (error) {
+      toast.show({ title: 'NRPS 預覽失敗', description: handleError(error, '請檢查資源連結。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function importLtiNrps() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('lti-nrps-import');
+    try {
+      const result = await apiClient.importLtiNrps(
+        { resourceLinkId: ltiResourceLinkId.trim(), courseId: ltiCourseId.trim() || undefined },
+        token,
+      );
+      toast.show({
+        title: 'NRPS 匯入完成',
+        description: `新增 ${result.createdUsers} 人、${result.createdEnrollments} 筆修課`,
+        variant: 'success',
+      });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: 'NRPS 匯入失敗', description: handleError(error, '請檢查班級。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function signLtiDeepLink() {
+    const token = getToken();
+    if (!token) return;
+    const platform = ltiPlatforms[0];
+    if (!platform) {
+      toast.show({ title: '請先建立 LTI 平台', variant: 'error' });
+      return;
+    }
+    setBusy('lti-deep-link');
+    try {
+      const result = await apiClient.signLtiDeepLinkingResponse(
+        {
+          platformId: platform.id,
+          returnUrl: ltiReturnUrl.trim() || `${platform.issuer}/mod/lti/return.php`,
+          data: 'comclass-m9a2',
+          selectedItems: [{ lessonId: ltiLessonId.trim() || undefined, title: 'ComClass 選定教案' }],
+        },
+        token,
+      );
+      setLtiDeepLinkJwt(result.jwt);
+      toast.show({ title: 'Deep Linking 回應已簽發', description: `kid ${result.kid}`, variant: 'success' });
+    } catch (error) {
+      toast.show({ title: 'Deep Linking 簽發失敗', description: handleError(error, '請稍後重試。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleOneRosterZip(file: File) {
+    try {
+      const buffer = await file.arrayBuffer();
+      setOrZipBase64(bytesToBase64(buffer));
+      setOrZipName(file.name);
+      setOrPreview(null);
+    } catch (error) {
+      toast.show({ title: '讀取 OneRoster ZIP 失敗', description: getErrorMessage(error), variant: 'error' });
+    }
+  }
+
+  function oneRosterRequest(): OneRosterImportInput {
+    if (orZipBase64) {
+      return {
+        zipBase64: orZipBase64,
+        defaultSubject: '綜合',
+        defaultGradeBand: '國中',
+        defaultAcademicTerm: '2026-1',
+      };
+    }
+    return {
+      files: { users: orUsers, classes: orClasses, enrollments: orEnrollments },
+      defaultSubject: '綜合',
+      defaultGradeBand: '國中',
+      defaultAcademicTerm: '2026-1',
+    };
+  }
+
+  async function previewOneRoster() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('oneroster-preview');
+    try {
+      const result = await apiClient.previewOneRoster(oneRosterRequest(), token);
+      setOrPreview(result as unknown as Record<string, unknown>);
+      toast.show({ title: 'OneRoster 預覽完成', description: `${result.users} 人／${result.classes} 班／${result.enrollments} 筆修課`, variant: 'success' });
+    } catch (error) {
+      toast.show({ title: 'OneRoster 預覽失敗', description: handleError(error, '請檢查 CSV 格式。'), variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function applyOneRoster() {
+    const token = getToken();
+    if (!token) return;
+    setBusy('oneroster-apply');
+    try {
+      const result = await apiClient.applyOneRoster(oneRosterRequest(), token);
+      setOrPreview(result as unknown as Record<string, unknown>);
+      toast.show({
+        title: 'OneRoster 已匯入',
+        description: `新增 ${result.createdUsers} 人、${result.createdCourses} 班、${result.createdEnrollments} 筆修課`,
+        variant: 'success',
+      });
+      await loadAll();
+    } catch (error) {
+      toast.show({ title: 'OneRoster 匯入失敗', description: handleError(error, '請檢查 CSV。'), variant: 'error' });
     } finally {
       setBusy(null);
     }
@@ -408,8 +709,8 @@ export function SchoolIntegrationsPage() {
           <Card>
             <p role="status" className="text-body text-text-secondary">正在載入整合設定…</p>
           </Card>
-        ) : null}
-
+        ) : (
+          <>
         {activeTab === 'oidc' ? (
           <section id="panel-oidc" role="tabpanel" aria-labelledby="tab-oidc" aria-label="教育雲與單一登入" className="grid gap-4">
             <Card>
@@ -456,6 +757,248 @@ export function SchoolIntegrationsPage() {
                 <li>已啟用 Provider：{(oidcStatus?.configuredProviders ?? []).map((provider) => provider.label).join('、') || '無'}</li>
                 <li>學生個資僅留在校內核心，不會因 OIDC 登入而轉送 Learn Hub。</li>
               </ul>
+            </Card>
+          </section>
+        ) : null}
+
+        {activeTab === 'lti' ? (
+          <section id="panel-lti" role="tabpanel" aria-labelledby="tab-lti" aria-label="LTI 1.3（Moodle／Canvas）" className="grid gap-4">
+            <Card>
+              <h2 className="text-xl font-bold">LTI 1.3 工具設定與金鑰輪替</h2>
+              <p className="mt-1 text-body text-text-secondary">
+                Moodle 4.x／Canvas 可直接貼入工具設定；預設以新分頁啟動避開 iPad Safari ITP，iframe 情境使用 postMessage 儲存橋接。
+              </p>
+              <p className="mt-2 break-all text-sm text-text-secondary">
+                Tool JWKS：{typeof window !== 'undefined' ? window.location.origin : ''}/api/v1/lti/jwks.json
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={BUTTON_CLASS} onClick={() => void download('/lti/tool-config', 'lti-tool-config.json')}>
+                  下載工具設定 JSON
+                </button>
+                <button type="button" className={PRIMARY_BUTTON_CLASS} disabled={busy !== null || loading} onClick={() => void rotateLtiKey()}>
+                  新增 next 金鑰
+                </button>
+              </div>
+              <ul className="mt-3 grid gap-2">
+                {ltiKeys.map((key) => (
+                  <li key={key.id} className="rounded-xl border border-border-subtle p-3 text-sm">
+                    <p className="break-all font-semibold">kid：{key.kid}</p>
+                    <p className="text-text-secondary">
+                      狀態：{key.status === 'active' ? '使用中（active）' : key.status === 'next' ? '待推廣（next）' : '已停用（retired）'}・{key.alg}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {key.status === 'next' ? (
+                        <button type="button" className={BUTTON_CLASS} disabled={busy !== null || loading} onClick={() => void promoteLtiKey(key.id)}>
+                          推廣為 active
+                        </button>
+                      ) : null}
+                      {key.status === 'next' ? (
+                        <button
+                          type="button"
+                          className={DANGER_BUTTON_CLASS}
+                          disabled={busy !== null || loading}
+                          onClick={() => {
+                            if (!window.confirm('確定要捨棄這把 next 金鑰？捨棄後此金鑰無法再使用。')) return;
+                            void retireLtiKey(key.id);
+                          }}
+                        >
+                          捨棄 next 金鑰
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+                {ltiKeys.length === 0 ? <li className="text-body text-text-secondary">尚未建立工具金鑰；可先新增 next 金鑰或由 Deep Linking 自動建立。</li> : null}
+              </ul>
+            </Card>
+            <Card>
+              <h2 className="text-xl font-bold">Moodle／Canvas 平台註冊</h2>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <label className="grid gap-1 font-semibold">
+                  平台名稱
+                  <input className={INPUT_CLASS} value={ltiName} onChange={(event) => setLtiName(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Issuer
+                  <input className={INPUT_CLASS} value={ltiIssuer} onChange={(event) => setLtiIssuer(event.target.value)} placeholder="https://moodle.school.edu.tw" />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Client ID
+                  <input className={INPUT_CLASS} value={ltiClientId} onChange={(event) => setLtiClientId(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Deployment ID
+                  <input className={INPUT_CLASS} value={ltiDeploymentId} onChange={(event) => setLtiDeploymentId(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Auth Login URL
+                  <input className={INPUT_CLASS} value={ltiAuthLoginUrl} onChange={(event) => setLtiAuthLoginUrl(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Auth Token URL
+                  <input className={INPUT_CLASS} value={ltiAuthTokenUrl} onChange={(event) => setLtiAuthTokenUrl(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Keyset URL
+                  <input className={INPUT_CLASS} value={ltiKeysetUrl} onChange={(event) => setLtiKeysetUrl(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  預設啟動模式
+                  <select className={INPUT_CLASS} value={ltiLaunchMode} onChange={(event) => setLtiLaunchMode(event.target.value as 'new_tab' | 'iframe')}>
+                    <option value="new_tab">新分頁（預設）</option>
+                    <option value="iframe">iframe（儲存橋接）</option>
+                  </select>
+                </label>
+              </div>
+              <div className="mt-3">
+                <button
+                  type="button"
+                  className={PRIMARY_BUTTON_CLASS}
+                  disabled={busy !== null || !ltiName.trim() || !ltiIssuer.trim() || !ltiClientId.trim() || !ltiDeploymentId.trim() || !ltiAuthLoginUrl.trim() || !ltiAuthTokenUrl.trim() || !ltiKeysetUrl.trim()}
+                  onClick={() => void createLtiPlatform()}
+                >
+                  建立 LTI 平台
+                </button>
+              </div>
+              <ul className="mt-3 grid gap-2">
+                {ltiPlatforms.map((platform) => (
+                  <li key={platform.id} className="rounded-xl border border-border-subtle p-3 text-sm">
+                    <p className="font-bold">{platform.name}</p>
+                    <p className="break-all text-text-secondary">Issuer：{platform.issuer}・Client：{platform.clientId}</p>
+                    <p className="text-text-secondary">啟動模式：{platform.defaultLaunchMode === 'new_tab' ? '新分頁' : 'iframe'}</p>
+                  </li>
+                ))}
+                {ltiPlatforms.length === 0 ? <li className="text-body text-text-secondary">尚未註冊 LTI 平台。</li> : null}
+              </ul>
+            </Card>
+            <Card>
+              <h2 className="text-xl font-bold">Deep Linking／AGS／NRPS 測試操作</h2>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <label className="grid gap-1 font-semibold">
+                  LTI 資源連結 ID
+                  <input className={INPUT_CLASS} value={ltiResourceLinkId} onChange={(event) => setLtiResourceLinkId(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  作業 ID（AGS）
+                  <input className={INPUT_CLASS} value={ltiAssignmentId} onChange={(event) => setLtiAssignmentId(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  班級（NRPS 匯入）
+                  <input className={INPUT_CLASS} value={ltiCourseId} onChange={(event) => setLtiCourseId(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Deep Linking 回傳 URL
+                  <input className={INPUT_CLASS} value={ltiReturnUrl} onChange={(event) => setLtiReturnUrl(event.target.value)} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  Deep Linking 教案 ID
+                  <input className={INPUT_CLASS} value={ltiLessonId} onChange={(event) => setLtiLessonId(event.target.value)} />
+                </label>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={PRIMARY_BUTTON_CLASS} disabled={busy !== null || loading || !ltiResourceLinkId.trim()} onClick={() => void syncLtiAgs()}>
+                  AGS 同步已發布成績
+                </button>
+                <button type="button" className={BUTTON_CLASS} disabled={busy !== null || loading || !ltiResourceLinkId.trim()} onClick={() => void previewLtiNrps()}>
+                  NRPS 預覽名冊
+                </button>
+                <button type="button" className={BUTTON_CLASS} disabled={busy !== null || loading || !ltiResourceLinkId.trim()} onClick={() => void importLtiNrps()}>
+                  NRPS 冪等匯入
+                </button>
+                <button type="button" className={BUTTON_CLASS} disabled={busy !== null || loading} onClick={() => void signLtiDeepLink()}>
+                  簽發 Deep Linking 回應
+                </button>
+              </div>
+              {ltiNrpsPreview ? (
+                <div className="mt-3 rounded-xl border border-border-subtle bg-surface-canvas p-3 text-body">
+                  <p className="font-bold">NRPS 預覽：{String(ltiNrpsPreview.total ?? 0)} 位成員（{String(ltiNrpsPreview.pages ?? 0)} 頁）</p>
+                </div>
+              ) : null}
+              {ltiDeepLinkJwt ? (
+                <p className="mt-3 break-all rounded-xl border border-border-subtle bg-surface-canvas p-3 text-xs">Deep Linking JWT：{ltiDeepLinkJwt.slice(0, 120)}…</p>
+              ) : null}
+              <h3 className="mt-4 font-bold">AGS 同步紀錄</h3>
+              <ul className="mt-2 grid gap-2 text-sm">
+                {ltiLogs.map((log, index) => (
+                  <li key={String(log.id ?? index)} className="rounded-xl border border-border-subtle p-2">
+                    {String(log.status ?? '')}・分數 {String(log.scoreGiven ?? '')}/{String(log.scoreMaximum ?? '')}
+                  </li>
+                ))}
+                {ltiLogs.length === 0 ? <li className="text-body text-text-secondary">尚無 AGS 同步紀錄。</li> : null}
+              </ul>
+            </Card>
+          </section>
+        ) : null}
+
+        {activeTab === 'oneroster' ? (
+          <section id="panel-oneroster" role="tabpanel" aria-labelledby="tab-oneroster" aria-label="OneRoster 1.1 標準" className="grid gap-4">
+            <Card>
+              <h2 className="text-xl font-bold">OneRoster 1.1 CSV 匯入</h2>
+              <p className="mt-1 text-body text-text-secondary">
+                支援 users.csv／classes.csv／enrollments.csv 單檔或 ZIP；以 sourcedId 冪等對應，重跑不重複建帳或修課。
+              </p>
+              <div className="mt-3 grid gap-3">
+                <label className="grid gap-1 font-semibold">
+                  OneRoster ZIP 封裝
+                  <input
+                    type="file"
+                    accept=".zip,application/zip"
+                    className={`${INPUT_CLASS} py-2`}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void handleOneRosterZip(file);
+                    }}
+                  />
+                </label>
+                {orZipName ? <p className="text-sm text-text-secondary">已選擇：{orZipName}</p> : null}
+                <label className="grid gap-1 font-semibold">
+                  users.csv
+                  <textarea className="min-h-24 w-full rounded-xl border border-border-subtle bg-surface-canvas p-3" value={orUsers} onChange={(event) => { setOrUsers(event.target.value); setOrZipBase64(null); }} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  classes.csv
+                  <textarea className="min-h-24 w-full rounded-xl border border-border-subtle bg-surface-canvas p-3" value={orClasses} onChange={(event) => { setOrClasses(event.target.value); setOrZipBase64(null); }} />
+                </label>
+                <label className="grid gap-1 font-semibold">
+                  enrollments.csv
+                  <textarea className="min-h-24 w-full rounded-xl border border-border-subtle bg-surface-canvas p-3" value={orEnrollments} onChange={(event) => { setOrEnrollments(event.target.value); setOrZipBase64(null); }} />
+                </label>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={BUTTON_CLASS} disabled={busy !== null || (!orZipBase64 && !orUsers.trim() && !orClasses.trim() && !orEnrollments.trim())} onClick={() => void previewOneRoster()}>
+                  預覽 OneRoster
+                </button>
+                <button type="button" className={PRIMARY_BUTTON_CLASS} disabled={busy !== null || !orPreview} onClick={() => void applyOneRoster()}>
+                  確認套用 OneRoster
+                </button>
+              </div>
+              {orPreview ? (
+                <div className="mt-3 rounded-xl border border-border-subtle bg-surface-canvas p-3 text-body">
+                  <p className="font-bold">OneRoster 預覽結果</p>
+                  <p>使用者 {String(orPreview.users ?? 0)}、班級 {String(orPreview.classes ?? 0)}、修課 {String(orPreview.enrollments ?? 0)}</p>
+                  <p>預估新增帳號 {String(orPreview.estimatedNewUsers ?? 0)}、更新 {String(orPreview.estimatedUpdatedUsers ?? 0)}、班級 {String(orPreview.estimatedNewCourses ?? 0)}、修課 {String(orPreview.estimatedNewEnrollments ?? 0)}</p>
+                </div>
+              ) : null}
+            </Card>
+            <Card>
+              <h2 className="text-xl font-bold">OneRoster 標準成績檔下載</h2>
+              <p className="mt-1 text-body text-text-secondary">
+                lineItems.csv／results.csv 僅包含教師已統一發布（published）的成績，含公式注入中和與 BOM 選項。
+              </p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <label className="grid gap-1 font-semibold">
+                  班級
+                  <select className={INPUT_CLASS} value={orCourseId} onChange={(event) => setOrCourseId(event.target.value)}>
+                    <option value="">請選擇</option>
+                    {courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-3">
+                <button type="button" className={PRIMARY_BUTTON_CLASS} disabled={!orCourseId} onClick={() => void download(`/integrations/oneroster/export?courseId=${orCourseId}&bom=1`, 'oneroster-export.zip')}>
+                  下載 OneRoster ZIP
+                </button>
+              </div>
             </Card>
           </section>
         ) : null}
@@ -691,58 +1234,86 @@ export function SchoolIntegrationsPage() {
             <Card>
               <h2 className="text-xl font-bold">BYOS 端點設定</h2>
               <p className="mt-1 text-body text-text-secondary">
-                支援校內 NAS 的 S3 相容與 WebDAV；Google Drive／OneDrive 將於下一切片作為選配外掛加入。
+                支援校內 NAS 的 S3 相容與 WebDAV，以及選配 Google Drive（限 drive.file 免 CASA 範圍）與 OneDrive（適合固定網域託管版或縣市管理員核准 tenant）；雲端硬碟預設安全停用。
               </p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <label className="grid gap-1 font-semibold">
                   類型
-                  <select className={INPUT_CLASS} value={byosKind} onChange={(event) => setByosKind(event.target.value as 'byos_s3' | 'byos_webdav')}>
-                    <option value="byos_s3">S3 相容（NAS／MinIO／Garage／R2）</option>
-                    <option value="byos_webdav">WebDAV（Synology／QNAP NAS）</option>
+                  <select className={INPUT_CLASS} value={byosKind} onChange={(event) => setByosKind(event.target.value as 'byos_s3' | 'byos_webdav' | 'byos_google_drive' | 'byos_onedrive')}>
+                    <option value="byos_s3">S3 相容（NAS／MinIO）</option>
+                    <option value="byos_webdav">WebDAV（Synology／QNAP）</option>
+                    <option value="byos_google_drive">Google Drive（drive.file）</option>
+                    <option value="byos_onedrive">OneDrive（Graph）</option>
                   </select>
                 </label>
                 <label className="grid gap-1 font-semibold">
                   端點名稱
                   <input className={INPUT_CLASS} value={byosName} onChange={(event) => setByosName(event.target.value)} />
                 </label>
-                <label className="grid gap-1 font-semibold">
-                  {byosKind === 'byos_s3' ? 'S3 Endpoint URL' : 'WebDAV Base URL'}
-                  <input className={INPUT_CLASS} value={byosEndpoint} onChange={(event) => setByosEndpoint(event.target.value)} />
-                </label>
-                {byosKind === 'byos_s3' ? (
-                  <label className="grid gap-1 font-semibold">
-                    Bucket
-                    <input className={INPUT_CLASS} value={byosBucket} onChange={(event) => setByosBucket(event.target.value)} />
-                  </label>
-                ) : null}
-                <label className="grid gap-1 font-semibold">
-                  {byosKind === 'byos_s3' ? 'Prefix' : 'Root Path'}
-                  <input className={INPUT_CLASS} value={byosPrefix} onChange={(event) => setByosPrefix(event.target.value)} />
-                </label>
-                {byosKind === 'byos_s3' ? (
+                {byosKind === 'byos_s3' || byosKind === 'byos_webdav' ? (
                   <>
                     <label className="grid gap-1 font-semibold">
-                      Access Key ID（加密儲存）
-                      <input className={INPUT_CLASS} value={byosAccessKey} onChange={(event) => setByosAccessKey(event.target.value)} />
+                      {byosKind === 'byos_s3' ? 'S3 Endpoint URL' : 'WebDAV Base URL'}
+                      <input className={INPUT_CLASS} value={byosEndpoint} onChange={(event) => setByosEndpoint(event.target.value)} />
                     </label>
+                    {byosKind === 'byos_s3' ? (
+                      <label className="grid gap-1 font-semibold">
+                        Bucket
+                        <input className={INPUT_CLASS} value={byosBucket} onChange={(event) => setByosBucket(event.target.value)} />
+                      </label>
+                    ) : null}
                     <label className="grid gap-1 font-semibold">
-                      Secret Access Key（加密儲存）
-                      <input className={INPUT_CLASS} type="password" value={byosSecretKey} onChange={(event) => setByosSecretKey(event.target.value)} />
+                      {byosKind === 'byos_s3' ? 'Prefix' : 'Root Path'}
+                      <input className={INPUT_CLASS} value={byosPrefix} onChange={(event) => setByosPrefix(event.target.value)} />
                     </label>
+                    {byosKind === 'byos_s3' ? (
+                      <>
+                        <label className="grid gap-1 font-semibold">
+                          Access Key ID（加密儲存）
+                          <input className={INPUT_CLASS} value={byosAccessKey} onChange={(event) => setByosAccessKey(event.target.value)} />
+                        </label>
+                        <label className="grid gap-1 font-semibold">
+                          Secret Access Key（加密儲存）
+                          <input className={INPUT_CLASS} type="password" value={byosSecretKey} onChange={(event) => setByosSecretKey(event.target.value)} />
+                        </label>
+                      </>
+                    ) : (
+                      <>
+                        <label className="grid gap-1 font-semibold">
+                          Bearer Token（或改用帳密，皆加密儲存）
+                          <input className={INPUT_CLASS} type="password" value={byosBearerToken} onChange={(event) => setByosBearerToken(event.target.value)} />
+                        </label>
+                        <label className="grid gap-1 font-semibold">
+                          帳號
+                          <input className={INPUT_CLASS} value={byosUsername} onChange={(event) => setByosUsername(event.target.value)} />
+                        </label>
+                        <label className="grid gap-1 font-semibold">
+                          密碼
+                          <input className={INPUT_CLASS} type="password" value={byosPassword} onChange={(event) => setByosPassword(event.target.value)} />
+                        </label>
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
                     <label className="grid gap-1 font-semibold">
-                      Bearer Token（或改用帳密，皆加密儲存）
-                      <input className={INPUT_CLASS} type="password" value={byosBearerToken} onChange={(event) => setByosBearerToken(event.target.value)} />
+                      API Base URL（選填，測試／私有雲用）
+                      <input className={INPUT_CLASS} value={byosApiBaseUrl} onChange={(event) => setByosApiBaseUrl(event.target.value)} />
                     </label>
+                    {byosKind === 'byos_google_drive' ? (
+                      <label className="grid gap-1 font-semibold">
+                        Folder ID
+                        <input className={INPUT_CLASS} value={byosFolderId} onChange={(event) => setByosFolderId(event.target.value)} />
+                      </label>
+                    ) : (
+                      <label className="grid gap-1 font-semibold">
+                        Drive ID（選填，預設 /me/drive）
+                        <input className={INPUT_CLASS} value={byosDriveId} onChange={(event) => setByosDriveId(event.target.value)} />
+                      </label>
+                    )}
                     <label className="grid gap-1 font-semibold">
-                      帳號
-                      <input className={INPUT_CLASS} value={byosUsername} onChange={(event) => setByosUsername(event.target.value)} />
-                    </label>
-                    <label className="grid gap-1 font-semibold">
-                      密碼
-                      <input className={INPUT_CLASS} type="password" value={byosPassword} onChange={(event) => setByosPassword(event.target.value)} />
+                      Access Token（加密儲存）
+                      <input className={INPUT_CLASS} type="password" value={byosAccessToken} onChange={(event) => setByosAccessToken(event.target.value)} />
                     </label>
                   </>
                 )}
@@ -755,7 +1326,7 @@ export function SchoolIntegrationsPage() {
                 <button
                   type="button"
                   className={PRIMARY_BUTTON_CLASS}
-                  disabled={busy !== null || !byosName.trim() || !byosEndpoint.trim() || (byosKind === 'byos_s3' && !byosBucket.trim())}
+                  disabled={busy !== null || !byosName.trim() || ((byosKind === 'byos_s3' || byosKind === 'byos_webdav') && !byosEndpoint.trim()) || (byosKind === 'byos_s3' && !byosBucket.trim()) || ((byosKind === 'byos_google_drive' || byosKind === 'byos_onedrive') && !byosAccessToken.trim())}
                   onClick={() => void createByosEndpoint()}
                 >
                   建立 BYOS 端點
@@ -766,7 +1337,7 @@ export function SchoolIntegrationsPage() {
                   <li key={endpoint.id} className="rounded-xl border border-border-subtle p-3 text-body">
                     <p className="font-bold">{endpoint.name}</p>
                     <p className="text-text-secondary">
-                      {endpoint.kind === 'byos_s3' ? 'S3 相容' : 'WebDAV'}；{endpoint.hasCredentials ? '已設定加密憑證' : '未設定憑證'}；{endpoint.purgeAfterArchive ? '歸檔後清理暫存' : '保留暫存'}
+                      {byosKindLabel(endpoint.kind)}；{endpoint.hasCredentials ? '已設定加密憑證' : '未設定憑證'}；{endpoint.purgeAfterArchive ? '歸檔後清理暫存' : '保留暫存'}
                     </p>
                   </li>
                 ))}
@@ -816,6 +1387,8 @@ export function SchoolIntegrationsPage() {
             </Card>
           </section>
         ) : null}
+          </>
+        )}
       </div>
     </RoleShell>
   );

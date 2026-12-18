@@ -25,7 +25,8 @@
     "ioredis": "^5.8.2",
     "jose": "^6.3.0",
     "pg": "^8.23.1",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
