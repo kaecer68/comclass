@@ -6,6 +6,9 @@ import { RoleGuard } from './components/RoleGuard.js';
 import { ModuleFlagsProvider } from './components/ui/ModuleGate.js';
 
 // 首頁與登入維持 eager 載入以保住冷啟動 FCP；其餘頁面全部依路由拆 chunk。
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })),
+);
 const LessonEditorPage = lazy(() =>
   import('./pages/LessonEditorPage.js').then((m) => ({ default: m.LessonEditorPage })),
 );
@@ -197,6 +200,7 @@ export function App() {
         <Routes>
         <Route path="/verify/impact/:id" element={<ImpactVerifyPageRoute />} />
         <Route path="/" element={<RootLandingRoute />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/hub" element={<HubExplorePage />} />
         <Route path="/hub/resources/:id" element={<HubDetailPage />} />
