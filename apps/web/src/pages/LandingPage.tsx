@@ -762,7 +762,12 @@ export function LandingPage() {
               </span>
             ))}
           </div>
-          <p className="mt-3">班聯網 ComClass・開源 AGPL-3.0</p>
+          <p className="mt-3">
+            班聯網 ComClass・開源 AGPL-3.0・
+            <Link to="/privacy" className="underline underline-offset-4">
+              隱私權與客服告知
+            </Link>
+          </p>
         </footer>
       </main>
 
