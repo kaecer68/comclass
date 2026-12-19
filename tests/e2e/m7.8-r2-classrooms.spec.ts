@@ -396,7 +396,7 @@ test.describe('M7.8 R2 雙教室、共用白板與旁聽閉環', () => {
     const auditPage = await auditCtx.newPage();
     await auditPage.goto('/');
     await auditPage.getByRole('button', { name: '申請旁聽' }).first().click();
-    await auditPage.getByRole('textbox').first().fill(auditCode);
+    await auditPage.getByRole('dialog', { name: '輸入旁聽碼' }).getByRole('textbox').first().fill(auditCode);
     await auditPage.getByRole('button', { name: '驗證並進入旁聽' }).click();
     await expect(auditPage).toHaveURL(/\/sessions\/[^/]+\/audit$/);
 

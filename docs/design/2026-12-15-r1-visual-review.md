@@ -46,3 +46,5 @@
 
 1. **主 bundle 餘裕有限**：`41dbae2` 主 bundle 為 2,087,495 bytes；微型收口後 `index-BXrDurip.js` 為 2,086,409 bytes，仍低於 2,097,152 bytes 的 Workbox 2 MiB precache 上限（餘裕約 10.5 KB）。本次已移除 `tailwind-merge` 避免超限；後續新增 runtime 依賴前需先做路由級 code splitting。
 2. **M4 書面複審待補**：待 MiniMax Token Plan 額度恢復後，可補派 M4 產出獨立書面審查意見。
+
+> 2026-12-19 註：登入前首頁依 Gemini 審查新增「單行 6 碼迷你輸入＋進班」（非 6 格大輸入區塊、非旁聽碼），取代原先的文字連結「免登入進班（課堂代碼）」。細節見 `docs/progress/2026-12-19-landing-ux-v2-progress.md`。

@@ -131,7 +131,9 @@ describe('role-gated workspace', () => {
     expect(screen.getByRole('link', { name: '學生登入' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '家長登入' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '學校行政' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: '免登入進班' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '課堂代碼' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進班' })).toBeInTheDocument();
     // R1 首頁主標（E2E 錨點）
     expect(
       screen.getByRole('heading', { name: 'One World, One Classroom' }),

@@ -157,8 +157,10 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
 
       // 公開即時課卡（overflow-hidden 的 Card）內的頂條
       const card = await waitFor(() => {
-        const found = container.querySelector('.overflow-hidden');
-        expect(found).not.toBeNull();
+        const found = Array.from(container.querySelectorAll('.overflow-hidden')).find((el) =>
+          el.querySelector('.bg-role-student-soft'),
+        );
+        expect(found).toBeDefined();
         return found as HTMLElement;
       });
       const band = card.querySelector('.bg-role-student-soft') as HTMLElement;
@@ -512,7 +514,7 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
   });
 
   describe('P1-5 未登入首頁體驗收斂', () => {
-    it('首頁只以一列文字連結提供角色入口，沒有巨大的 6 碼輸入區塊', () => {
+    it('首頁以一列文字連結提供角色入口，免登入進班只有單行迷你輸入（非 6 格大區塊）', () => {
       vi.stubGlobal('fetch', vi.fn(async () => json([])));
       const { container } = render(withAuth(null, <LandingPage />));
 
@@ -521,8 +523,13 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
       expect(within(nav).getByRole('link', { name: '學生登入' })).toBeInTheDocument();
       expect(within(nav).getByRole('link', { name: '家長登入' })).toBeInTheDocument();
       expect(within(nav).getByRole('link', { name: '學校行政' })).toBeInTheDocument();
-      // 6 碼課堂代碼只留次要連結，不再是主要入口
-      expect(within(nav).getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeInTheDocument();
+      // 課堂代碼進班：獨立於角色登入連結，單行輸入框＋「進班」按鈕（不是 6 格大輸入區塊）
+      const joinForm = screen.getByRole('form', { name: '免登入進班' });
+      expect(within(joinForm).getByRole('textbox', { name: '課堂代碼' })).toHaveAttribute(
+        'maxlength',
+        '6',
+      );
+      expect(within(joinForm).getByRole('button', { name: '進班' })).toBeInTheDocument();
       expect(container.querySelectorAll('.grid-cols-6').length).toBe(0);
     });
 
@@ -576,7 +583,7 @@ describe('R1 複審修正：公開櫥窗與教師外殼', () => {
 
       await user.click(await screen.findByRole('button', { name: '申請旁聽' }));
 
-      const codeInputs = await screen.findAllByRole('textbox');
+      const codeInputs = await within(await screen.findByRole('dialog')).findAllByRole('textbox');
       await user.type(cellAt(codeInputs, 0), '123456');
       await user.click(screen.getByRole('button', { name: '驗證並進入旁聽' }));
 

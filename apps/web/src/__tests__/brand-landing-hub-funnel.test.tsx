@@ -117,16 +117,16 @@ describe('階段 C-1 品牌首頁與 Hub 雙向導流', () => {
       '開放 Open',
       '協同 Collaborative',
       'AI 智學 AI-Guided',
-      '開源架構・資料自主',
-      '跨工具整合・舊檔無痛活化',
-      '開放策展生態・跨版本共享',
-      '單班原地「班班相聯」',
-      '三屏解耦・雙師分工與無干擾觀課',
-      '全畫面小組共筆・真正的翻轉互動',
-      'AI 協作減負・教師最後把關',
-      '蘇格拉底式 AI 伴學・只引導不洩答',
-      '課堂即歷程・親師生透明共好',
-      '角色對號入座',
+      '資料留在自己手上',
+      '舊檔案直接變互動課',
+      '免費改編全台好教案',
+      '單班一鍵變跨校共學',
+      '校園防火牆與弱網也能連線',
+      '小組共筆，進度一眼看見',
+      'AI 草擬，老師最後把關',
+      '只給線索、不給答案',
+      '上課紀錄自動變學習歷程',
+      '無論你是哪個角色，馬上開始使用',
       '給老師',
       '給學生與家長',
       '給教網中心與學校',
@@ -149,7 +149,8 @@ describe('階段 C-1 品牌首頁與 Hub 雙向導流', () => {
     render(withAuth(null, <LandingPage />));
     fireEvent.click(screen.getByRole('tab', { name: '協同' }));
     expect(screen.getByRole('tab', { name: '協同' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/單班開課可原地納入 2–6 班跨校共學/)).toBeInTheDocument();
+    expect(screen.getByText('2–6 班跨校連線，同上一堂課')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /教師課堂中控台畫面/ })).toHaveAttribute('src', '/landing/collab.webp');
     fireEvent.click(screen.getByRole('tab', { name: 'AI 智學' }));
     expect(screen.getByRole('tab', { name: 'AI 智學' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: '免登入 10 秒體驗三大特色' }));

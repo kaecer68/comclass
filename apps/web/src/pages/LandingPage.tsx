@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Library, MessagesSquare, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -12,7 +12,7 @@ import { AppIcon } from '../components/AppIcon.js';
 import { TopBar } from '../components/shell/TopBar.js';
 import { Card } from '../components/ui/Card.js';
 import { Chip, StatusPill } from '../components/ui/Chip.js';
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/StateViews.js';
+import { ErrorState, Skeleton } from '../components/ui/StateViews.js';
 import { CodeInput } from '../components/ui/CodeInput.js';
 import { Modal } from '../components/ui/Modal.js';
 import { cx } from '../components/ui/cx.js';
@@ -22,6 +22,8 @@ interface AdvantageTab {
   label: string;
   title: string;
   description: string;
+  image: string;
+  imageAlt: string;
   icon: LucideIcon;
   solid: string;
   frame: string;
@@ -29,13 +31,16 @@ interface AdvantageTab {
   soft: string;
 }
 
+const PREVIEW_IMAGE_SIZE = { width: 1280, height: 800 } as const;
+
 const ADVANTAGE_TABS: AdvantageTab[] = [
   {
     id: 'open',
     label: '開放',
-    title: '開放 Open：資料自主・工具互通・教案共創',
-    description:
-      'AGPL-3.0-only 開源核心，支援縣市自架與標準 OIDC；現有 PPTX／DOCX／PDF 與 YouTube、Canva、Google 簡報、PhET 都能安全整合，Learn Hub 讓好教案跨校流動。',
+    title: '找到好教案，15 秒變互動課',
+    description: '全台老師共備的教案免費試看、直接改編，也能放進你原本的簡報與影片。',
+    image: '/landing/open.webp',
+    imageAlt: 'Learn Hub 教案列表畫面：依學科與學段瀏覽免費教案，每張卡片都能試看',
     icon: Library,
     solid: 'bg-role-teacher',
     frame: 'border-role-teacher',
@@ -45,9 +50,10 @@ const ADVANTAGE_TABS: AdvantageTab[] = [
   {
     id: 'collaborative',
     label: '協同',
-    title: '協同 Collaborative：班班相聯・雙師巡堂・無干擾觀課',
-    description:
-      '單班開課可原地納入 2–6 班跨校共學，內建排他控麥、TURN/TLS 穿透與弱網保底；主講、大屏與協同教師三屏解耦，支援無干擾觀課與全畫面小組共筆。',
+    title: '2–6 班跨校連線，同上一堂課',
+    description: '老師用九宮格一眼看見各組進度，一鍵把學生作品匿名投射到大屏。',
+    image: '/landing/collab.webp',
+    imageAlt: '教師課堂中控台畫面：九宮格同時顯示各組白板與作答進度',
     icon: MessagesSquare,
     solid: 'bg-role-student',
     frame: 'border-role-student',
@@ -57,9 +63,10 @@ const ADVANTAGE_TABS: AdvantageTab[] = [
   {
     id: 'ai-guided',
     label: 'AI 智學',
-    title: 'AI 智學 AI-Guided：AI 幫老師減負、給學生個別引導、課堂自動變歷程',
-    description:
-      'AI 依 108 課綱草擬任務與評分規準，教師確認才計分；蘇格拉底式伴學只給思考線索不洩答；課堂、白板、外景與自主學習打卡自動沉澱為學習歷程與家長摘要。',
+    title: 'AI 幫忙草擬，老師最後把關',
+    description: '依 108 課綱草擬任務與 4 級制評分規準，老師確認才計分；課堂自動變成學習歷程。',
+    image: '/landing/ai.webp',
+    imageAlt: 'AI 評分規準畫面：4 級制規準與 AI 初評草稿，等待教師確認後才計分',
     icon: Sparkles,
     solid: 'bg-accent-live',
     frame: 'border-accent-live',
@@ -84,16 +91,16 @@ const WHY_CARDS: Array<{
     soft: 'bg-role-teacher-soft',
     items: [
       {
-        title: '開源架構・資料自主',
-        body: 'AGPL-3.0-only 開源核心，純瀏覽器相容現有平板與大屏；支援縣市自架與標準 OIDC（Google／Microsoft／校務單一登入），資料與權限留在自己手上。',
+        title: '資料留在自己手上',
+        body: '縣市與學校可自架，登入沿用 Google、Microsoft 或校務帳號。',
       },
       {
-        title: '跨工具整合・舊檔無痛活化',
-        body: '現有 PPTX／DOCX／PDF 快速轉為互動積木，直接安全嵌入 YouTube、Canva、Google 簡報與 PhET，搭配 NotebookLM 匯入閃卡與語音導覽。',
+        title: '舊檔案直接變互動課',
+        body: '現有 PPT、PDF 與 YouTube、Canva 影片，一鍵變成互動課。',
       },
       {
-        title: '開放策展生態・跨版本共享',
-        body: 'Learn Hub 社群共編康軒／翰林／南一／龍騰多版本標籤，15 秒把影片變互動微課，合法改編（Fork）並累積跨校採用與公開授課佐證。',
+        title: '免費改編全台好教案',
+        body: '跨出版社版本的教案，老師共編、免費改編。',
       },
     ],
   },
@@ -105,37 +112,37 @@ const WHY_CARDS: Array<{
     soft: 'bg-role-student-soft',
     items: [
       {
-        title: '單班原地「班班相聯」',
-        body: '從單班開課一鍵納入 2–6 班跨校共學（並容納遠距生與外景實景採集），內建排他控麥、支援 TURN/TLS 防火牆穿透架構與弱網保底語音簡報。',
+        title: '單班一鍵變跨校共學',
+        body: '從自己的班級出發，納入 2–6 班一起上課。',
       },
       {
-        title: '三屏解耦・雙師分工與無干擾觀課',
-        body: '主講端掌控教案節奏、大屏純淨公播不洩漏個資、協同教師專注本班巡堂與初篩，內建時間軸隱形觀課筆記。',
+        title: '校園防火牆與弱網也能連線',
+        body: '網路不穩時，仍能聽到講解、跟上進度。',
       },
       {
-        title: '全畫面小組共筆・真正的翻轉互動',
-        body: '學生平板直接開啟小組白板與雙盲同儕互評，教師九宮格一眼看見進度並一鍵匿名投射大屏引導思辨。',
+        title: '小組共筆，進度一眼看見',
+        body: '學生用平板共寫白板，老師九宮格掌握全班。',
       },
     ],
   },
   {
     id: 'ai-guided',
     heading: 'AI 智學 AI-Guided',
-    subtitle: 'AI 幫老師減負、給學生個別引導、課堂自動變歷程',
+    subtitle: 'AI 減負・個別引導・課堂即歷程',
     tone: 'text-text-primary',
     soft: 'bg-accent-live-soft',
     items: [
       {
-        title: 'AI 協作減負・教師最後把關',
-        body: 'AI 依 108 課綱草擬任務與 4 級制評分規準；支援跨班派發、分組批改、拍照旋轉標記與「AI 初評草稿（教師確認才計分）」，一鍵統一發布並匯出成績。',
+        title: 'AI 草擬，老師最後把關',
+        body: '備課與批改交給 AI 起草，老師確認才計分。',
       },
       {
-        title: '蘇格拉底式 AI 伴學・只引導不洩答',
-        body: '課中與居家預習內建防抄襲護欄，只給思考線索；搭配 5 秒快拍個人錯題本與連對斬除機制。',
+        title: '只給線索、不給答案',
+        body: '學生卡關時，AI 引導思考而不直接公布解答。',
       },
       {
-        title: '課堂即歷程・親師生透明共好',
-        body: '課堂白板、討論、外景與 30 秒自主學習打卡自動沉澱，一鍵轉學習歷程草稿；家長端同步看懂白話成長摘要與 AI 協作透明度。',
+        title: '上課紀錄自動變學習歷程',
+        body: '家長收到白話成長摘要，看懂孩子學到什麼。',
       },
     ],
   },
@@ -146,6 +153,39 @@ const ROLE_LINKS = [
   { to: '/login?role=student', label: '學生登入' },
   { to: '/login?role=parent', label: '家長登入' },
   { to: '/login?role=school', label: '學校行政' },
+];
+
+const ROLE_CARDS: Array<{
+  id: string;
+  title: string;
+  body: string;
+  solid: string;
+  primary: { to: string; label: string };
+  secondary?: { to: string; label: string };
+}> = [
+  {
+    id: 'teacher',
+    title: '給老師',
+    body: '把備課、課堂與評分收進同一個工作台；AI 草擬任務與初評，老師最後把關，真正減負。',
+    solid: 'bg-role-teacher',
+    primary: { to: '/hub/create', label: '免費試做 1 堂互動微課 →' },
+    secondary: { to: '/login?role=teacher', label: '已有帳號？進入工作台' },
+  },
+  {
+    id: 'student-parent',
+    title: '給學生與家長',
+    body: '學生用白板與蘇格拉底式 AI 引導思考；家長用白話成長摘要，看見孩子的學習軌跡。',
+    solid: 'bg-role-student',
+    primary: { to: '/join', label: '輸入課堂代碼進班 →' },
+    secondary: { to: '/hub', label: '試看公開互動課程' },
+  },
+  {
+    id: 'school',
+    title: '給教網中心與學校',
+    body: '支援縣市自架與開放資料；資料自主、工具互通，不被單一廠商鎖定。',
+    solid: 'bg-accent-primary',
+    primary: { to: '/hub/alliance', label: '了解免費自架與縣市專區 →' },
+  },
 ];
 
 const TRUST_STRIP = [
@@ -163,6 +203,10 @@ const TRUST_LABELS: Record<string, string> = {
 
 const PREVIEW_STEP_MS = 3200;
 
+function normalizeCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
 export function LandingPage() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
@@ -170,6 +214,7 @@ export function LandingPage() {
   const [installable, setInstallable] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const [joinCode, setJoinCode] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -189,6 +234,14 @@ export function LandingPage() {
     const onPrompt = () => setInstallable(true);
     window.addEventListener('beforeinstallprompt', onPrompt);
     return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
+  useEffect(() => {
+    // 首屏載完後預載其餘預覽圖，切換頁籤時不閃空白
+    for (const tab of ADVANTAGE_TABS.slice(1)) {
+      const img = new Image();
+      img.src = tab.image;
+    }
   }, []);
 
   const loadShowcase = useCallback(() => {
@@ -317,6 +370,11 @@ export function LandingPage() {
     }
   }
 
+  function submitJoin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    navigate(joinCode ? `/join?code=${joinCode}` : '/join');
+  }
+
   function startPreview() {
     setActiveTab(0);
     setPreviewing(true);
@@ -415,27 +473,38 @@ export function LandingPage() {
               role="tabpanel"
               id={`advantage-panel-${currentTab?.id}`}
               aria-labelledby={`advantage-tab-${currentTab?.id}`}
-              className="mt-4 min-h-[150px]"
+              className="mt-4"
             >
-              <div className="flex items-start gap-3">
+              <div className="overflow-hidden rounded-tile border border-border-subtle bg-surface-panel">
+                <img
+                  key={currentTab?.image}
+                  src={currentTab?.image}
+                  alt={currentTab?.imageAlt}
+                  width={PREVIEW_IMAGE_SIZE.width}
+                  height={PREVIEW_IMAGE_SIZE.height}
+                  decoding="async"
+                  fetchPriority={activeTab === 0 ? 'high' : 'auto'}
+                  className="block h-auto w-full"
+                />
+              </div>
+              <div className="mt-3 flex items-start gap-3">
                 <span
                   className={cx(
-                    'flex h-14 w-14 shrink-0 items-center justify-center rounded-tile',
+                    'flex h-12 w-12 shrink-0 items-center justify-center rounded-tile',
                     currentTab?.soft,
                   )}
                 >
                   <AppIcon
                     icon={currentTab?.icon ?? Library}
-                    className={cx('h-8 w-8', currentTab?.strong)}
+                    className={cx('h-7 w-7', currentTab?.strong)}
                   />
                 </span>
                 <div className="min-w-0">
-                  <p className={cx('text-title font-bold', currentTab?.strong)}>
-                    {currentTab?.title}
-                  </p>
+                  <p className={cx('text-title font-bold', currentTab?.strong)}>{currentTab?.title}</p>
                   <p className="mt-1 text-body text-text-secondary">{currentTab?.description}</p>
                 </div>
               </div>
+              <p className="mt-2 text-meta text-text-secondary">實際產品畫面（示範資料）</p>
             </div>
             <button
               type="button"
@@ -449,33 +518,55 @@ export function LandingPage() {
           </div>
         </section>
 
-        <nav aria-label="角色入口" className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-1">
-          {ROLE_LINKS.map((entry) => (
-            <Link
-              key={entry.to}
-              to={entry.to}
-              className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-            >
-              {entry.label}
-            </Link>
-          ))}
-          <span aria-hidden="true" className="text-text-secondary">
-            ・
-          </span>
-          <Link
-            to="/join"
-            className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-text-secondary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+        <div className="mt-8 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
+          <nav aria-label="角色入口" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            {ROLE_LINKS.map((entry) => (
+              <Link
+                key={entry.to}
+                to={entry.to}
+                className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              >
+                {entry.label}
+              </Link>
+            ))}
+          </nav>
+          <form
+            aria-label="免登入進班"
+            onSubmit={submitJoin}
+            className="flex flex-wrap items-center gap-2 rounded-card border-2 border-role-student bg-role-student-soft p-2"
           >
-            免登入進班（課堂代碼）
-          </Link>
-        </nav>
+            <label htmlFor="landing-join-code" className="px-2 text-body font-bold text-role-student-strong">
+              學生進班
+            </label>
+            <input
+              id="landing-join-code"
+              name="code"
+              value={joinCode}
+              onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
+              inputMode="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={6}
+              placeholder="輸入 6 碼課堂代碼"
+              aria-label="課堂代碼"
+              className="min-h-12 w-48 rounded-control border border-border-control bg-surface-elevated px-3 text-title font-semibold tracking-[0.2em] text-text-primary placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-text-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+            />
+            <button
+              type="submit"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-control bg-role-student px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+            >
+              進班
+            </button>
+          </form>
+        </div>
 
         <section aria-labelledby="why-heading" className="mt-12">
           <h2 id="why-heading" className="text-h2 font-bold text-text-primary">
             為什麼現在需要班聯網？
           </h2>
           <p className="mt-2 max-w-3xl text-body text-text-secondary">
-            從資料自主、跨班協同到 AI 輔助備課，班聯網把老師真正需要的功能做成開放且可自架的教室基礎設施。
+            老師真正需要的功能，做成開放、可自架的教室基礎設施。
           </p>
           <div className="mt-4 grid gap-4 lg:grid-cols-3">
             {WHY_CARDS.map((card) => (
@@ -488,7 +579,7 @@ export function LandingPage() {
                   {card.items.map((item) => (
                     <div key={item.title}>
                       <h3 className="text-body font-bold text-text-primary">{item.title}</h3>
-                      <p className="mt-1 text-meta leading-relaxed text-text-secondary">{item.body}</p>
+                      <p className="mt-1 text-body text-text-secondary">{item.body}</p>
                     </div>
                   ))}
                 </div>
@@ -497,66 +588,14 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section aria-labelledby="showcase-heading" className="mt-12">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="showcase-heading" className="text-h2 font-bold text-text-primary">
-              公開即時教學與 Learn Hub 活教案精選
-            </h2>
-            <Link
-              to="/hub"
-              className="inline-flex min-h-12 items-center rounded-control px-2 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-            >
-              查看全部教案
-            </Link>
-          </div>
-          <div className="mt-4">
-            {showcase === 'loading' ? <Skeleton rows={3} label="載入精選內容" /> : null}
-            {showcase === 'error' ? (
-              <ErrorState
-                title="無法載入精選內容"
-                message={showcaseError}
-                onRetry={loadShowcase}
-              />
-            ) : null}
-            {showcase === 'ready' && hubResources.length > 0 ? (
-              <div>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-title font-bold text-text-primary">Learn Hub 活教案精選</h3>
-                  <span className="text-meta text-text-secondary">免費共備資源・免登入即可試看</span>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  {hubResources.slice(0, 4).map((resource) => (
-                    <Card key={resource.id} flush className="overflow-hidden">
-                      <div className="flex h-[68px] items-center justify-between gap-2 bg-role-teacher-soft px-4">
-                        <span className="text-meta font-bold text-role-teacher-strong">
-                          {resource.subject || '跨科'}
-                        </span>
-                        <Chip surface="elevated">{resource.gradeBand || '全年段'}</Chip>
-                      </div>
-                      <div className="grid gap-2 p-4">
-                        <p className="text-title font-bold text-text-primary">{resource.title}</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Chip>{TRUST_LABELS[resource.trustTier] ?? '教師實戰採用'}</Chip>
-                          <Chip>{resource.durationBucket || '15 分鐘'}</Chip>
-                        </div>
-                        <div className="mt-1">
-                          <Link
-                            to={`/hub/resources/${resource.id}`}
-                            className="inline-flex min-h-12 items-center rounded-control border border-border-control px-4 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                          >
-                            試看這堂課
-                          </Link>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+        {showcase !== 'ready' || hasShowcaseContent ? (
+          <section aria-labelledby="showcase-heading" className="mt-12">
             {showcase === 'ready' && sessions.length > 0 ? (
-              <div className="mt-6">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-title font-bold text-text-primary">公開即時教學</h3>
+              <div className="mb-8">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <StatusPill tone="live" surface="elevated">
+                    正在進行公開課
+                  </StatusPill>
                   <span className="text-meta text-text-secondary">
                     旁聽僅限線上即時教學（選課後才依條件輸入旁聽碼）
                   </span>
@@ -606,52 +645,90 @@ export function LandingPage() {
                 </div>
               </div>
             ) : null}
-            {showcase === 'ready' && hubResources.length > 0 && sessions.length === 0 ? (
-              <p className="mt-4 rounded-tile bg-surface-panel px-4 py-3 text-meta text-text-secondary">
-                目前沒有公開即時教學，先看看上方 Learn Hub 活教案。
-              </p>
-            ) : null}
-            {showcase === 'ready' && !hasShowcaseContent ? (
-              <EmptyState
-                title="精選內容即將推出"
-                description="先免費註冊，建立你的第一份公開教案"
-                icon={<AppIcon icon={Library} className="h-7 w-7" />}
-                action={
-                  <Link
-                    to="/login"
-                    className="inline-flex min-h-12 items-center justify-center rounded-control bg-accent-primary px-5 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
-                  >
-                    免費註冊 / 登入
-                  </Link>
-                }
-              />
-            ) : null}
-          </div>
-        </section>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="showcase-heading" className="text-h2 font-bold text-text-primary">
+                Learn Hub 活教案精選
+              </h2>
+              <Link
+                to="/hub"
+                className="inline-flex min-h-12 items-center rounded-control px-2 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+              >
+                查看全部教案
+              </Link>
+            </div>
+            <p className="text-meta text-text-secondary">免費共備資源・免登入即可試看</p>
+            <div className="mt-4">
+              {showcase === 'loading' ? <Skeleton rows={3} label="載入精選內容" /> : null}
+              {showcase === 'error' ? (
+                <ErrorState
+                  title="無法載入精選內容"
+                  message={showcaseError}
+                  onRetry={loadShowcase}
+                />
+              ) : null}
+              {showcase === 'ready' && hubResources.length > 0 ? (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {hubResources.slice(0, 4).map((resource) => (
+                    <Card key={resource.id} flush className="overflow-hidden">
+                      <div className="flex h-[68px] items-center justify-between gap-2 bg-role-teacher-soft px-4">
+                        <span className="text-meta font-bold text-role-teacher-strong">
+                          {resource.subject || '跨科'}
+                        </span>
+                        <Chip surface="elevated">{resource.gradeBand || '全年段'}</Chip>
+                      </div>
+                      <div className="grid gap-2 p-4">
+                        <p className="text-title font-bold text-text-primary">{resource.title}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Chip>{TRUST_LABELS[resource.trustTier] ?? '教師實戰採用'}</Chip>
+                          <Chip>{resource.durationBucket || '15 分鐘'}</Chip>
+                        </div>
+                        <div className="mt-1">
+                          <Link
+                            to={`/hub/resources/${resource.id}`}
+                            className="inline-flex min-h-12 items-center rounded-control border border-border-control px-4 text-title font-semibold text-text-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                          >
+                            試看這堂課
+                          </Link>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
 
         <section aria-labelledby="roles-heading" className="mt-12">
           <h2 id="roles-heading" className="text-h2 font-bold text-text-primary">
-            角色對號入座
+            無論你是哪個角色，馬上開始使用
           </h2>
           <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <Card className="grid gap-2">
-              <h3 className="text-title font-bold text-text-primary">給老師</h3>
-              <p className="text-body text-text-secondary">
-                把備課、課堂與評分收進同一個工作台；AI 草擬任務與初評，教師最後把關，真正減負。
-              </p>
-            </Card>
-            <Card className="grid gap-2">
-              <h3 className="text-title font-bold text-text-primary">給學生與家長</h3>
-              <p className="text-body text-text-secondary">
-                學生用白板與蘇格拉底式 AI 引導思考；家長用白話成長摘要看見孩子的學習軌跡。
-              </p>
-            </Card>
-            <Card className="grid gap-2">
-              <h3 className="text-title font-bold text-text-primary">給教網中心與學校</h3>
-              <p className="text-body text-text-secondary">
-                支援縣市自架、標準 OIDC 與開放資料；資料自主、工具互通，不被單一廠商鎖定。
-              </p>
-            </Card>
+            {ROLE_CARDS.map((card) => (
+              <Card key={card.id} className="grid content-start gap-3">
+                <h3 className="text-title font-bold text-text-primary">{card.title}</h3>
+                <p className="text-body text-text-secondary">{card.body}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <Link
+                    to={card.primary.to}
+                    className={cx(
+                      'inline-flex min-h-12 items-center justify-center rounded-control px-4 text-title font-semibold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary',
+                      card.solid,
+                    )}
+                  >
+                    {card.primary.label}
+                  </Link>
+                  {card.secondary ? (
+                    <Link
+                      to={card.secondary.to}
+                      className="inline-flex min-h-12 items-center rounded-control px-1 text-body font-semibold text-accent-primary underline underline-offset-4 hover:bg-surface-panel focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent-primary"
+                    >
+                      {card.secondary.label}
+                    </Link>
+                  ) : null}
+                </div>
+              </Card>
+            ))}
           </div>
         </section>
 
@@ -661,7 +738,7 @@ export function LandingPage() {
               <p className="text-body text-text-secondary">
                 {isIos && !installable
                   ? 'iOS：以 Safari 分享選單「加入主畫面」，即可像 App 一樣開啟課堂。'
-                  : '安裝主畫面後可全螢幕開啟課堂，外景採集亦更順暢。'}
+                  : '加入平板／手機主畫面，上課全螢幕不誤觸、戶外教學也能順暢回傳。'}
               </p>
               {installable ? (
                 <button
