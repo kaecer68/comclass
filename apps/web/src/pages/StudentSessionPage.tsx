@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Hand, Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { Button, GlassPanel, useToast } from '@comclass/ui';
 import type { ProjectedRoomState, WhiteboardDocumentsResponse } from '@comclass/contracts';
@@ -361,7 +361,7 @@ export function StudentSessionView({
                 }
                 const self = state.participants.find((participant) => participant.isSelf);
                 return (
-                  <div className="mt-4 min-h-[55dvh]">
+                  <div className="mt-4 h-[62dvh] min-h-[480px]">
                     <Suspense fallback={<p className="p-4 text-text-secondary">白板載入中…</p>}>
                       <WhiteboardPanel
                         documentName={document.documentName}
@@ -552,11 +552,17 @@ function readStoredStudent(sessionId: string): StoredStudent | null {
   }
 }
 
+/** 課堂代碼：6 碼英數大寫（首頁快速進班以 ?code= 帶入） */
+function normalizeJoinCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
 export function StudentSessionPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const [joinCode, setJoinCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const [joinCode, setJoinCode] = useState(() => normalizeJoinCode(searchParams.get('code') ?? ''));
   const [displayName, setDisplayName] = useState('');
   const [inPhysicalRoom, setInPhysicalRoom] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -626,7 +632,7 @@ export function StudentSessionPage() {
               className="min-h-12 rounded-xl border border-border-subtle bg-surface-canvas px-4 text-2xl tracking-[0.3em]"
               value={joinCode}
               onChange={(event) =>
-                setJoinCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+                setJoinCode(normalizeJoinCode(event.target.value))
               }
             />
           </label>

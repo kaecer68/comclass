@@ -9,7 +9,7 @@ test.describe('M3.5 role portals', () => {
     await expect(page.getByRole('link', { name: '學生登入' })).toBeVisible();
     await expect(page.getByRole('link', { name: '家長登入' })).toBeVisible();
     await expect(page.getByRole('link', { name: '學校行政' })).toBeVisible();
-    await expect(page.getByRole('link', { name: '免登入進班（課堂代碼）' })).toBeVisible();
+    await expect(page.getByRole('form', { name: '免登入進班' })).toBeVisible();
   });
 
   test('unauthenticated visitors are redirected to login from role portals', async ({ page }) => {

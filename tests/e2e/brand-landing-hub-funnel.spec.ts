@@ -37,16 +37,17 @@ test('階段 C-1 品牌首頁雙軌 CTA、三大特色切換與 Learn Hub 精選
   await expect(page.getByRole('link', { name: '探索教案' })).toHaveAttribute('href', '/hub');
   await expect(page.getByRole('link', { name: '共創聯盟', exact: true })).toHaveAttribute('href', '/hub/alliance');
   await expect(page.getByRole('heading', { name: '為什麼現在需要班聯網？' })).toBeVisible();
-  await expect(page.getByText('開源架構・資料自主')).toBeVisible();
-  await expect(page.getByText('單班原地「班班相聯」')).toBeVisible();
-  await expect(page.getByText('蘇格拉底式 AI 伴學・只引導不洩答')).toBeVisible();
+  await expect(page.getByText('資料留在自己手上')).toBeVisible();
+  await expect(page.getByText('單班一鍵變跨校共學')).toBeVisible();
+  await expect(page.getByText('只給線索、不給答案')).toBeVisible();
 
   await page.getByRole('tab', { name: '協同' }).click();
   await expect(page.getByRole('tab', { name: '協同' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText(/單班開課可原地納入 2–6 班跨校共學/)).toBeVisible();
+  await expect(page.getByText('2–6 班跨校連線，同上一堂課')).toBeVisible();
+  await expect(page.getByRole('img', { name: /教師課堂中控台畫面/ })).toBeVisible();
   await page.getByRole('tab', { name: 'AI 智學' }).click();
   await expect(page.getByRole('tab', { name: 'AI 智學' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText(/AI 依 108 課綱草擬任務與評分規準/)).toBeVisible();
+  await expect(page.getByText('AI 幫忙草擬，老師最後把關')).toBeVisible();
   await page.getByRole('button', { name: '免登入 10 秒體驗三大特色' }).click();
   await expect(page.getByRole('button', { name: '免登入 10 秒體驗三大特色' })).toHaveAttribute('aria-pressed', 'true');
 

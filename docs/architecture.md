@@ -371,7 +371,7 @@ export interface InternalRoomState {
 為避免所有使用者被導向單一編輯器，前端採「**公共分流門面 + 四大角色工作台（App Shell）+ 無干擾即時課堂終端**」三層路由架構：
 
 1. **公共門面與統一登入分流**：
-   - `/`（`LandingPage`）：角色導向首頁，提供教師／學校登入、學生進班（6 碼快進或實名登入）、教室大屏配對、家長登入四大入口。
+   - `/`（`LandingPage`）：角色導向首頁，提供教師／學校登入、學生進班（首頁單行 6 碼迷你輸入 → `/join?code=` 帶入，或實名登入）、教室大屏配對、家長登入四大入口。
    - `/login`（`LoginPage`）：統一登入與 OIDC 回跳後，透過 `GET /api/v1/auth/me` 取得機構與角色並自動導流：`super_admin` / `org_admin` → `/school`、`teacher` → `/teacher`、`student` → `/student`、`parent` → `/parent`。
 2. **四大角色工作台（共用 `RoleShell` 與 `RoleGuard` 路由守門）**：
    - **學校端 `/school/*`**：`/school`（機構總覽）、`/school/courses`（開班與指派師生）、`/school/users`（人員／角色／親子綁定核准）、`/school/portfolios`（全校課堂與歷程治理總覽）。

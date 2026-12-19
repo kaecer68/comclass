@@ -85,6 +85,33 @@ function HubAlliancePageContent() {
           </GlassPanel>
         </section>
 
+        <section
+          aria-labelledby="alliance-tech-heading"
+          className="rounded-2xl border border-border-subtle bg-surface-panel p-5"
+        >
+          <h2 id="alliance-tech-heading" className="text-xl font-bold">
+            給教網中心與資訊組長：技術與授權細節
+          </h2>
+          <dl className="mt-3 grid gap-3 text-body text-text-secondary md:grid-cols-2">
+            <div>
+              <dt className="font-bold text-text-primary">開源授權</dt>
+              <dd>核心採 AGPL-3.0-only 開源，可檢視原始碼、無廠商鎖定。</dd>
+            </div>
+            <div>
+              <dt className="font-bold text-text-primary">單一登入（OIDC）</dt>
+              <dd>支援標準 OIDC，可串接 Google、Microsoft 與校務單一登入。</dd>
+            </div>
+            <div>
+              <dt className="font-bold text-text-primary">校園網路（TURN/TLS）</dt>
+              <dd>內建 TURN/TLS 防火牆穿透與弱網保底語音，跨校連線不必改動校園防火牆政策。</dd>
+            </div>
+            <div>
+              <dt className="font-bold text-text-primary">教案改編（Fork）</dt>
+              <dd>Learn Hub 教案可合法改編（Fork），保留原作者與授權標示，並累積跨校採用紀錄。</dd>
+            </div>
+          </dl>
+        </section>
+
         <section className="rounded-2xl border border-border-subtle bg-surface-panel p-5">
           <h2 className="text-xl font-bold">公益開放承諾</h2>
           <p className="mt-2 text-body text-text-secondary">

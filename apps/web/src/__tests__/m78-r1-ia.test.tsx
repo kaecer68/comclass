@@ -82,7 +82,8 @@ describe('M7.8-A R1 資訊架構與權限裁切', () => {
       'href',
       '/login?role=school',
     );
-    expect(screen.getByRole('link', { name: '免登入進班（課堂代碼）' })).toHaveAttribute(
+    expect(screen.getByRole('form', { name: '免登入進班' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '輸入課堂代碼進班 →' })).toHaveAttribute(
       'href',
       '/join',
     );
