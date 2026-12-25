@@ -1,0 +1,333 @@
+:root {
+  color-scheme: light;
+  --surface-canvas: #f4f8fa;
+  --surface-elevated: #ffffff;
+  --surface-panel: #e6eff4;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --border-subtle: #c7d5e0;
+  --text-primary: #102331;
+  --text-secondary: #475d6e;
+  --on-accent: #ffffff;
+  --accent-primary: #0b7a8c;
+  --accent-primary-hover: #086170;
+  --accent-primary-text: #0b7a8c;
+  --accent-primary-soft: rgba(11, 122, 140, 0.11);
+  --accent-lock: #b45309;
+  --accent-live: #15803d;
+  --accent-warn: #b91c1c;
+  --accent-danger: var(--accent-warn);
+  --accent-success: var(--accent-live);
+  --touch-target-min: 48px;
+  --glass-blur: 20px;
+  --projector-title: 48px;
+  --projector-body: 32px;
+
+  /* ── P0-2 品牌三色系統（海松青＋學院深靛藍＋暖琥珀金，嚴守 WCAG AA） ── */
+  --brand-indigo: #1e3a5f;
+  --brand-indigo-deep: #162d4a;
+  --brand-banner-gradient: linear-gradient(120deg, #162d4a 0%, #0b7a8c 100%);
+  --brand-banner-text: #ffffff;
+  --brand-banner-btn-bg: #ffffff;
+  --brand-banner-btn-fg: #162d4a;
+  --brand-amber: #b45309;
+  --brand-amber-bright: #f59e0b;
+  --brand-amber-on-bright: #0f1b2a;
+  --brand-amber-decor: #d97706;
+  --brand-amber-soft: rgba(180, 83, 9, 0.12);
+
+  /* ── R1（M7.8-A）角色識別：填色與框線用 base，淡底上的文字用 strong ── */
+  --role-teacher: #0b7a8c;
+  --role-teacher-soft: rgba(11, 122, 140, 0.11);
+  --role-teacher-strong: #086170;
+  --role-student: #0369a1;
+  --role-student-soft: rgba(3, 105, 161, 0.10);
+  --role-student-strong: #0369a1;
+  --role-school: #334155;
+  --role-school-soft: rgba(51, 65, 85, 0.10);
+  --role-school-strong: #334155;
+  --role-parent: #b45309;
+  --role-parent-soft: rgba(180, 83, 9, 0.12);
+  --role-parent-strong: #92400e;
+
+  /* ── R1 陰影與漸層 ── */
+  --shadow-card: 0 2px 8px rgba(16, 35, 49, 0.06);
+  --shadow-raised: 0 10px 28px rgba(16, 35, 49, 0.10);
+  --shadow-overlay: 0 20px 48px rgba(16, 35, 49, 0.18);
+  --shadow-glow-teacher: 0 12px 30px rgba(11, 122, 140, 0.18);
+  --shadow-glow-student: 0 12px 30px rgba(3, 105, 161, 0.18);
+  --gradient-glow-teacher: linear-gradient(145deg, #ffffff 0%, #edf8fa 100%);
+  --gradient-glow-student: linear-gradient(145deg, #ffffff 0%, #eef7fc 100%);
+  --gradient-cover-shade: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(16, 35, 49, 0.30) 100%);
+
+  /* ── R1 表面、框線、遮罩 ── */
+  --surface-glass-strong: rgba(255, 255, 255, 0.90);
+  --border-control: #6b8296;
+  --overlay-scrim: rgba(16, 35, 49, 0.62);
+
+  /* ── R1 語意色淡底（狀態膠囊） ── */
+  --accent-live-soft: rgba(21, 128, 61, 0.12);
+  --accent-lock-soft: rgba(180, 83, 9, 0.13);
+  --accent-warn-soft: rgba(185, 28, 28, 0.12);
+
+
+  /* ── R2 共用電子白板畫筆色票（內容繪圖色，非介面色） ── */
+  --wb-pen-ink: #1e1e1e;
+  --wb-pen-red: #e03131;
+  --wb-pen-blue: #1971c2;
+  --wb-pen-green: #2f9e44;
+  --wb-pen-amber: #f08c00;
+  --wb-pen-orange: #e8590c;
+  /* 白板畫布本體恆為白底，內部輔助文字固定使用淺色高對比次文字（6.37:1） */
+  --wb-ui-text-secondary: #4c6272;
+
+  /* ── M8.5-A 4 級制評分規準語意色（別名既有 accent，不新增色相） ── */
+  --level-excellent: var(--accent-live);
+  --level-excellent-soft: var(--accent-live-soft);
+  --level-proficient: var(--accent-primary);
+  --level-proficient-soft: rgba(11, 122, 140, 0.11);
+  --level-basic: var(--accent-lock);
+  --level-basic-soft: var(--accent-lock-soft);
+  --level-needs-improvement: var(--accent-warn);
+  --level-needs-improvement-soft: var(--accent-warn-soft);
+
+  /* ── R1 圓角 ── */
+  --radius-card: 20px;
+  --radius-hero: 22px;
+  --radius-tile: 18px;
+  --radius-control: 14px;
+  --radius-code-cell: 12px;
+
+  /* ── R1 字級（最小 12px；按鈕與輸入框固定 16px） ── */
+  --text-display: 2rem;
+  --text-display-sm: 1.75rem;
+  --text-h1: 1.5rem;
+  --text-h2: 1.25rem;
+  --text-title: 1rem;
+  --text-body: 0.875rem;
+  --text-meta: 0.75rem;
+  --text-num: 1.875rem;
+
+  /* ── 首頁專屬字級比例尺（Landing Type Scale：最小 14px，正文 16px） ── */
+  --text-landing-hero: clamp(2.125rem, 4.2vw, 3.375rem);
+  --text-landing-lead: clamp(1.125rem, 1.5vw, 1.3125rem);
+  --text-landing-section: clamp(1.625rem, 2.5vw, 2.125rem);
+  --text-landing-card-title: 1.3125rem;
+  --text-landing-body: 1rem;
+  --text-landing-label: 0.875rem;
+
+  /* ── M7.8 R3＋M8.2 個人 6 色票（使用者個人自訂資料的顏色，非語意色） ── */
+  --tag-emerald-bg: #d1fae5;
+  --tag-emerald-fg: #065f46;
+  --tag-emerald-bd: #059669;
+  --tag-sky-bg: #e0f2fe;
+  --tag-sky-fg: #075985;
+  --tag-sky-bd: #0284c7;
+  --tag-amber-bg: #fef3c7;
+  --tag-amber-fg: #92400e;
+  --tag-amber-bd: #d97706;
+  --tag-rose-bg: #ffe4e6;
+  --tag-rose-fg: #9f1239;
+  --tag-rose-bd: #e11d48;
+  --tag-violet-bg: #ede9fe;
+  --tag-violet-fg: #5b21b6;
+  --tag-violet-bd: #7c3aed;
+  --tag-slate-bg: #e2e8f0;
+  --tag-slate-fg: #334155;
+  --tag-slate-bd: #475569;
+
+  /* ── M7.8 R3＋M8.2 公告／鎖定類 ── */
+  --accent-lock-bg: #fef3c7;
+  --accent-lock-strong: #92400e;
+
+  /* ── M7.8 R3＋M8.2 字級與緩動 ── */
+  --text-name: 0.9375rem;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ── R1 版面常數 ── */
+  --topbar-height: 64px;
+  --rail-width: 72px;
+  --tabbar-height: 66px;
+  --content-max: 1280px;
+  --landing-max: 1120px;
+}
+
+[data-theme='field'] {
+  color-scheme: dark;
+  --surface-canvas: #000000;
+  --surface-elevated: #101010;
+  --surface-panel: #1c1c1c;
+  --surface-glass: rgba(0, 0, 0, 0.8);
+  --border-subtle: #5c5c5c;
+  --text-primary: #ffffff;
+  --text-secondary: #e5e5e5;
+  --on-accent: #000000;
+  --accent-primary: #fde047;
+  --accent-lock: #fb923c;
+  --accent-live: #4ade80;
+  --accent-warn: #f87171;
+  --accent-danger: var(--accent-warn);
+  --accent-success: var(--accent-live);
+}
+
+/* ── R2（M7.8-B）線上教室專屬深色主題（Dark Focus，全站唯一深色教室） ── */
+[data-theme='online'] {
+  color-scheme: dark;
+  --surface-canvas: #0b141a;
+  --surface-elevated: #13202a;
+  --surface-panel: #1c2f3d;
+  --surface-glass: rgba(19, 32, 42, 0.86);
+  --surface-glass-strong: rgba(11, 20, 26, 0.92);
+  --border-subtle: #2f4656;
+  --border-control: #5b7a8f;
+  --text-primary: #f1f5f9;
+  --text-secondary: #b6c6d4;
+  --on-accent: #0b141a;
+  --overlay-scrim: rgba(2, 6, 10, 0.72);
+
+  --accent-primary: #2dd4bf;
+  --accent-live: #4ade80;
+  --accent-live-soft: rgba(74, 222, 128, 0.16);
+  --accent-lock: #fbbf24;
+  --accent-lock-soft: rgba(251, 191, 36, 0.16);
+  --accent-warn: #f87171;
+  --accent-warn-soft: rgba(248, 113, 113, 0.16);
+
+  --role-teacher: #2dd4bf;
+  --role-teacher-soft: rgba(45, 212, 191, 0.16);
+  --role-teacher-strong: #5eead4;
+  --role-student: #38bdf8;
+  --role-student-soft: rgba(56, 189, 248, 0.16);
+  --role-student-strong: #7dd3fc;
+
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-overlay: 0 20px 48px rgba(0, 0, 0, 0.52);
+}
+
+/* ── P0-2 雙主題手動切換深色護眼模式（僅供網頁／備課／社群／首頁手動啟用） ── */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --surface-canvas: #0b141a;
+  --surface-elevated: #13202a;
+  --surface-panel: #18293e;
+  --surface-glass: rgba(19, 32, 42, 0.86);
+  --surface-glass-strong: rgba(11, 20, 26, 0.92);
+  --border-subtle: #283f54;
+  --border-control: #5c7d96;
+  --text-primary: #f1f5f9;
+  --text-secondary: #b6c8d8;
+  --on-accent: #ffffff;
+  --overlay-scrim: rgba(2, 6, 10, 0.72);
+
+  /* 深色模式實心主按鈕底維持 #0b7a8c 配白字（5.03:1 PASS），文字／圖示用 #22b8cf（>=6.96:1 PASS） */
+  --accent-primary: #0b7a8c;
+  --accent-primary-hover: #086170;
+  --accent-primary-text: #22b8cf;
+  --accent-primary-soft: rgba(34, 184, 207, 0.16);
+
+  --brand-indigo: #f1f5f9;
+  --brand-indigo-deep: #0f1b2a;
+  --brand-banner-gradient: linear-gradient(120deg, #0f1b2a 0%, #0b7a8c 100%);
+  --brand-banner-text: #ffffff;
+  --brand-banner-btn-bg: #ffffff;
+  --brand-banner-btn-fg: #0f1b2a;
+  --brand-amber: #f59e0b;
+  --brand-amber-bright: #f59e0b;
+  --brand-amber-on-bright: #0f1b2a;
+  --brand-amber-decor: #f59e0b;
+  --brand-amber-soft: rgba(245, 158, 11, 0.16);
+
+  --accent-live: #4ade80;
+  --accent-live-soft: rgba(74, 222, 128, 0.16);
+  --accent-lock: #fbbf24;
+  --accent-lock-soft: rgba(251, 191, 36, 0.16);
+  --accent-lock-bg: rgba(251, 191, 36, 0.18);
+  --accent-lock-strong: #fcd34d;
+  --accent-warn: #f87171;
+  --accent-warn-soft: rgba(248, 113, 113, 0.16);
+
+  --role-teacher: #0b7a8c;
+  --role-teacher-soft: rgba(34, 184, 207, 0.16);
+  --role-teacher-strong: #22b8cf;
+  --role-student: #0369a1;
+  --role-student-soft: rgba(56, 189, 248, 0.16);
+  --role-student-strong: #7dd3fc;
+  --role-school: #475569;
+  --role-school-soft: rgba(148, 163, 184, 0.18);
+  --role-school-strong: #cbd5e1;
+  --role-parent: #b45309;
+  --role-parent-soft: rgba(245, 158, 11, 0.16);
+  --role-parent-strong: #fbbf24;
+
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-overlay: 0 20px 48px rgba(0, 0, 0, 0.52);
+  --shadow-glow-teacher: 0 12px 30px rgba(34, 184, 207, 0.22);
+  --shadow-glow-student: 0 12px 30px rgba(56, 189, 248, 0.22);
+  --gradient-glow-teacher: linear-gradient(145deg, #13202a 0%, #102a36 100%);
+  --gradient-glow-student: linear-gradient(145deg, #13202a 0%, #10273b 100%);
+}
+
+/* ── P0-2 實體一般教室／多班聯網／教室大屏強制鎖定高對比淺色日間模式（不受個人深色偏好影響） ── */
+[data-theme='general'],
+[data-theme='projector'] {
+  color-scheme: light;
+  --surface-canvas: #f4f8fa;
+  --surface-elevated: #ffffff;
+  --surface-panel: #e6eff4;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --surface-glass-strong: rgba(255, 255, 255, 0.90);
+  --border-subtle: #c7d5e0;
+  --border-control: #6b8296;
+  --text-primary: #102331;
+  --text-secondary: #475d6e;
+  --on-accent: #ffffff;
+  --overlay-scrim: rgba(16, 35, 49, 0.62);
+
+  --accent-primary: #0b7a8c;
+  --accent-primary-hover: #086170;
+  --accent-primary-text: #0b7a8c;
+  --accent-primary-soft: rgba(11, 122, 140, 0.11);
+
+  --brand-indigo: #1e3a5f;
+  --brand-indigo-deep: #162d4a;
+  --brand-banner-gradient: linear-gradient(120deg, #162d4a 0%, #0b7a8c 100%);
+  --brand-banner-text: #ffffff;
+  --brand-banner-btn-bg: #ffffff;
+  --brand-banner-btn-fg: #162d4a;
+  --brand-amber: #b45309;
+  --brand-amber-bright: #f59e0b;
+  --brand-amber-on-bright: #0f1b2a;
+  --brand-amber-decor: #d97706;
+  --brand-amber-soft: rgba(180, 83, 9, 0.12);
+
+  --accent-live: #15803d;
+  --accent-live-soft: rgba(21, 128, 61, 0.12);
+  --accent-lock: #b45309;
+  --accent-lock-soft: rgba(180, 83, 9, 0.13);
+  --accent-lock-bg: #fef3c7;
+  --accent-lock-strong: #92400e;
+  --accent-warn: #b91c1c;
+  --accent-warn-soft: rgba(185, 28, 28, 0.12);
+
+  --role-teacher: #0b7a8c;
+  --role-teacher-soft: rgba(11, 122, 140, 0.11);
+  --role-teacher-strong: #086170;
+  --role-student: #0369a1;
+  --role-student-soft: rgba(3, 105, 161, 0.10);
+  --role-student-strong: #0369a1;
+  --role-school: #334155;
+  --role-school-soft: rgba(51, 65, 85, 0.10);
+  --role-school-strong: #334155;
+  --role-parent: #b45309;
+  --role-parent-soft: rgba(180, 83, 9, 0.12);
+  --role-parent-strong: #92400e;
+
+  --shadow-card: 0 2px 8px rgba(16, 35, 49, 0.06);
+  --shadow-raised: 0 10px 28px rgba(16, 35, 49, 0.10);
+  --shadow-overlay: 0 20px 48px rgba(16, 35, 49, 0.18);
+  --shadow-glow-teacher: 0 12px 30px rgba(11, 122, 140, 0.18);
+  --shadow-glow-student: 0 12px 30px rgba(3, 105, 161, 0.18);
+  --gradient-glow-teacher: linear-gradient(145deg, #ffffff 0%, #edf8fa 100%);
+  --gradient-glow-student: linear-gradient(145deg, #ffffff 0%, #eef7fc 100%);
+}

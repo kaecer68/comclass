@@ -1,0 +1,362 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: 授權／型別／規範／測試閘門
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 設定 PATH
+        run: |
+          echo "$HOME/.orbstack/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+
+      - uses: pnpm/action-setup@v6
+        with:
+          dest: ~/setup-pnpm-${{ github.run_id }}-${{ github.job }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安裝依賴
+        run: pnpm install --frozen-lockfile
+
+      - name: 啟動 ephemeral Postgres 與 Redis（動態分配 host ports）
+        # 以 docker run 起容器（不依賴 Actions service containers）；
+        # host port 交由 Docker 動態分配（-p 127.0.0.1::），避免多個 workflow run 並行時互撞固定埠。
+        run: |
+          docker rm -f comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} 2>/dev/null || true
+          docker run -d --name comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} \
+            -e POSTGRES_USER=comclass_admin \
+            -e POSTGRES_PASSWORD=comclass_admin \
+            -e POSTGRES_DB=comclass_test \
+            -p 127.0.0.1::5432 pgvector/pgvector:pg16
+          docker run -d --name comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} \
+            -p 127.0.0.1::6379 redis:7-alpine
+          pg_ready=0
+          for attempt in $(seq 1 60); do
+            if docker exec comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} psql -U comclass_admin -d comclass_test -c 'SELECT 1' >/dev/null 2>&1; then
+              pg_ready=$((pg_ready + 1))
+              if [ "$pg_ready" -ge 2 ]; then
+                break
+              fi
+            else
+              pg_ready=0
+            fi
+            sleep 2
+          done
+          if ! docker exec comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} psql -U comclass_admin -d comclass_test -c 'SELECT 1' >/dev/null 2>&1; then
+            docker logs --tail 80 comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+            exit 1
+          fi
+          redis_ready=0
+          for attempt in $(seq 1 60); do
+            if [ "$(docker exec comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} redis-cli ping 2>/dev/null)" = "PONG" ]; then
+              redis_ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$redis_ready" -ne 1 ]; then
+            docker logs --tail 80 comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+            exit 1
+          fi
+          PG_PORT=$(docker port comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} 5432/tcp | head -1 | sed 's/.*://')
+          REDIS_PORT=$(docker port comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} 6379/tcp | head -1 | sed 's/.*://')
+          case "$PG_PORT" in
+            ''|*[!0-9]*) echo "無法取得 Postgres host port: '$PG_PORT'"; exit 1 ;;
+          esac
+          case "$REDIS_PORT" in
+            ''|*[!0-9]*) echo "無法取得 Redis host port: '$REDIS_PORT'"; exit 1 ;;
+          esac
+          {
+            echo "CI_PG_PORT=${PG_PORT}"
+            echo "CI_REDIS_PORT=${REDIS_PORT}"
+            echo "TEST_DATABASE_URL=postgres://comclass_app:comclass_app@127.0.0.1:${PG_PORT}/comclass_test"
+            echo "HUB_TEST_DATABASE_URL=postgres://comclass_hub_app:comclass_hub_app@127.0.0.1:${PG_PORT}/comclass_hub_test"
+            echo "BRIDGE_TEST_DATABASE_URL=postgres://comclass_bridge_app:comclass_bridge_app@127.0.0.1:${PG_PORT}/comclass_bridge_test"
+            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
+          } >> "$GITHUB_ENV"
+
+      - name: 準備測試資料庫與 RLS migration
+        env:
+          PGPASSWORD: comclass_admin
+        run: |
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_app LOGIN PASSWORD 'comclass_app';"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          for migration in packages/db/migrations/*.sql; do
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          if [ -d packages/hub-db/migrations ]; then
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_hub_app LOGIN PASSWORD 'comclass_hub_app';"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE comclass_hub_test OWNER comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO comclass_hub_app;"
+            for migration in packages/hub-db/migrations/*.sql; do
+              psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -f "$migration"
+            done
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO comclass_hub_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM comclass_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM comclass_hub_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM PUBLIC;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_hub_app;"
+          fi
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_admin;"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_app;"
+          if [ -d platform/bridge/migrations ]; then
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_bridge_app LOGIN PASSWORD 'comclass_bridge_app';"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE comclass_bridge_test OWNER comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_bridge_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO comclass_bridge_app;"
+            for migration in platform/bridge/migrations/*.sql; do
+              psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_bridge_test -v ON_ERROR_STOP=1 -f "$migration"
+            done
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_bridge_test -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO comclass_bridge_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_bridge_test FROM comclass_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM comclass_bridge_app;"
+            if [ -d packages/hub-db/migrations ]; then
+              psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_bridge_test FROM comclass_hub_app;"
+              psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM comclass_bridge_app;"
+            fi
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_bridge_test FROM PUBLIC;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_bridge_test TO comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_bridge_test TO comclass_bridge_app;"
+          fi
+
+      - name: 生產依賴漏洞掃描
+        run: pnpm audit --prod --audit-level high
+
+      - name: 授權白名單檢查
+        run: pnpm check:licenses
+
+      - name: 開源邊界檢查
+        run: pnpm check:oss-boundary
+
+      - name: 部署 env contract
+        run: pnpm test:env-contract && pnpm check:env-contract
+
+      - name: 繁體中文檢查
+        run: pnpm test:zh-hant && pnpm check:zh-hant
+
+      - name: 備份與復原腳本測試
+        run: pnpm test:backup-restore
+
+      - name: 型別檢查
+        run: pnpm typecheck
+
+      - name: ESLint（含視覺紅線：禁硬編碼色碼／禁 linear 動畫）
+        run: pnpm lint
+
+      - name: 單元與整合測試
+        run: pnpm test
+
+      - name: Production build
+        run: pnpm build
+
+      - name: 清理 ephemeral 容器
+        if: always()
+        run: docker rm -f comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+
+  e2e:
+    name: 4-terminal Playwright E2E 與 FCP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 設定 PATH
+        run: |
+          echo "$HOME/.orbstack/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+
+      - uses: pnpm/action-setup@v6
+        with:
+          dest: ~/setup-pnpm-${{ github.run_id }}-${{ github.job }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安裝依賴
+        run: pnpm install --frozen-lockfile
+
+      - name: 啟動 ephemeral Postgres 與 Redis（動態分配 host ports）
+        # 以 docker run 起容器（不依賴 Actions service containers）；
+        # host port 交由 Docker 動態分配（-p 127.0.0.1::），避免多個 workflow run 並行時互撞固定埠。
+        run: |
+          docker rm -f comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} 2>/dev/null || true
+          docker run -d --name comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} \
+            -e POSTGRES_USER=comclass_admin \
+            -e POSTGRES_PASSWORD=comclass_admin \
+            -e POSTGRES_DB=comclass_test \
+            -p 127.0.0.1::5432 pgvector/pgvector:pg16
+          docker run -d --name comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} \
+            -p 127.0.0.1::6379 redis:7-alpine
+          pg_ready=0
+          for attempt in $(seq 1 60); do
+            if docker exec comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} psql -U comclass_admin -d comclass_test -c 'SELECT 1' >/dev/null 2>&1; then
+              pg_ready=$((pg_ready + 1))
+              if [ "$pg_ready" -ge 2 ]; then
+                break
+              fi
+            else
+              pg_ready=0
+            fi
+            sleep 2
+          done
+          if ! docker exec comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} psql -U comclass_admin -d comclass_test -c 'SELECT 1' >/dev/null 2>&1; then
+            docker logs --tail 80 comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+            exit 1
+          fi
+          redis_ready=0
+          for attempt in $(seq 1 60); do
+            if [ "$(docker exec comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} redis-cli ping 2>/dev/null)" = "PONG" ]; then
+              redis_ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$redis_ready" -ne 1 ]; then
+            docker logs --tail 80 comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+            exit 1
+          fi
+          PG_PORT=$(docker port comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} 5432/tcp | head -1 | sed 's/.*://')
+          REDIS_PORT=$(docker port comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} 6379/tcp | head -1 | sed 's/.*://')
+          case "$PG_PORT" in
+            ''|*[!0-9]*) echo "無法取得 Postgres host port: '$PG_PORT'"; exit 1 ;;
+          esac
+          case "$REDIS_PORT" in
+            ''|*[!0-9]*) echo "無法取得 Redis host port: '$REDIS_PORT'"; exit 1 ;;
+          esac
+          {
+            echo "CI_PG_PORT=${PG_PORT}"
+            echo "CI_REDIS_PORT=${REDIS_PORT}"
+            echo "TEST_DATABASE_URL=postgres://comclass_app:comclass_app@127.0.0.1:${PG_PORT}/comclass_test"
+            echo "HUB_TEST_DATABASE_URL=postgres://comclass_hub_app:comclass_hub_app@127.0.0.1:${PG_PORT}/comclass_hub_test"
+            echo "BRIDGE_TEST_DATABASE_URL=postgres://comclass_bridge_app:comclass_bridge_app@127.0.0.1:${PG_PORT}/comclass_bridge_test"
+            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
+          } >> "$GITHUB_ENV"
+
+      - name: 配置 E2E 動態埠
+        run: |
+          PORTS=$(python3 -c '
+          import socket
+          socks = []
+          try:
+              for _ in range(5):
+                  s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                  s.bind(("127.0.0.1", 0))
+                  s.listen(1)
+                  socks.append(s)
+              print(" ".join(str(s.getsockname()[1]) for s in socks))
+          finally:
+              for s in socks:
+                  s.close()
+          ')
+          set -- $PORTS
+          if [ $# -ne 5 ]; then
+            echo "無法取得 5 個 E2E 動態埠: '$PORTS'"
+            exit 1
+          fi
+          {
+            echo "E2E_API_BASE=http://127.0.0.1:$1"
+            echo "E2E_REALTIME_BASE=http://127.0.0.1:$2"
+            echo "E2E_HUB_API_BASE=http://127.0.0.1:$3"
+            echo "E2E_WEB_BASE=http://127.0.0.1:$4"
+            echo "E2E_S3_ENDPOINT=http://127.0.0.1:$5"
+          } >> "$GITHUB_ENV"
+
+      - name: 準備測試資料庫與 RLS migration
+        env:
+          PGPASSWORD: comclass_admin
+        run: |
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_app LOGIN PASSWORD 'comclass_app';"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          for migration in packages/db/migrations/*.sql; do
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          if [ -d packages/hub-db/migrations ]; then
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE comclass_hub_app LOGIN PASSWORD 'comclass_hub_app';"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE comclass_hub_test OWNER comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO comclass_hub_app;"
+            for migration in packages/hub-db/migrations/*.sql; do
+              psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -f "$migration"
+            done
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d comclass_hub_test -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO comclass_hub_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM comclass_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM comclass_hub_app;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_hub_test FROM PUBLIC;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_admin;"
+            psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_hub_test TO comclass_hub_app;"
+          fi
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE comclass_test FROM PUBLIC;"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_admin;"
+          psql -h 127.0.0.1 -p ${CI_PG_PORT} -U comclass_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE comclass_test TO comclass_app;"
+
+      - name: 安裝 Playwright Chromium 與 WebKit
+        # macOS runner 以 --with-deps 會失敗（該參數僅限 Linux）；公開鏡像的 ubuntu-latest 則需要 --with-deps。
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            pnpm exec playwright install chromium webkit
+          else
+            pnpm exec playwright install --with-deps chromium webkit
+          fi
+
+      - name: 4-terminal E2E 與 FCP
+        run: pnpm exec playwright test tests/e2e
+
+      - name: 上傳失敗 artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-failure
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+
+      - name: 清理 ephemeral 容器
+        if: always()
+        run: docker rm -f comclass-ci-pg-${GITHUB_RUN_ID}-${GITHUB_JOB} comclass-ci-redis-${GITHUB_RUN_ID}-${GITHUB_JOB} || true
+
+  helm:
+    name: Helm lint 與 template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Helm lint
+        run: |
+          if [ -d deploy/cloud/helm/comclass ]; then
+            helm lint deploy/cloud/helm/comclass
+          else
+            echo "skip: deploy/cloud/helm/comclass 不在本工作樹（公開 CE 鏡像）"
+          fi
+
+      - name: Helm template
+        run: |
+          if [ -d deploy/cloud/helm/comclass ]; then
+            helm template comclass deploy/cloud/helm/comclass > /tmp/comclass-rendered.yaml
+          else
+            echo "skip: deploy/cloud/helm/comclass 不在本工作樹（公開 CE 鏡像）"
+          fi

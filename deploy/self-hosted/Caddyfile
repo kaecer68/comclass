@@ -1,0 +1,95 @@
+(security_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(self)"
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://support.ai-public.win; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https:; worker-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.canva.com https://docs.google.com https://phet.colorado.edu https://ocw.mit.edu; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+		-Server
+	}
+}
+
+{$DOMAIN:localhost} {
+	import security_headers
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+
+	# Room sockets carry a per-participant token in the query string, so hash
+	# only the stable `session` query parameter.
+	handle /ws/sessions/* {
+		reverse_proxy {
+			dynamic a realtime 3002 {
+				refresh 1s
+			}
+			lb_policy query session
+			lb_try_duration 5s
+			lb_retries 2
+			fail_duration 30s
+			max_fails 1
+		}
+	}
+
+	# Legacy clients connect to /ws/whiteboard and send the document name in
+	# the first Hocuspocus message; keep that entry alive for old SDKs.
+	handle /ws/whiteboard {
+		reverse_proxy {
+			dynamic a realtime 3002 {
+				refresh 1s
+			}
+			lb_policy uri_hash
+			lb_try_duration 5s
+			lb_retries 2
+			fail_duration 30s
+			max_fails 1
+		}
+	}
+
+	# Whiteboard URLs have no query string; the session id is in the path.
+	handle /ws/whiteboard/* {
+		reverse_proxy {
+			dynamic a realtime 3002 {
+				refresh 1s
+			}
+			lb_policy uri_hash
+			lb_try_duration 5s
+			lb_retries 2
+			fail_duration 30s
+			max_fails 1
+		}
+	}
+
+	# Community WebSocket：groupId 在路徑中，以 uri_hash 讓同一群組固定連到同一個 realtime replica。
+	handle /ws/community/* {
+		reverse_proxy {
+			dynamic a realtime 3002 {
+				refresh 1s
+			}
+			lb_policy uri_hash
+			lb_try_duration 5s
+			lb_retries 2
+			fail_duration 30s
+			max_fails 1
+		}
+	}
+
+	# LiveKit WebSocket / Twirp 都走 /livekit 前綴；Caddy 去前綴後交給 LiveKit。
+	handle_path /livekit/* {
+		reverse_proxy livekit:7880
+	}
+
+	handle /{$S3_BUCKET:comclass}/* {
+		reverse_proxy garage:3900
+	}
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}
+
+# 明確使用 http:// 前綴，避免 Caddy 在 Cloudflare Tunnel（僅打 :80）情境嘗試 Automatic HTTPS / ACME。

@@ -1,0 +1,291 @@
+/* 匯入順序有意義：tokens.css 必須排在 tailwindcss 之後。
+   app.css 的 @theme inline 會產生同名自我引用別名（例如 --radius-card: var(--radius-card)），
+   只有當 tokens.css 的實值 :root 區塊排在後面時，瀏覽器才會採用實值。 */
+@import 'tailwindcss';
+@import '@comclass/design-tokens/tokens.css';
+@source './**/*.{ts,tsx}';
+
+@theme inline {
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-glass: var(--surface-glass);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-on-accent: var(--on-accent);
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-primary-hover: var(--accent-primary-hover);
+  --color-accent-primary-text: var(--accent-primary-text);
+  --color-accent-primary-soft: var(--accent-primary-soft);
+  --color-brand-indigo: var(--brand-indigo);
+  --color-brand-indigo-deep: var(--brand-indigo-deep);
+  --color-brand-amber: var(--brand-amber);
+  --color-brand-amber-bright: var(--brand-amber-bright);
+  --color-brand-amber-on-bright: var(--brand-amber-on-bright);
+  --color-brand-amber-decor: var(--brand-amber-decor);
+  --color-brand-amber-soft: var(--brand-amber-soft);
+  --color-brand-banner-text: var(--brand-banner-text);
+  --color-brand-banner-btn-bg: var(--brand-banner-btn-bg);
+  --color-brand-banner-btn-fg: var(--brand-banner-btn-fg);
+  --color-accent-lock: var(--accent-lock);
+  --color-accent-live: var(--accent-live);
+  --color-accent-warn: var(--accent-warn);
+  --color-accent-danger: var(--accent-danger);
+  --color-accent-success: var(--accent-success);
+
+  /* R1 角色識別（填色／框線用 base，淡底文字用 strong） */
+  --color-role-teacher: var(--role-teacher);
+  --color-role-teacher-soft: var(--role-teacher-soft);
+  --color-role-teacher-strong: var(--role-teacher-strong);
+  --color-role-student: var(--role-student);
+  --color-role-student-soft: var(--role-student-soft);
+  --color-role-student-strong: var(--role-student-strong);
+  --color-role-school: var(--role-school);
+  --color-role-school-soft: var(--role-school-soft);
+  --color-role-school-strong: var(--role-school-strong);
+  --color-role-parent: var(--role-parent);
+  --color-role-parent-soft: var(--role-parent-soft);
+  --color-role-parent-strong: var(--role-parent-strong);
+
+  /* R1 表面、框線、遮罩 */
+  --color-surface-glass-strong: var(--surface-glass-strong);
+  --color-border-control: var(--border-control);
+  --color-overlay-scrim: var(--overlay-scrim);
+
+  /* R1 語意色淡底 */
+  --color-accent-live-soft: var(--accent-live-soft);
+  --color-accent-lock-soft: var(--accent-lock-soft);
+  --color-accent-warn-soft: var(--accent-warn-soft);
+
+  /* M7.8 R3＋M8.2 公告／鎖定類 */
+  --color-accent-lock-bg: var(--accent-lock-bg);
+  --color-accent-lock-strong: var(--accent-lock-strong);
+
+  /* M7.8 R3＋M8.2 個人 6 色票（只給個人標籤與課表課程色使用） */
+  --color-tag-emerald-bg: var(--tag-emerald-bg);
+  --color-tag-emerald-fg: var(--tag-emerald-fg);
+  --color-tag-emerald-bd: var(--tag-emerald-bd);
+  --color-tag-sky-bg: var(--tag-sky-bg);
+  --color-tag-sky-fg: var(--tag-sky-fg);
+  --color-tag-sky-bd: var(--tag-sky-bd);
+  --color-tag-amber-bg: var(--tag-amber-bg);
+  --color-tag-amber-fg: var(--tag-amber-fg);
+  --color-tag-amber-bd: var(--tag-amber-bd);
+  --color-tag-rose-bg: var(--tag-rose-bg);
+  --color-tag-rose-fg: var(--tag-rose-fg);
+  --color-tag-rose-bd: var(--tag-rose-bd);
+  --color-tag-violet-bg: var(--tag-violet-bg);
+  --color-tag-violet-fg: var(--tag-violet-fg);
+  --color-tag-violet-bd: var(--tag-violet-bd);
+  --color-tag-slate-bg: var(--tag-slate-bg);
+  --color-tag-slate-fg: var(--tag-slate-fg);
+  --color-tag-slate-bd: var(--tag-slate-bd);
+
+  /* M8.5-A 4 級制評分規準語意色橋接 */
+  --color-level-excellent: var(--level-excellent);
+  --color-level-excellent-soft: var(--level-excellent-soft);
+  --color-level-proficient: var(--level-proficient);
+  --color-level-proficient-soft: var(--level-proficient-soft);
+  --color-level-basic: var(--level-basic);
+  --color-level-basic-soft: var(--level-basic-soft);
+  --color-level-needs-improvement: var(--level-needs-improvement);
+  --color-level-needs-improvement-soft: var(--level-needs-improvement-soft);
+
+  /* R1 圓角 */
+  --radius-card: var(--radius-card);
+  --radius-hero: var(--radius-hero);
+  --radius-tile: var(--radius-tile);
+  --radius-control: var(--radius-control);
+  --radius-code-cell: var(--radius-code-cell);
+
+  /* R1 陰影 */
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-glow-teacher: var(--shadow-glow-teacher);
+  --shadow-glow-student: var(--shadow-glow-student);
+
+  /* R1 字級（行高一併帶入；輸入框與按鈕固定 16px） */
+  --text-display: var(--text-display);
+  --text-display--line-height: 1.25;
+  --text-display-sm: var(--text-display-sm);
+  --text-display-sm--line-height: 1.25;
+  --text-h1: var(--text-h1);
+  --text-h1--line-height: 1.3;
+  --text-h2: var(--text-h2);
+  --text-h2--line-height: 1.35;
+  --text-title: var(--text-title);
+  --text-title--line-height: 1.4;
+  --text-body: var(--text-body);
+  --text-body--line-height: 1.5;
+  --text-meta: var(--text-meta);
+  --text-meta--line-height: 1.4;
+  /* 首頁專屬字級比例尺（Landing Type Scale） */
+  --text-landing-hero: var(--text-landing-hero);
+  --text-landing-hero--line-height: 1.18;
+  --text-landing-lead: var(--text-landing-lead);
+  --text-landing-lead--line-height: 1.6;
+  --text-landing-section: var(--text-landing-section);
+  --text-landing-section--line-height: 1.3;
+  --text-landing-card-title: var(--text-landing-card-title);
+  --text-landing-card-title--line-height: 1.38;
+  --text-landing-body: var(--text-landing-body);
+  --text-landing-body--line-height: 1.65;
+  --text-landing-label: var(--text-landing-label);
+  --text-landing-label--line-height: 1.45;
+  /* M7.8 R3＋M8.2 訊息姓名與訊息內文（唯一新增字級） */
+  --text-name: var(--text-name);
+  --text-name--line-height: 1.4;
+  --text-num: var(--text-num);
+  --text-num--line-height: 1.05;
+
+  /* R1 版面常數 */
+  --spacing-topbar: var(--topbar-height);
+  --spacing-rail: var(--rail-width);
+  --spacing-tabbar: var(--tabbar-height);
+  --spacing-content: var(--content-max);
+  --spacing-landing: var(--landing-max);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* R1 元件類別：只引用 token，不含色碼（漸層在 Tailwind v4 無主題命名空間） */
+.glow-card-teacher {
+  background-image: var(--gradient-glow-teacher);
+  box-shadow: var(--shadow-glow-teacher);
+}
+
+.glow-card-student {
+  background-image: var(--gradient-glow-student);
+  box-shadow: var(--shadow-glow-student);
+}
+
+/* P0-2 底部生態橫幅：同時設實色 fallback 與漸層，確保對比量測與無漸層環境皆達 WCAG AA */
+.brand-ecosystem-banner {
+  background-color: var(--brand-indigo-deep);
+  background-image: var(--brand-banner-gradient);
+}
+
+/* 鍵盤可見焦點環：3px 主色 + 2px 偏移，任何底色都看得見 */
+.focus-ring:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* R2 無障礙：提升 Excalidraw 內建快捷鍵角標與畫布提示文字對比度（原廠 gray-40 僅 1.98:1，覆寫為 6.37:1） */
+.excalidraw .ToolIcon__keybinding {
+  color: var(--wb-ui-text-secondary) !important;
+}
+
+.excalidraw .HintViewer,
+.excalidraw.theme--dark .HintViewer {
+  color: var(--wb-ui-text-secondary) !important;
+}
+
+/* M7.8 R3 課表課程卡漸層底：只引用個人色票 token，不含色碼 */
+.slot-tint-emerald {
+  background-image: linear-gradient(90deg, var(--tag-emerald-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-emerald-bd);
+}
+
+.slot-tint-sky {
+  background-image: linear-gradient(90deg, var(--tag-sky-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-sky-bd);
+}
+
+.slot-tint-amber {
+  background-image: linear-gradient(90deg, var(--tag-amber-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-amber-bd);
+}
+
+.slot-tint-rose {
+  background-image: linear-gradient(90deg, var(--tag-rose-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-rose-bd);
+}
+
+.slot-tint-violet {
+  background-image: linear-gradient(90deg, var(--tag-violet-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-violet-bd);
+}
+
+.slot-tint-slate {
+  background-image: linear-gradient(90deg, var(--tag-slate-bg) 0%, var(--surface-elevated) 28%);
+  border-left-color: var(--tag-slate-bd);
+}
+
+/* M8.5-A 手寫照片預覽舞台與紙張：旋轉與縮放只作用在 .preview-sheet，
+   .annotation-pin 為 .preview-sheet 的子節點並使用百分比座標，旋轉縮放都不跑位。 */
+.preview-stage {
+  position: relative;
+  min-height: 280px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-tile);
+  background: var(--surface-panel);
+  padding: 0.75rem;
+}
+
+.preview-stage[data-annotating='true'] {
+  border-color: var(--accent-warn);
+  cursor: crosshair;
+}
+
+.preview-sheet {
+  position: relative;
+  transform-origin: center center;
+  transition: transform 0.28s var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-sheet {
+    transition: none;
+  }
+}
+
+/* M8.5-C：Excalidraw 的雷射筆／對齊線圖層固定在視口會讓 100vw 超出窄螢幕寬度，
+   改為約束在白板容器內，避免學生平板水平溢位。 */
+.excalidraw .SVGLayer {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* M8.5-C：白板工具列沿用課堂 48px 互動熱區規範。 */
+.excalidraw button {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* 大屏白板只顯示作品內容，不顯示任何按鈕或工具列（零操作介面）。 */
+.projector-whiteboard .excalidraw button,
+.projector-whiteboard .excalidraw .layer-ui__wrapper,
+.projector-whiteboard .excalidraw .App-menu_top,
+.projector-whiteboard .excalidraw .App-menu_bottom {
+  display: none !important;
+}
+
+.projector-whiteboard [data-testid='whiteboard-panel'] {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+/* 課堂、外景與教室大屏路由隱藏外部客服浮動鈕（防止遮擋與載入順序閃爍）。 */
+body[data-hide-support-widget='true'] #support-hub-root {
+  display: none !important;
+}

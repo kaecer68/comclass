@@ -1,0 +1,21 @@
+issuer: http://127.0.0.1:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+staticClients:
+  - id: comclass
+    name: ComClass local OIDC
+    secret: comclass-local-dev-secret
+    redirectURIs:
+      - http://127.0.0.1:3000/api/v1/auth/oidc/dex/callback
+
+enablePasswordDB: true
+staticPasswords:
+  - email: teacher@example.com
+    username: teacher
+    userID: 6f1d6f9a-4c7f-4f8b-9f9a-3e2f1a0b7c6d
+    hash: "$2b$12$OgXy/.ml5jvpIaw8AqQNJO8PpdA4kDdChSTv9nHvPEP17KP6OHz/m"

@@ -1,0 +1,20 @@
+# gitleaks 設定：保留預設規則，僅排除測試 fixture、範例佔位值與建置產物。
+title = "ComClass gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "測試 fixture、範例佔位值與建置產物"
+paths = [
+  '''(^|/)__tests__/''',
+  '''(^|/)tests/''',
+  '''(^|/)playwright\.config\.ts$''',
+  '''(^|/)\.env.*\.example$''',
+  '''(^|/)dist/''',
+]
+regexes = [
+  '''sk-test-''',
+  '''lk-test-''',
+  '''REPLACE_WITH_''',
+]

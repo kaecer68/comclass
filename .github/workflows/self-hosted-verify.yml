@@ -1,0 +1,73 @@
+# private repo 的 GitHub Actions 配額有限，週檢改為手動觸發：
+#   gh workflow run self-hosted-verify.yml
+# 已移除 schedule（避免每週在背景燒 Actions 分鐘）。
+name: Self-hosted verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-and-load:
+    name: 自架 Compose 冒煙與 120 連線壓測
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 設定 PATH
+        run: |
+          echo "$HOME/.orbstack/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+
+
+      - name: 準備臨時環境變數
+        run: |
+          cat > /tmp/comclass-smoke.env <<EOF
+          POSTGRES_DB=comclass
+          POSTGRES_ADMIN_USER=comclass_admin
+          POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 32)
+          APP_DB_PASSWORD=$(openssl rand -hex 32)
+          JWT_SECRET=$(openssl rand -hex 32)
+          GARAGE_RPC_SECRET=$(openssl rand -hex 32)
+          GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)
+          GARAGE_METRICS_TOKEN=$(openssl rand -hex 32)
+          S3_BUCKET=comclass
+          S3_ACCESS_KEY_ID=test-access-key
+          S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)
+          CORS_ORIGIN=http://127.0.0.1:8080
+          ALLOW_REGISTRATION=true
+          MEDIA_REQUIRE_REVIEW=false
+          LIVEKIT_API_KEY=$(openssl rand -hex 16)
+          LIVEKIT_API_SECRET=$(openssl rand -hex 32)
+          EOF
+
+      - name: 建置並啟動自架堆疊
+        env:
+          ENV_FILE: /tmp/comclass-smoke.env
+          PROJECT_NAME: comclass-smoke
+          CADDY_HTTP_PORT: "8080"
+          CADDY_HTTPS_PORT: "8443"
+          KEEP: "1"
+        run: bash scripts/smoke-self-hosted.sh
+
+      - name: 120 連線壓測
+        run: |
+          mkdir -p test-results
+          docker run --rm --network host             -v "$PWD:/work" -w /work             -e BASE_URL=http://127.0.0.1:8080             -e WS_URL=ws://127.0.0.1:8080             grafana/k6:0.55.0 run --summary-export /work/test-results/k6-summary.json tests/load/m1-room-120.js
+
+      - name: 上傳壓測摘要
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-summary
+          path: test-results/k6-summary.json
+          if-no-files-found: ignore
+
+      - name: 清理自架堆疊
+        if: always()
+        run: |
+          docker compose --project-name comclass-smoke --env-file /tmp/comclass-smoke.env             -f deploy/self-hosted/docker-compose.yml down --volumes --remove-orphans
